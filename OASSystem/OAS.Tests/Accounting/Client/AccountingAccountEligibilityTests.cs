@@ -175,6 +175,16 @@ public sealed class AccountingAccountEligibilityTests
         });
     }
 
+    [TestCase(AccountingAccountEligibilityContext.ExchangeGain, "exchange_gain_wrong_class", "أرباح فروقات الصرف")]
+    [TestCase(AccountingAccountEligibilityContext.ExchangeLoss, "exchange_loss_wrong_class", "خسائر فروقات الصرف")]
+    public void ExchangeAccount_WrongClass_UsesItsOwnMessage(AccountingAccountEligibilityContext context, string code, string label)
+    {
+        var result = AccountingAccountEligibility.Evaluate(CreateAccount(), context);
+        Assert.That(result.IsEligible, Is.False);
+        Assert.That(result.ReasonCode, Is.EqualTo(code));
+        Assert.That(result.Reason, Does.Contain(label));
+    }
+
     private static AccountDto CreateAccount(
         AccountClass accountClass = AccountClass.Asset,
         AccountType accountType = AccountType.Posting,

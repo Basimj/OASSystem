@@ -9,6 +9,7 @@ using OAS.Contracts.Accounting.CashAccounts;
 using OAS.Application.Accounting.BankAccounts.Commands.CreateBankAccount;
 using OAS.Contracts.Accounting.BankAccounts;
 using OAS.Application.Accounting.PostingProfiles.Commands.CreatePostingProfile;
+using OAS.Application.Accounting.PostingProfiles;
 using OAS.Contracts.Accounting.PostingProfiles;
 using System.Globalization;
 using FluentValidation;
@@ -439,10 +440,21 @@ public sealed partial class AccountingSpreadsheetService(
             if(section=="posting-profiles")
             {
                 var lines=rows.Where(x=>x.Source.Sheet=="Lines" && string.Equals(x.Get("ProfileCode"),code,StringComparison.OrdinalIgnoreCase)).ToArray();
-                if(lines.Length==0) row.Errors.Add("ملف الترحيل يحتاج أدواراً محاسبية.");
+                if(row.Bool("IsActive",false)) row.Errors.Add("يُستورد ملف الترحيل معطلاً؛ فعّله بعد مراجعة الحسابات الموروثة.");
                 foreach(var duplicate in lines.GroupBy(x=>x.Get("AccountRole"),StringComparer.OrdinalIgnoreCase).Where(x=>x.Count()>1)) foreach(var line in duplicate) line.Errors.Add("الدور المحاسبي مكرر داخل ملف الترحيل.");
                 if(lines.Any(x=>x.Errors.Count>0) || row.Errors.Count>0) continue;
-                command=new CreatePostingProfileCommand(new(code,row.Get("Name"),row.Get("Module"),row.Get("DocumentType"),lines.Select(x=>new CreatePostingProfileLineRequest(x.Get("AccountRole"),Resolve(x,"AccountCode")!.Value,x.Bool("IsRequired",true))).ToArray(),row.Bool("IsActive",true)));
+                var config = (await List<AccountingSettings>(ct)).SingleOrDefault();
+                var roles = AccountingRoleAccountPolicy.Roles(row.Get("Module"), row.Get("DocumentType"));
+                if (roles.Count == 0) row.Errors.Add("نوع المستند غير مدعوم.");
+                foreach (var line in lines)
+                {
+                    var role = line.Get("AccountRole");
+                    var inherited = config is null ? null : AccountingRoleAccountPolicy.AccountId(config, role);
+                    if (!roles.Contains(role,StringComparer.OrdinalIgnoreCase) || inherited is null || inherited != Resolve(line,"AccountCode"))
+                        line.Errors.Add("الحساب لا يطابق الدور الموروث من إعدادات المحاسبة.");
+                }
+                if(lines.Any(x=>x.Errors.Count>0) || row.Errors.Count>0) continue;
+                command=new CreatePostingProfileCommand(new(code,row.Get("Name"),row.Get("Module"),row.Get("DocumentType"),Array.Empty<CreatePostingProfileLineRequest>(),false));
             }
             if(command is not null) await Add(row,command);
         }

@@ -22,4 +22,6 @@ public sealed record AccountingSettingsDto(
     ExchangeRateType DefaultExchangeRateType,
     string RowVersion,
     Guid? RetainedEarningsAccountId,
-    bool BaseCurrencyChangeAllowed = true);
+    bool BaseCurrencyChangeAllowed = true,
+    Guid? OpeningOffsetAccountId = null,
+    Guid? ProductionDamageExpenseAccountId = null);

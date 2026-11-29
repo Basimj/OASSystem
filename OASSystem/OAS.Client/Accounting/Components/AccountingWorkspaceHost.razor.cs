@@ -2461,68 +2461,13 @@ public partial class AccountingWorkspaceHost : IDisposable
             Snackbar.Warning("الكود والاسم والوحدة ونوع المستند مطلوبة.");
             return;
         }
-        if (model.Lines.Count == 0)
+        if (!PostingProfileUiCatalog.IsKnownScope(model.Module, model.DocumentType))
         {
-            model.LinesError = "أضف قاعدة حساب واحدة على الأقل إلى ملف الترحيل.";
-            Snackbar.Warning(model.LinesError);
+            Snackbar.Warning("نوع المستند غير مدعوم في ملفات الترحيل.");
             return;
         }
-        var allowedRoles = PostingProfileUiCatalog.Roles(model.Module, model.DocumentType);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        bool invalid = false;
-        foreach (var line in model.Lines)
-        {
-            var role = line.AccountRole.Trim();
-            if (role.Length == 0)
-            {
-                line.RoleError = "اختر الدور المحاسبي.";
-                invalid = true;
-            }
-            else if (allowedRoles.Count > 0 &&
-                     !allowedRoles.Any(x => string.Equals(x.Value, role, StringComparison.OrdinalIgnoreCase)) &&
-                     tab.IsNew)
-            {
-                line.RoleError = "هذا الدور غير مدعوم لنوع المستند المحدد.";
-                invalid = true;
-            }
-            else if (!seen.Add(role))
-            {
-                line.RoleError = "الدور المحاسبي مكرر.";
-                invalid = true;
-            }
-            if (!line.AccountId.HasValue)
-            {
-                line.AccountError = "اختر حسابًا مرتبطًا بهذا الدور؛ لن يُحذف السطر تلقائيًا.";
-                invalid = true;
-            }
-            if (allowedRoles.Any(x => x.AlwaysRequired && string.Equals(x.Value, role, StringComparison.OrdinalIgnoreCase)))
-                line.IsRequired = true;
-        }
-        var missingRoles = allowedRoles.Where(x => x.AlwaysRequired && !seen.Contains(x.Value))
-            .Select(x => x.Text).ToArray();
-        if (missingRoles.Length > 0)
-        {
-            model.LinesError = "الأدوار المطلوبة غير الموجودة: " + string.Join("، ", missingRoles);
-            invalid = true;
-        }
-        if (invalid)
-        {
-            Snackbar.Warning("راجع الأدوار والحسابات المميزة باللون الأحمر قبل الحفظ.");
-            return;
-        }
-        foreach (var line in model.Lines)
-        {
-            if (!await ValidateAccountSelectionAsync(
-                    line.AccountId!.Value,
-                    AccountingAccountEligibilityContext.PostingProfile,
-                    $"دور الترحيل {PostingProfileUiCatalog.RoleText(line.AccountRole)}"))
-            {
-                line.AccountError = "هذا الحساب غير مؤهل للترحيل. اختر حسابًا نشطًا وتفصيليًا صالحًا.";
-                return;
-            }
-        }
-        var lines = model.Lines.Select(x => new CreatePostingProfileLineRequest(
-            x.AccountRole.Trim(), x.AccountId!.Value, x.IsRequired)).ToArray();
+        // Server resolves the current account rules; no client-supplied account overrides.
+        var lines = Array.Empty<CreatePostingProfileLineRequest>();
 
         PostingProfileDto? result;
         if (tab.IsNew)

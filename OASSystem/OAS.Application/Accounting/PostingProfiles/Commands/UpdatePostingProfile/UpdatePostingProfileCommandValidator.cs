@@ -41,43 +41,10 @@ public sealed class UpdatePostingProfileCommandValidator
             .NotEmpty()
             .WithErrorCode("row_version_required");
 
-        RuleFor(x => x.Data.Lines)
-            .NotEmpty().WithMessage("ملف الترحيل يحتاج قاعدة واحدة على الأقل.");
-
         RuleFor(x => x.Data)
-            .Must(data => data.Module is not null && data.DocumentType is not null && data.Lines is not null && PostingProfileRoleRequirements.HasRequiredRoles(
-                data.Module, data.DocumentType, data.Lines.Select(x => x.AccountRole)))
-            .WithMessage("ملف الترحيل ينقصه دور محاسبي مطلوب لنوع المستند المحدد.");
-
-        RuleFor(x => x.Data.Lines)
-            .Must(HaveUniqueRoles)
-            .WithMessage("لا يمكن تكرار نفس دور الحساب داخل Posting Profile واحد.")
-            .WithErrorCode("posting_profile_duplicate_role");
-
-        RuleForEach(x => x.Data.Lines)
-            .ChildRules(line =>
-            {
-                line.RuleFor(l => l.AccountRole)
-                    .NotEmpty()
-                    .WithErrorCode("posting_profile_line_role_required")
-                    .MaximumLength(50)
-                    .WithErrorCode("posting_profile_line_role_max_length");
-
-                line.RuleFor(l => l.AccountId)
-                    .NotEmpty()
-                    .WithErrorCode("posting_profile_line_account_required");
-            });
+            .Must(data => !string.IsNullOrWhiteSpace(data.Module) && !string.IsNullOrWhiteSpace(data.DocumentType) &&
+                AccountingRoleAccountPolicy.Roles(data.Module, data.DocumentType).Count > 0)
+            .WithMessage("نوع المستند غير مدعوم في ملفات الترحيل.");
     }
 
-    private static bool HaveUniqueRoles(IReadOnlyList<CreatePostingProfileLineRequest>? lines)
-    {
-        if (lines is null || lines.Count <= 1)
-            return true;
-
-        return lines
-            .Where(x => !string.IsNullOrWhiteSpace(x.AccountRole))
-            .Select(x => x.AccountRole.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Count() == lines.Count(x => !string.IsNullOrWhiteSpace(x.AccountRole));
-    }
 }

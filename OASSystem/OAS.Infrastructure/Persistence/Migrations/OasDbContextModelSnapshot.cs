@@ -423,6 +423,18 @@ namespace OAS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("RetainedEarningsAccountId");
 
+                    b.Property<Guid?>("SalesRevenueAccountId").HasColumnType("uniqueidentifier");
+                    b.HasIndex("SalesRevenueAccountId");
+                    b.Property<Guid?>("TaxPayableAccountId").HasColumnType("uniqueidentifier");
+                    b.HasIndex("TaxPayableAccountId");
+                    b.Property<Guid?>("CustomerAdvancesAccountId").HasColumnType("uniqueidentifier");
+                    b.HasIndex("CustomerAdvancesAccountId");
+                    b.Property<Guid?>("CogsAccountId").HasColumnType("uniqueidentifier");
+                    b.HasIndex("CogsAccountId");
+                    b.Property<Guid?>("OpeningOffsetAccountId").HasColumnType("uniqueidentifier");
+                    b.HasIndex("OpeningOffsetAccountId");
+                    b.Property<Guid?>("ProductionDamageExpenseAccountId").HasColumnType("uniqueidentifier");
+                    b.HasIndex("ProductionDamageExpenseAccountId");
                     b.ToTable("tbl_AccountingSettings", "dbo");
                 });
 
@@ -12751,6 +12763,18 @@ namespace OAS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("RetainedEarningsAccountId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_AccountingSettings_RetainedEarningsAccount");
+                    b.HasOne("OAS.Domain.Accounting.Entities.Account", null).WithMany().HasForeignKey("SalesRevenueAccountId").OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_AccountingSettings_SalesRevenueAccount");
+
+                    b.HasOne("OAS.Domain.Accounting.Entities.Account", null).WithMany().HasForeignKey("TaxPayableAccountId").OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_AccountingSettings_TaxPayableAccount");
+
+                    b.HasOne("OAS.Domain.Accounting.Entities.Account", null).WithMany().HasForeignKey("CustomerAdvancesAccountId").OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_AccountingSettings_CustomerAdvancesAccount");
+
+                    b.HasOne("OAS.Domain.Accounting.Entities.Account", null).WithMany().HasForeignKey("CogsAccountId").OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_AccountingSettings_CogsAccount");
+
+                    b.HasOne("OAS.Domain.Accounting.Entities.Account", null).WithMany().HasForeignKey("OpeningOffsetAccountId").OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_AccountingSettings_OpeningOffsetAccount");
+
+                    b.HasOne("OAS.Domain.Accounting.Entities.Account", null).WithMany().HasForeignKey("ProductionDamageExpenseAccountId").OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_AccountingSettings_ProductionDamageExpenseAccount");
+
                 });
 
             modelBuilder.Entity("OAS.Domain.Accounting.Entities.BankAccount", b =>

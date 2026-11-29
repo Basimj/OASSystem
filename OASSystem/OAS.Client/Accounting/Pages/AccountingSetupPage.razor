@@ -180,9 +180,9 @@
                 else if (_activeSection == "purchasing")
                 {
                     <div class="oas-settings-standalone" dir="rtl">
-        <div class="oas-settings-page-heading"><h2>حسابات المخزون والمشتريات</h2><p>الحسابات المرجعية وقواعد الترحيل النشطة للقراءة فقط.</p></div>
+        <div class="oas-settings-page-heading"><h2>حسابات الترحيل الافتراضية</h2><p>حدد كل حساب مرة واحدة. ترث ملفات الترحيل الحسابات من هذه الصفحة.</p></div>
         <UiAccountingEditorSurface>
-            <UiAccountingFormSection Title="الحسابات المرجعية للمخزون والمشتريات" Subtitle="هذه الإعدادات المرجعية لا تُنشئ ولا تُفعّل ملفات الترحيل. إعداد الأدوار الفعلية يتم من ملفات الترحيل." IconCssClass="fa-solid fa-boxes-stacked">
+            <UiAccountingFormSection Title="حسابات المخزون والمشتريات" Subtitle="تستخدم جميع ملفات الترحيل ذات الصلة هذه الحسابات المشتركة." IconCssClass="fa-solid fa-boxes-stacked">
                             <UiAccountingFormGrid Columns="2">
                                 <div class="oas-settings-field @(SettingsFieldError("حساب المخزون") is not null ? "has-error" : "")">
 <UiLookup Label="حساب المخزون"
@@ -252,14 +252,52 @@
                             <a class="oas-settings-inline-link" href="/accounting/posting-profiles">إدارة قواعد وملفات الترحيل <i class="fa-solid fa-arrow-up-left-from-square"></i></a>
                         </UiAccountingFormSection>
 
-                        <UiAccountingFormSection Title="حسابات الترحيل الحالية — عرض فقط" Subtitle="تُقرأ من ملفات الترحيل النشطة؛ لا يمكن تغييرها من الحفظ العام." IconCssClass="fa-solid fa-file-circle-check">
+                        <UiAccountingFormSection Title="حسابات المبيعات والمعمل والأرصدة الافتتاحية" Subtitle="الحسابات هنا هي المصدر الموحد؛ تفعيل الملفات إجراء مستقل." IconCssClass="fa-solid fa-file-circle-check">
                             <UiAccountingFormGrid Columns="2">
-                                <UiAccountingReadOnlyValue Label="إيرادات المبيعات" Value="@AccountDisplay(_settingsSalesRevenueAccountId)" />
-                                <UiAccountingReadOnlyValue Label="الضرائب المستحقة" Value="@AccountDisplay(_settingsTaxPayableAccountId)" />
-                                <UiAccountingReadOnlyValue Label="تكلفة البضاعة المباعة" Value="@AccountDisplay(_settingsCogsAccountId)" />
-                                <UiAccountingReadOnlyValue Label="دفعات العملاء المقدمة" Value="@AccountDisplay(_settingsCustomerAdvancesAccountId)" />
+                                <div class="oas-settings-field @(SettingsFieldError("إيرادات المبيعات") is not null ? "has-error" : "")">
+                                    <UiLookup Label="إيرادات المبيعات" Value="@ToLookupValue(_settingsSalesRevenueAccountId)" ValueChanged="SetSalesRevenueAccount" SelectedItem="@SalesRevenueAccountLookupItem" SearchAsync="SearchSalesRevenueAccountsAsync" Placeholder="ابحث برقم الحساب أو الاسم..." MinimumSearchLength="0" DebounceMilliseconds="250" />
+                                    @if (SettingsFieldError("إيرادات المبيعات") is not null)
+                                    {
+                                        <small class="oas-settings-field-error" role="alert">@SettingsFieldError("إيرادات المبيعات")</small>
+                                    }
+                                </div>
+                                <div class="oas-settings-field @(SettingsFieldError("ضرائب المبيعات") is not null ? "has-error" : "")">
+                                    <UiLookup Label="ضرائب المبيعات" Value="@ToLookupValue(_settingsTaxPayableAccountId)" ValueChanged="SetTaxPayableAccount" SelectedItem="@TaxPayableAccountLookupItem" SearchAsync="SearchTaxPayableAccountsAsync" Placeholder="ابحث برقم الحساب أو الاسم..." MinimumSearchLength="0" DebounceMilliseconds="250" />
+                                    @if (SettingsFieldError("ضرائب المبيعات") is not null)
+                                    {
+                                        <small class="oas-settings-field-error" role="alert">@SettingsFieldError("ضرائب المبيعات")</small>
+                                    }
+                                </div>
+                                <div class="oas-settings-field @(SettingsFieldError("تكلفة البضاعة المباعة") is not null ? "has-error" : "")">
+                                    <UiLookup Label="تكلفة البضاعة المباعة" Value="@ToLookupValue(_settingsCogsAccountId)" ValueChanged="SetCogsAccount" SelectedItem="@CogsAccountLookupItem" SearchAsync="SearchCogsAccountsAsync" Placeholder="ابحث برقم الحساب أو الاسم..." MinimumSearchLength="0" DebounceMilliseconds="250" />
+                                    @if (SettingsFieldError("تكلفة البضاعة المباعة") is not null)
+                                    {
+                                        <small class="oas-settings-field-error" role="alert">@SettingsFieldError("تكلفة البضاعة المباعة")</small>
+                                    }
+                                </div>
+                                <div class="oas-settings-field @(SettingsFieldError("دفعات العملاء المقدمة") is not null ? "has-error" : "")">
+                                    <UiLookup Label="دفعات العملاء المقدمة" Value="@ToLookupValue(_settingsCustomerAdvancesAccountId)" ValueChanged="SetCustomerAdvancesAccount" SelectedItem="@CustomerAdvancesAccountLookupItem" SearchAsync="SearchCustomerAdvancesAccountsAsync" Placeholder="ابحث برقم الحساب أو الاسم..." MinimumSearchLength="0" DebounceMilliseconds="250" />
+                                    <UiButton Text="إعادة تصنيف العربونات" IconCssClass="fa-solid fa-scale-balanced" Size="ControlSize.Small" Disabled="@(_busy || _settings is null || !_settingsCustomerAdvancesAccountId.HasValue)" OnClick="ReclassifyCustomerAdvancesAsync" />
+                                    @if (SettingsFieldError("دفعات العملاء المقدمة") is not null)
+                                    {
+                                        <small class="oas-settings-field-error" role="alert">@SettingsFieldError("دفعات العملاء المقدمة")</small>
+                                    }
+                                </div>
+                                <div class="oas-settings-field @(SettingsFieldError("مقابل الأرصدة الافتتاحية للمخزون") is not null ? "has-error" : "")">
+                                    <UiLookup Label="مقابل الأرصدة الافتتاحية للمخزون" Value="@ToLookupValue(_settingsOpeningOffsetAccountId)" ValueChanged="SetOpeningOffsetAccount" SelectedItem="@OpeningOffsetAccountLookupItem" SearchAsync="SearchOpeningOffsetAccountsAsync" Placeholder="ابحث برقم الحساب أو الاسم..." MinimumSearchLength="0" DebounceMilliseconds="250" />
+                                    @if (SettingsFieldError("مقابل الأرصدة الافتتاحية للمخزون") is not null)
+                                    {
+                                        <small class="oas-settings-field-error" role="alert">@SettingsFieldError("مقابل الأرصدة الافتتاحية للمخزون")</small>
+                                    }
+                                </div>
+                                <div class="oas-settings-field @(SettingsFieldError("مصروف التلف والكسر") is not null ? "has-error" : "")">
+                                    <UiLookup Label="مصروف التلف والكسر" Value="@ToLookupValue(_settingsProductionDamageExpenseAccountId)" ValueChanged="SetProductionDamageExpenseAccount" SelectedItem="@ProductionDamageExpenseAccountLookupItem" SearchAsync="SearchProductionDamageExpenseAccountsAsync" Placeholder="ابحث برقم الحساب أو الاسم..." MinimumSearchLength="0" DebounceMilliseconds="250" />
+                                    @if (SettingsFieldError("مصروف التلف والكسر") is not null)
+                                    {
+                                        <small class="oas-settings-field-error" role="alert">@SettingsFieldError("مصروف التلف والكسر")</small>
+                                    }
+                                </div>
                             </UiAccountingFormGrid>
-                            <a class="oas-settings-inline-link" href="/accounting/posting-profiles">تعديل هذه الحسابات من ملفات الترحيل <i class="fa-solid fa-arrow-up-left-from-square"></i></a>
                         </UiAccountingFormSection>
 
 

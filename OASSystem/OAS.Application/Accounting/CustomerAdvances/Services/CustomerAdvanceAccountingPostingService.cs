@@ -17,6 +17,7 @@ public sealed class CustomerAdvanceAccountingPostingService(
     IReadRepository<PostingProfile, Guid> profiles,
     IReadRepository<PostingProfileLine, Guid> profileLines,
     ISequenceNumberGenerator sequences,
+    CustomerAdvanceAccountCorrectionService advanceCorrection,
     IReadRepository<AccountingSettings, Guid>? accountingSettings = null)
     : ICustomerAdvanceAccountingPostingService
 {
@@ -51,6 +52,11 @@ public sealed class CustomerAdvanceAccountingPostingService(
         await EnsurePostingAccountAsync(customer.AccountId, cancellationToken);
 
         var advanceAccountId = await ResolveAdvanceLiabilityAccountAsync(cancellationToken);
+        var advanceSettings = accountingSettings is null ? null : await accountingSettings.GetByIdAsync(AccountingSettings.SingletonId, cancellationToken);
+        if (advanceSettings is null)
+            throw new ConflictException("accounting_settings_required", "يجب إعداد المحاسبة قبل تطبيق العربون.");
+        await advanceCorrection.ValidateConfiguredAccountAsync(advanceSettings, advanceAccountId, cancellationToken);
+        await advanceCorrection.EnsureApplicationAccountAsync(advance, advanceAccountId, cancellationToken);
         var postingDate = DateOnly.FromDateTime(appliedAtUtc);
         var period = await ResolveAccountingPeriodAsync(postingDate, cancellationToken);
 

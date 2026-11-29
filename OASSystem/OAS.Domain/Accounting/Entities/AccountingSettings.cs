@@ -51,6 +51,12 @@ public sealed class AccountingSettings : AuditableEntity<Guid>
     public Guid? PurchaseTaxAccountId { get; private set; }
     public Guid? PurchasePriceVarianceAccountId { get; private set; }
     public ExchangeRateType DefaultExchangeRateType { get; private set; } = ExchangeRateType.Accounting;
+    public Guid? SalesRevenueAccountId { get; private set; }
+    public Guid? TaxPayableAccountId { get; private set; }
+    public Guid? CustomerAdvancesAccountId { get; private set; }
+    public Guid? CogsAccountId { get; private set; }
+    public Guid? OpeningOffsetAccountId { get; private set; }
+    public Guid? ProductionDamageExpenseAccountId { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
     public static AccountingSettings Create(
@@ -136,6 +142,16 @@ public sealed class AccountingSettings : AuditableEntity<Guid>
         PurchaseTaxAccountId = Normalize(purchaseTaxAccountId);
         PurchasePriceVarianceAccountId = Normalize(purchasePriceVarianceAccountId);
         DefaultExchangeRateType = defaultExchangeRateType;
+    }
+
+    public void SetPostingAccounts(Guid? salesRevenueAccountId, Guid? taxPayableAccountId, Guid? customerAdvancesAccountId, Guid? cogsAccountId, Guid? openingOffsetAccountId, Guid? productionDamageExpenseAccountId)
+    {
+        SalesRevenueAccountId = Normalize(salesRevenueAccountId);
+        TaxPayableAccountId = Normalize(taxPayableAccountId);
+        CustomerAdvancesAccountId = Normalize(customerAdvancesAccountId);
+        CogsAccountId = Normalize(cogsAccountId);
+        OpeningOffsetAccountId = Normalize(openingOffsetAccountId);
+        ProductionDamageExpenseAccountId = Normalize(productionDamageExpenseAccountId);
     }
 
     private static Guid? Normalize(Guid? value) => value is { } id && id != Guid.Empty ? id : null;

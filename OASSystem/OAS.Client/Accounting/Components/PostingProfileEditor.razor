@@ -3,10 +3,13 @@
 @using OAS.UiLib.Components.Accounting.Workspace
 @using OAS.UiLib.Components.Inputs
 @using OAS.UiLib.Core.Models
+@using OAS.Client.Accounting.Services
+@using OAS.Contracts.Accounting.Settings
+@inject IAccountingClientService Accounting
 
 <UiAccountingEditorSurface AdditionalCssClass="oas-posting-editor">
     <UiAccountingFormSection Title="بيانات ملف الترحيل"
-                             Subtitle="حدد الوحدة والمستند، ثم اربط الأدوار المحاسبية بحساباتها"
+                             Subtitle="حدد الوحدة والمستند؛ الحسابات موروثة من إعدادات المحاسبة"
                              IconCssClass="fa-solid fa-file-circle-plus">
         <UiAccountingFormGrid Columns="2">
             <UiInputText Label="كود الملف"
@@ -51,15 +54,19 @@
         </div>
     </UiAccountingFormSection>
 
-    <UiAccountingFormSection Title="قواعد توجيه الحسابات"
-                             Subtitle="لكل دور محاسبي حساب واحد مؤهل للترحيل؛ تظهر أخطاء السطر بجانب الحقل"
-                             IconCssClass="fa-solid fa-route">
-        <UiPostingProfileLinesEditor Lines="@Model.Lines"
-                                     Module="@Model.Module"
-                                     DocumentType="@Model.DocumentType"
-                                     IsEditable="@IsEditable"
-                                     AccountSearchAsync="@AccountSearchAsync"
-                                     OnLinesChanged="OnChanged" />
+    <UiAccountingFormSection Title="الحسابات الموروثة" Subtitle="تُحدد الأدوار تلقائيًا حسب المستند. تعديل الحساب من إعدادات المحاسبة فقط." IconCssClass="fa-solid fa-route">
+        <UiAccountingFormGrid Columns="2">
+            @foreach (var role in PostingProfileUiCatalog.Roles(Model.Module, Model.DocumentType))
+            {
+                var id = _settings is null ? Model.Lines.FirstOrDefault(x => string.Equals(x.AccountRole, role.Value, StringComparison.OrdinalIgnoreCase))?.AccountId : RoleAccount(role.Value);
+                <UiAccountingReadOnlyValue Label="@(role.Text + (role.AlwaysRequired ? " *" : ""))" Value="@(id.HasValue ? _accountNames.GetValueOrDefault(id.Value, Model.Lines.FirstOrDefault(x => x.AccountId == id)?.AccountDisplay ?? id.Value.ToString()) : "غير محدد في الإعدادات")" />
+            }
+        </UiAccountingFormGrid>
+        @if (_settings is null)
+        {
+            <div class="oas-posting-editor__error">لم تُحمّل إعدادات المحاسبة. راجع الإعدادات قبل التفعيل.</div>
+        }
+        <a href="/accounting/settings/purchasing-accounts">تعديل الحسابات الافتراضية من إعدادات المحاسبة</a>
         @if (!string.IsNullOrWhiteSpace(Model.LinesError))
         {
             <div class="oas-posting-editor__error" role="alert">@Model.LinesError</div>
@@ -86,6 +93,35 @@
     [Parameter] public bool IsNew { get; set; }
     [Parameter] public Func<string, CancellationToken, Task<IReadOnlyList<UiLookupItem>>>? AccountSearchAsync { get; set; }
     [Parameter] public EventCallback OnModelChanged { get; set; }
+
+    private AccountingSettingsDto? _settings;
+    private readonly Dictionary<Guid, string> _accountNames = new();
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _settings = await Accounting.GetAccountingSettingsAsync();
+            if (_settings is null) return;
+            var ids = new Guid?[] { _settings.SalesRevenueAccountId, _settings.TaxPayableAccountId, _settings.InventoryAccountId,
+                _settings.CogsAccountId, _settings.GrniAccountId, _settings.PurchaseTaxAccountId, _settings.PurchasePriceVarianceAccountId,
+                _settings.CustomerAdvancesAccountId, _settings.OpeningOffsetAccountId, _settings.ProductionDamageExpenseAccountId };
+            foreach (var id in ids.OfType<Guid>().Distinct())
+            {
+                var account = await Accounting.GetAccountByIdAsync(id);
+                if (account is not null) _accountNames[id] = $"{account.Code} - {account.NameAr}";
+            }
+        }
+        catch { _settings = null; }
+    }
+    private Guid? RoleAccount(string role) => role switch
+    {
+        "SalesRevenue" => _settings?.SalesRevenueAccountId, "TaxPayable" => _settings?.TaxPayableAccountId,
+        "Inventory" => _settings?.InventoryAccountId, "COGS" => _settings?.CogsAccountId,
+        "GoodsReceivedNotInvoiced" => _settings?.GrniAccountId, "PurchaseTax" => _settings?.PurchaseTaxAccountId,
+        "PurchasePriceVariance" => _settings?.PurchasePriceVarianceAccountId, "CustomerAdvances" => _settings?.CustomerAdvancesAccountId,
+        "OpeningOffset" => _settings?.OpeningOffsetAccountId, "ProductionDamageExpense" => _settings?.ProductionDamageExpenseAccountId,
+        _ => null
+    };
 
     private Task OnChanged() { Model.LinesError = null; return OnModelChanged.InvokeAsync(); }
     private async Task OnCodeChanged(string? value) { Model.Code = value ?? string.Empty; Model.CodeError = null; await OnChanged(); }

@@ -9,8 +9,10 @@ namespace OAS.Application.Accounting.PostingProfiles.Commands.SetPostingProfileS
 
 public sealed class SetPostingProfileStatusCommandHandler(
     IRepository<PostingProfile, Guid> repository,
-    IReadRepository<PostingProfileLine, Guid> lineRepository,
-    IReadRepository<Account, Guid> accountRepository)
+    IRepository<PostingProfileLine, Guid> lineRepository,
+    IReadRepository<Account, Guid> accountRepository,
+    IRepository<AccountingSettings, Guid> settings,
+    PostingRoleMappingGuard mappingGuard)
     : IRequestHandler<SetPostingProfileStatusCommand>
 {
     public async Task Handle(
@@ -29,25 +31,11 @@ public sealed class SetPostingProfileStatusCommandHandler(
             throw new ConcurrencyException("The posting profile has been modified by another user.");
         }
 
+        var config = await AccountingRoleAccountPolicy.LockSettingsAsync(settings, cancellationToken);
         if (request.Request.IsActive)
         {
-            var lines = await lineRepository.ListAsync(new Specification<PostingProfileLine>()
-                .Where(x => x.PostingProfileId == entity.Id), cancellationToken);
-            if (lines.Count == 0 ||
-                !PostingProfileRoleRequirements.HasRequiredRoles(entity.Module, entity.DocumentType,
-                    lines.Select(x => x.AccountRole)))
-                throw new ConflictException("posting_profile_required_roles_missing",
-                    "ملف الترحيل غير مكتمل. أضف القواعد والأدوار المطلوبة قبل تفعيله.");
-            if (lines.Select(x => x.AccountRole.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != lines.Count)
-                throw new ConflictException("posting_profile_duplicate_role",
-                    "يوجد دور محاسبي مكرر. راجع القواعد قبل التفعيل.");
-            foreach (var accountId in lines.Select(x => x.AccountId).Distinct())
-            {
-                var account = await accountRepository.GetByIdAsync(accountId, cancellationToken);
-                if (account is null || !account.CanReceivePosting())
-                    throw new ConflictException("posting_profile_account_invalid",
-                        "أحد الحسابات المرتبطة غير موجود أو غير مؤهل للترحيل. راجع قواعد الملف.");
-            }
+            var inherited = await AccountingRoleAccountPolicy.ResolveAsync(config, entity.Module, entity.DocumentType, true, accountRepository, cancellationToken, mappingGuard);
+            await AccountingRoleAccountPolicy.SynchronizeAsync(entity, inherited, lineRepository, cancellationToken);
         }
 
         await PostingProfileActivationPolicy.DeactivateCompetingProfilesAsync(

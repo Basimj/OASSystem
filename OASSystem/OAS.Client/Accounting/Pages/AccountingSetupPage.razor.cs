@@ -45,7 +45,7 @@ public partial class AccountingSetupPage
     private string SectionTitle => Section switch
     {
         "cash" => "العميل النقدي", "receivables" => "ذمم العملاء",
-        "exchange" => "فروقات العملات", "purchasing" => "حسابات المخزون والمشتريات",
+        "exchange" => "فروقات العملات", "purchasing" => "حسابات الترحيل الافتراضية",
         "currencies" => "العملات", "rates" => "أسعار الصرف",
         "employees" => "الربط المحاسبي للموظفين", _ => "الإعدادات الأساسية"
     };
@@ -203,6 +203,8 @@ public partial class AccountingSetupPage
     private Guid? _settingsInventoryAccountId;
 
     private Guid? _settingsCogsAccountId;
+    private Guid? _settingsOpeningOffsetAccountId;
+    private Guid? _settingsProductionDamageExpenseAccountId;
     private Guid? _settingsGrniAccountId;
     private Guid? _settingsPurchaseTaxAccountId;
     private Guid? _settingsPurchasePriceVarianceAccountId;
@@ -639,6 +641,12 @@ public partial class AccountingSetupPage
         return Task.CompletedTask;
     }
 
+    private UiLookupItem? OpeningOffsetAccountLookupItem => GetAccountLookupItem(_settingsOpeningOffsetAccountId, AccountingAccountEligibilityContext.RetainedEarnings);
+    private UiLookupItem? ProductionDamageExpenseAccountLookupItem => GetAccountLookupItem(_settingsProductionDamageExpenseAccountId, AccountingAccountEligibilityContext.CostOfGoodsSold);
+    private Task<IReadOnlyList<UiLookupItem>> SearchOpeningOffsetAccountsAsync(string search, CancellationToken ct) => SearchAccountsAsync(search, AccountingAccountEligibilityContext.RetainedEarnings, ct);
+    private Task<IReadOnlyList<UiLookupItem>> SearchProductionDamageExpenseAccountsAsync(string search, CancellationToken ct) => SearchAccountsAsync(search, AccountingAccountEligibilityContext.CostOfGoodsSold, ct);
+    private Task SetOpeningOffsetAccount(string? value) { _settingsOpeningOffsetAccountId = ParseNullableGuid(value); return Task.CompletedTask; }
+    private Task SetProductionDamageExpenseAccount(string? value) { _settingsProductionDamageExpenseAccountId = ParseNullableGuid(value); return Task.CompletedTask; }
     private Task SetGrniAccount(string? value) { _settingsGrniAccountId = ParseNullableGuid(value); return Task.CompletedTask; }
     private Task SetPurchaseTaxAccount(string? value) { _settingsPurchaseTaxAccountId = ParseNullableGuid(value); return Task.CompletedTask; }
     private Task SetPurchasePriceVarianceAccount(string? value) { _settingsPurchasePriceVarianceAccountId = ParseNullableGuid(value); return Task.CompletedTask; }
@@ -877,7 +885,8 @@ public partial class AccountingSetupPage
             _settingsInventoryAccountId, _settingsGrniAccountId,
             _settingsPurchaseTaxAccountId, _settingsPurchasePriceVarianceAccountId,
             _settingsSalesRevenueAccountId, _settingsTaxPayableAccountId,
-            _settingsCogsAccountId, _settingsCustomerAdvancesAccountId
+            _settingsCogsAccountId, _settingsCustomerAdvancesAccountId,
+            _settingsOpeningOffsetAccountId, _settingsProductionDamageExpenseAccountId
         };
         foreach (var id in ids.Where(x => x.HasValue).Select(x => x!.Value).Distinct())
         {
@@ -998,6 +1007,8 @@ public partial class AccountingSetupPage
 
 
         _settingsCogsAccountId = settings?.CogsAccountId;
+        _settingsOpeningOffsetAccountId = settings?.OpeningOffsetAccountId;
+        _settingsProductionDamageExpenseAccountId = settings?.ProductionDamageExpenseAccountId;
         _settingsGrniAccountId = settings?.GrniAccountId;
         _settingsPurchaseTaxAccountId = settings?.PurchaseTaxAccountId;
         _settingsPurchasePriceVarianceAccountId = settings?.PurchasePriceVarianceAccountId;
@@ -1031,81 +1042,98 @@ public partial class AccountingSetupPage
                 }
 
 
-                if (!await ValidateSettingsAccountAsync(
-                        _settingsEmployeeParentAccountId,
-                        AccountingAccountEligibilityContext.AssetControlParent,
-                        "الحساب الرئيسي لذمم الموظفين"))
+                if (_activeSection == "general")
                 {
-                    return;
+                    if (!await ValidateSettingsAccountAsync(
+                            _settingsEmployeeParentAccountId,
+                            AccountingAccountEligibilityContext.AssetControlParent,
+                            "الحساب الرئيسي لذمم الموظفين"))
+                    {
+                        return;
+                    }
+
+                    if (!await ValidateSettingsAccountAsync(
+                            _settingsCashParentAccountId,
+                            AccountingAccountEligibilityContext.AssetControlParent,
+                            "الحساب الرئيسي للصناديق"))
+                    {
+                        return;
+                    }
+
+                    if (!await ValidateSettingsAccountAsync(
+                            _settingsBankParentAccountId,
+                            AccountingAccountEligibilityContext.AssetControlParent,
+                            "الحساب الرئيسي للبنوك"))
+                    {
+                        return;
+                    }
+
+
+                    if (!await ValidateSettingsAccountAsync(
+                            _settingsRetainedEarningsAccountId,
+                            AccountingAccountEligibilityContext.RetainedEarnings,
+                            "حساب الأرباح المحتجزة"))
+                    {
+                        return;
+                    }
                 }
 
-                if (!await ValidateSettingsAccountAsync(
-                        _settingsCashParentAccountId,
-                        AccountingAccountEligibilityContext.AssetControlParent,
-                        "الحساب الرئيسي للصناديق"))
+                if (_activeSection == "exchange")
                 {
-                    return;
+                    if (!await ValidateSettingsAccountAsync(
+                            _settingsExchangeGainAccountId,
+                            AccountingAccountEligibilityContext.ExchangeGain,
+                            "حساب أرباح فروق العملة"))
+                    {
+                        return;
+                    }
+
+                    if (!await ValidateSettingsAccountAsync(
+                            _settingsExchangeLossAccountId,
+                            AccountingAccountEligibilityContext.ExchangeLoss,
+                            "حساب خسائر فروق العملة"))
+                    {
+                        return;
+                    }
                 }
 
-                if (!await ValidateSettingsAccountAsync(
-                        _settingsBankParentAccountId,
-                        AccountingAccountEligibilityContext.AssetControlParent,
-                        "الحساب الرئيسي للبنوك"))
+                if (_activeSection == "purchasing")
                 {
-                    return;
-                }
+                    if (!await ValidateSettingsAccountAsync(
+                            _settingsInventoryAccountId,
+                            AccountingAccountEligibilityContext.Inventory,
+                            "حساب المخزون"))
+                    {
+                        return;
+                    }
 
 
-                if (!await ValidateSettingsAccountAsync(
-                        _settingsInventoryAccountId,
-                        AccountingAccountEligibilityContext.Inventory,
-                        "حساب المخزون"))
-                {
-                    return;
-                }
+                    if (!await ValidateSettingsAccountAsync(_settingsGrniAccountId, AccountingAccountEligibilityContext.GoodsReceivedNotInvoiced, "حساب بضاعة مستلمة غير مفوترة")) return;
+                    if (!await ValidateSettingsAccountAsync(_settingsPurchaseTaxAccountId, AccountingAccountEligibilityContext.PurchaseTax, "حساب ضريبة المشتريات")) return;
+                    if (!await ValidateSettingsAccountAsync(_settingsPurchasePriceVarianceAccountId, AccountingAccountEligibilityContext.PurchasePriceVariance, "حساب فرق سعر المشتريات")) return;
 
-
-                if (!await ValidateSettingsAccountAsync(_settingsGrniAccountId, AccountingAccountEligibilityContext.GoodsReceivedNotInvoiced, "حساب بضاعة مستلمة غير مفوترة")) return;
-                if (!await ValidateSettingsAccountAsync(_settingsPurchaseTaxAccountId, AccountingAccountEligibilityContext.PurchaseTax, "حساب ضريبة المشتريات")) return;
-                if (!await ValidateSettingsAccountAsync(_settingsPurchasePriceVarianceAccountId, AccountingAccountEligibilityContext.PurchasePriceVariance, "حساب فرق سعر المشتريات")) return;
-
-                var hasPurchasingReceiptAccount = _settingsInventoryAccountId.HasValue || _settingsGrniAccountId.HasValue;
-                if (hasPurchasingReceiptAccount && (!_settingsInventoryAccountId.HasValue || !_settingsGrniAccountId.HasValue))
-                {
-                    _settingsError = "حساب بضاعة مستلمة غير مفوترة: حدد حساب المخزون وحساب GRNI معًا.";
-                    Snackbar.Warning(_settingsError);
-                    return;
-                }
-
-                if ((_settingsPurchaseTaxAccountId.HasValue || _settingsPurchasePriceVarianceAccountId.HasValue) && !_settingsGrniAccountId.HasValue)
-                {
-                    _settingsError = "حساب بضاعة مستلمة غير مفوترة: حدد حساب GRNI قبل إعداد الضريبة أو فرق السعر.";
-                    Snackbar.Warning(_settingsError);
-                    return;
-                }
-
-                if (!await ValidateSettingsAccountAsync(
-                        _settingsExchangeGainAccountId,
-                        AccountingAccountEligibilityContext.ExchangeGain,
-                        "حساب أرباح فروق العملة"))
-                {
-                    return;
-                }
-
-                if (!await ValidateSettingsAccountAsync(
-                        _settingsExchangeLossAccountId,
-                        AccountingAccountEligibilityContext.ExchangeLoss,
-                        "حساب خسائر فروق العملة"))
-                {
-                    return;
-                }
-
-                if (!await ValidateSettingsAccountAsync(
-                        _settingsRetainedEarningsAccountId,
-                        AccountingAccountEligibilityContext.RetainedEarnings,
-                        "حساب الأرباح المحتجزة"))
-                {
-                    return;
+                    if (!await ValidateSettingsAccountAsync(_settingsSalesRevenueAccountId, AccountingAccountEligibilityContext.SalesRevenue, "إيرادات المبيعات")) return;
+                    if (!await ValidateSettingsAccountAsync(_settingsTaxPayableAccountId, AccountingAccountEligibilityContext.TaxPayable, "ضرائب المبيعات")) return;
+                    if (!await ValidateSettingsAccountAsync(_settingsCogsAccountId, AccountingAccountEligibilityContext.CostOfGoodsSold, "تكلفة البضاعة المباعة")) return;
+                    if (!await ValidateSettingsAccountAsync(_settingsCustomerAdvancesAccountId, AccountingAccountEligibilityContext.CustomerAdvances, "دفعات العملاء المقدمة")) return;
+                    if (!await ValidateSettingsAccountAsync(_settingsOpeningOffsetAccountId, AccountingAccountEligibilityContext.RetainedEarnings, "مقابل الأرصدة الافتتاحية للمخزون")) return;
+                    if (!await ValidateSettingsAccountAsync(_settingsProductionDamageExpenseAccountId, AccountingAccountEligibilityContext.CostOfGoodsSold, "مصروف التلف والكسر")) return;
+                    if (_settingsCustomerAdvancesAccountId is Guid advanceId &&
+                        (advanceId == _settingsTaxPayableAccountId || advanceId == _settingsGrniAccountId))
+                    {
+                        _settingsError = "دفعات العملاء المقدمة: اختر حسابًا مستقلًا عن الضرائب المستحقة وGRNI.";
+                        return;
+                    }
+                    if (_settingsTaxPayableAccountId is Guid taxId && taxId == _settingsGrniAccountId)
+                    {
+                        _settingsError = "ضرائب المبيعات: لا يجوز استخدام حساب GRNI نفسه.";
+                        return;
+                    }
+                    if (_settingsInventoryAccountId is Guid inventoryId && inventoryId == _settingsPurchaseTaxAccountId)
+                    {
+                        _settingsError = "حساب المخزون: يجب أن يكون مستقلًا عن حساب ضريبة المشتريات.";
+                        return;
+                    }
                 }
 
                 var updated =
@@ -1134,7 +1162,7 @@ public partial class AccountingSetupPage
 
                                 _settingsCogsAccountId,
 
-                                ExchangeRateType.Accounting,
+                                _settings?.DefaultExchangeRateType ?? ExchangeRateType.Accounting,
 
                                 _settings?
                                     .RowVersion,
@@ -1142,7 +1170,10 @@ public partial class AccountingSetupPage
                                 _settingsRetainedEarningsAccountId,
                                 _settingsGrniAccountId,
                                 _settingsPurchaseTaxAccountId,
-                                _settingsPurchasePriceVarianceAccountId));
+                                _settingsPurchasePriceVarianceAccountId,
+                                _settingsOpeningOffsetAccountId,
+                                _settingsProductionDamageExpenseAccountId,
+                                Section: _activeSection));
 
 
                 if (updated is null)
@@ -1170,6 +1201,30 @@ public partial class AccountingSetupPage
             });
     }
 
+
+    private async Task ReclassifyCustomerAdvancesAsync()
+    {
+        await RunAsync(async () =>
+        {
+            _settingsError = null;
+            if (_settings is null || _settingsCustomerAdvancesAccountId is not Guid target)
+            {
+                _settingsError = "دفعات العملاء المقدمة: احفظ الإعدادات الأساسية واختر حساب الالتزامات المستهدف.";
+                return;
+            }
+            if (!await ValidateSettingsAccountAsync(target, AccountingAccountEligibilityContext.CustomerAdvances, "دفعات العملاء المقدمة")) return;
+            var confirmed = await Dialogs.ConfirmAsync("إعادة تصنيف دفعات العملاء المقدمة",
+                "هذا إجراء محاسبي مستقل: ينشئ قيود إعادة تصنيف للعربونات المفتوحة المؤهلة ويعتمد حساب العربونات المحدد فقط. لا يحفظ أي تعديلات أخرى ولا يغير القيود الأصلية. الحالات النقدية أو البنكية أو المعقدة تتطلب تسوية محاسبية متخصصة. هل تريد تنفيذ الإجراء؟",
+                AlertTone.Warning, confirmText: "تنفيذ إعادة التصنيف", cancelText: "رجوع");
+            if (!confirmed) return;
+            var result = await Accounting.ReclassifyCustomerAdvanceAccountAsync(
+                new ReclassifyCustomerAdvanceAccountRequest(target, _settings.RowVersion, true));
+            if (result is null) return;
+            _settings = result;
+            _settingsCustomerAdvancesAccountId = result.CustomerAdvancesAccountId;
+            Snackbar.Success("تم اعتماد حساب العربونات وإعادة تصنيف العربونات المؤهلة عند الحاجة.");
+        });
+    }
 
     private async Task<bool> ValidateSettingsAccountAsync(
         Guid? accountId,
@@ -1884,7 +1939,11 @@ public partial class AccountingSetupPage
         }
         catch (ApiClientException ex)
         {
-            if (_activeSection is "general" or "exchange" or "purchasing") _settingsError = "تعذر حفظ الإعدادات؛ راجع الرسالة وصحح البيانات.";
+            if (_activeSection is "general" or "exchange" or "purchasing")
+                _settingsError = _activeSection == "purchasing" &&
+                    ex.Error.Code.StartsWith("customer_advance_", StringComparison.OrdinalIgnoreCase)
+                    ? ex.Error.Message
+                    : "تعذر حفظ الإعدادات؛ راجع الرسالة وصحح البيانات.";
             if (_activeSection == "currencies") _currencyError = "تعذر حفظ العملة؛ راجع الرسالة وصحح الحقول.";
             if (_activeSection == "rates") _rateError = "تعذر حفظ سعر الصرف؛ راجع الرسالة وصحح الحقول.";
             ShowAccountingError(ex.Error);

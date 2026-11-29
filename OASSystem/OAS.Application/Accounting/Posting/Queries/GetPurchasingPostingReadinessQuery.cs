@@ -148,7 +148,7 @@ public sealed class GetPurchasingPostingReadinessQueryHandler(
                     _ => null
                 };
                 if (configuredSettingsAccount.HasValue && configuredSettingsAccount.Value != found[0].AccountId)
-                    Warn("purchasing_role_settings_drift",
+                    Block("purchasing_role_settings_drift",
                         $"حساب الدور {expectedRole.Role} في ملف الترحيل يختلف عن الحساب المحدد في إعدادات المحاسبة. راجع الاختيار المقصود.",
                         documentType, expectedRole.Role);
             }

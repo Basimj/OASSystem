@@ -39,7 +39,9 @@ public sealed class InventoryOpeningTests
         var inventory = AccountFor("1100",AccountClass.Asset,NormalBalance.Debit);
         var offset = AccountFor("3100",AccountClass.Equity,NormalBalance.Credit);
         var currency = Currency.Create(Guid.NewGuid(),"YER","ريال",null,null,2);
-        var settings = new FakeGenericRepository<AccountingSettings,Guid>([AccountingSettings.Create(currency.Id,inventoryAccountId:inventory.Id)]);
+        var config = AccountingSettings.Create(currency.Id,inventoryAccountId:inventory.Id);
+        config.SetPostingAccounts(null,null,null,null,offset.Id,null);
+        var settings = new FakeGenericRepository<AccountingSettings,Guid>([config]);
         var currencies = new FakeGenericRepository<Currency,Guid>([currency]);
         var periods = new FakeGenericRepository<FiscalPeriod,Guid>([FiscalPeriod.Create(Guid.NewGuid(),Guid.NewGuid(),1,"2026",Date,new DateOnly(2026,12,31),FiscalPeriodStatus.Open,false,false,false)]);
         _profile = PostingProfile.Create(Guid.NewGuid(),"INV-OPEN","Opening","Inventory","InventoryOpening",true);
@@ -48,7 +50,7 @@ public sealed class InventoryOpeningTests
         var accounts = new FakeGenericRepository<Account,Guid>([inventory,offset]);
         var seq = new FakeInventorySequenceNumberGenerator();
         var posting = new InventoryPostingService(_balances,_ledger,seq,TimeProvider.System);
-        var accounting = new ProfileAccountingPostingService(_journals,periods,profiles,roles,accounts,new FakeGenericRepository<Supplier,Guid>(),settings,currencies,seq);
+        var accounting = new ProfileAccountingPostingService(_journals,periods,profiles,roles,accounts,new FakeGenericRepository<Supplier,Guid>(),settings,currencies,seq,OAS.Tests.Accounting.Application.Common.PostingRoleGuardTestFactory.Create(settings));
         _handler = new InventoryOpeningHandler(_documents,_lines,new FakeGenericRepository<Warehouse,Guid>([warehouse]),new FakeGenericRepository<ProductVariant,Guid>([variant]),new FakeGenericRepository<Product,Guid>([product]),_balances,_ledger,profiles,roles,accounts,settings,currencies,_journals,_journalLines,periods,posting,accounting,seq,new FakeCurrentUser(Guid.NewGuid().ToString()),TimeProvider.System);
     }
     private InventoryOpeningRequest Request(decimal qty=10m,decimal cost=25m) => new(_warehouse,Date,null,[new(_variant,qty,cost,null)]);

@@ -3,6 +3,7 @@ using OAS.Application.Abstractions.Persistence;
 using OAS.Application.Abstractions.Persistence.Specifications;
 using OAS.Application.Abstractions.Security;
 using OAS.Application.Accounting.Abstractions;
+using OAS.Application.Accounting.PostingProfiles;
 using OAS.Application.Common.Exceptions;
 using OAS.Application.Sales.Abstractions;
 using OAS.Application.Sales.Common;
@@ -30,6 +31,8 @@ public sealed class CustomerAdvanceService(
     ICustomerAdvanceAccountingPostingService posting,
     ICurrentUser currentUser,
     TimeProvider timeProvider,
+    IRepository<AccountingSettings, Guid> accountingSettings,
+    CustomerAdvanceAccountCorrectionService advanceCorrection,
     ISalesPaymentAllocationConcurrencyPort? salesAllocationConcurrency = null,
     IReadRepository<JournalEntry, Guid>? voucherJournals = null) : ICustomerAdvanceService
 {
@@ -56,7 +59,11 @@ public sealed class CustomerAdvanceService(
         if (line.PartyType != SettlementPartyType.Customer)
             throw new ConflictException("customer_advance_receipt_party_invalid", "يجب أن يكون مصدر العربون سطر قبض لطرف من نوع عميل.");
 
+        // Serialize advance creation with edits of the shared account mapping via its row version.
+        var settings = await AccountingRoleAccountPolicy.LockSettingsAsync(accountingSettings, cancellationToken)
+            ?? throw new ConflictException("accounting_settings_required", "يجب إعداد المحاسبة قبل إنشاء العربون.");
         var advanceLiabilityAccountId = await ResolveAdvanceLiabilityAccountAsync(cancellationToken);
+        await advanceCorrection.ValidateConfiguredAccountAsync(settings, advanceLiabilityAccountId, cancellationToken);
         if (line.CounterpartyAccountId != advanceLiabilityAccountId)
             throw new ConflictException(
                 "customer_advance_receipt_account_invalid",

@@ -26,5 +26,11 @@ public sealed class AccountingSettingsConfiguration : IEntityTypeConfiguration<A
         builder.HasOne<Account>().WithMany().HasForeignKey(x => x.GrniAccountId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_AccountingSettings_GrniAccount");
         builder.HasOne<Account>().WithMany().HasForeignKey(x => x.PurchaseTaxAccountId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_AccountingSettings_PurchaseTaxAccount");
         builder.HasOne<Account>().WithMany().HasForeignKey(x => x.PurchasePriceVarianceAccountId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_AccountingSettings_PurchasePriceVarianceAccount");
+        builder.HasOne<Account>().WithMany().HasForeignKey(x => x.SalesRevenueAccountId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_AccountingSettings_SalesRevenueAccount");
+        builder.HasOne<Account>().WithMany().HasForeignKey(x => x.TaxPayableAccountId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_AccountingSettings_TaxPayableAccount");
+        builder.HasOne<Account>().WithMany().HasForeignKey(x => x.CustomerAdvancesAccountId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_AccountingSettings_CustomerAdvancesAccount");
+        builder.HasOne<Account>().WithMany().HasForeignKey(x => x.CogsAccountId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_AccountingSettings_CogsAccount");
+        builder.HasOne<Account>().WithMany().HasForeignKey(x => x.OpeningOffsetAccountId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_AccountingSettings_OpeningOffsetAccount");
+        builder.HasOne<Account>().WithMany().HasForeignKey(x => x.ProductionDamageExpenseAccountId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_AccountingSettings_ProductionDamageExpenseAccount");
     }
 }

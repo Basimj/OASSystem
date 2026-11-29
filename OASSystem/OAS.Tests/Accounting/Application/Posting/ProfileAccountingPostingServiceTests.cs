@@ -32,9 +32,9 @@ public sealed class ProfileAccountingPostingServiceTests
             new FakeGenericRepository<PostingProfileLine, Guid>(profileLines),
             new FakeGenericRepository<Account, Guid>([inventory, grni]),
             new FakeGenericRepository<Supplier, Guid>(),
-            new FakeGenericRepository<AccountingSettings, Guid>([AccountingSettings.Create(currency.Id)]),
+            new FakeGenericRepository<AccountingSettings, Guid>([AccountingSettings.Create(currency.Id, grniAccountId: grni.Id, inventoryAccountId: inventory.Id)]),
             new FakeGenericRepository<Currency, Guid>([currency]),
-            new FakeSequenceNumberGenerator());
+            new FakeSequenceNumberGenerator(), OAS.Tests.Accounting.Application.Common.PostingRoleGuardTestFactory.Create(new FakeRepository<AccountingSettings, Guid>([AccountingSettings.Create(currency.Id, grniAccountId: grni.Id, inventoryAccountId: inventory.Id)])));
 
         var documentId = Guid.NewGuid();
         var request = new ProfileAccountingPostingRequest(
@@ -95,7 +95,7 @@ public sealed class ProfileAccountingPostingServiceTests
             new FakeGenericRepository<Supplier, Guid>(),
             new FakeGenericRepository<AccountingSettings, Guid>([settingsEntity]),
             new FakeGenericRepository<Currency, Guid>([currency]),
-            new FakeSequenceNumberGenerator());
+            new FakeSequenceNumberGenerator(), OAS.Tests.Accounting.Application.Common.PostingRoleGuardTestFactory.Create(new FakeRepository<AccountingSettings, Guid>([AccountingSettings.Create(currency.Id, grniAccountId: grni.Id, inventoryAccountId: inventory.Id)])));
 
         var request = new ProfileAccountingPostingRequest(
             "Purchasing",
@@ -140,9 +140,9 @@ public sealed class ProfileAccountingPostingServiceTests
             new FakeGenericRepository<PostingProfileLine, Guid>(lines),
             new FakeGenericRepository<Account, Guid>([inventory, grni]),
             new FakeGenericRepository<Supplier, Guid>(),
-            new FakeGenericRepository<AccountingSettings, Guid>([AccountingSettings.Create(currency.Id)]),
+            new FakeGenericRepository<AccountingSettings, Guid>([AccountingSettings.Create(currency.Id, grniAccountId: grni.Id, inventoryAccountId: inventory.Id)]),
             new FakeGenericRepository<Currency, Guid>([currency]),
-            new FakeSequenceNumberGenerator());
+            new FakeSequenceNumberGenerator(), OAS.Tests.Accounting.Application.Common.PostingRoleGuardTestFactory.Create(new FakeRepository<AccountingSettings, Guid>([AccountingSettings.Create(currency.Id, grniAccountId: grni.Id, inventoryAccountId: inventory.Id)])));
 
         var sourceId = Guid.NewGuid();
         var request = new ProfileAccountingPostingRequest("Purchasing", "PurchaseReceipt", sourceId,

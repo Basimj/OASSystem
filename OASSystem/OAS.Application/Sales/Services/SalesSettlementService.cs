@@ -3,6 +3,7 @@ using OAS.Application.Abstractions.Persistence;
 using OAS.Application.Abstractions.Persistence.Specifications;
 using OAS.Application.Abstractions.Security;
 using OAS.Application.Accounting.Abstractions;
+using OAS.Application.Accounting.CustomerAdvances.Services;
 using OAS.Application.Common.Exceptions;
 using OAS.Application.Sales.Abstractions;
 using OAS.Contracts.Accounting.CustomerAdvances;
@@ -36,7 +37,8 @@ public sealed class SalesSettlementService(
     ISequenceNumberGenerator sequenceNumberGenerator,
     ICurrentUser currentUser,
     IUnitOfWork unitOfWork,
-    TimeProvider timeProvider) : ISalesSettlementService
+    TimeProvider timeProvider,
+    CustomerAdvanceAccountCorrectionService advanceCorrection) : ISalesSettlementService
 {
     public async Task<decimal> CalculatePaymentBaseAmountAsync(
         IReadOnlyList<CheckoutPaymentLineRequest> paymentLines,
@@ -584,6 +586,9 @@ public sealed class SalesSettlementService(
             throw new ConflictException(
                 roleLines.Count == 0 ? "customer_advance_posting_role_missing" : "customer_advance_posting_role_duplicate",
                 "إعداد حساب دفعات مقدمة من العملاء غير مكتمل أو مكرر. افتح إعدادات المحاسبة وحدد حسابًا واحدًا صالحًا ثم احفظ الإعدادات.");
+        var settings = await accountingSettings.GetByIdAsync(AccountingSettings.SingletonId, cancellationToken)
+            ?? throw new ConflictException("accounting_settings_required", "يجب إعداد المحاسبة قبل إنشاء العربون.");
+        await advanceCorrection.ValidateConfiguredAccountAsync(settings, roleLines[0].AccountId, cancellationToken);
         return roleLines[0].AccountId;
     }
 

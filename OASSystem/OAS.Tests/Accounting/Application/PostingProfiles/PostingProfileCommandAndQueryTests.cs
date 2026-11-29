@@ -43,10 +43,12 @@ public class PostingProfileCommandAndQueryTests
         var account = CreatePostingAccount();
         await _accountRepository.AddAsync(account);
 
+        var config = AccountingSettings.Create(Guid.NewGuid());
+        config.SetPostingAccounts(account.Id, null, null, null, null, null);
         var handler = new CreatePostingProfileCommandHandler(
             _repository,
             _accountRepository,
-            _mapper);
+            _mapper, new FakeRepository<AccountingSettings, Guid>([config]), OAS.Tests.Accounting.Application.Common.PostingRoleGuardTestFactory.Create());
 
         var request = new CreatePostingProfileRequest(
             Code: "PP-SALES",
@@ -108,7 +110,7 @@ public class PostingProfileCommandAndQueryTests
         var handler = new CreatePostingProfileCommandHandler(
             _repository,
             _accountRepository,
-            _mapper);
+            _mapper, new FakeRepository<AccountingSettings, Guid>(), OAS.Tests.Accounting.Application.Common.PostingRoleGuardTestFactory.Create());
 
         var request = new CreatePostingProfileRequest(
             Code: "PP-BAD",

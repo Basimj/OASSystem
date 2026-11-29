@@ -29,7 +29,7 @@ public class PostingProfileActivationTests
         var handler = new CreatePostingProfileCommandHandler(
             repository,
             accountRepository,
-            new PostingProfileMapper());
+            new PostingProfileMapper(), new FakeRepository<AccountingSettings, Guid>(), OAS.Tests.Accounting.Application.Common.PostingRoleGuardTestFactory.Create());
 
         var created = await handler.Handle(
             new CreatePostingProfileCommand(
@@ -59,7 +59,7 @@ public class PostingProfileActivationTests
     {
         var repository = new FakeRepository<PostingProfile, Guid>();
         var handler = new CreatePostingProfileCommandHandler(repository,
-            new FakeRepository<Account, Guid>(), new PostingProfileMapper());
+            new FakeRepository<Account, Guid>(), new PostingProfileMapper(), new FakeRepository<AccountingSettings, Guid>(), OAS.Tests.Accounting.Application.Common.PostingRoleGuardTestFactory.Create());
         Assert.ThrowsAsync<ConflictException>(async () => await handler.Handle(
             new CreatePostingProfileCommand(new CreatePostingProfileRequest(
                 "PP-BLOCK", "ملف نشط", "Sales", "SalesInvoice", [], true)),
@@ -95,7 +95,9 @@ public class PostingProfileActivationTests
         var lines = new FakeRepository<PostingProfileLine, Guid>(
             [PostingProfileLine.Create(Guid.NewGuid(), current.Id, "SalesRevenue", account.Id, true)]);
         var accounts = new FakeRepository<Account, Guid>([account]);
-        var handler = new SetPostingProfileStatusCommandHandler(repository, lines, accounts);
+        var config = AccountingSettings.Create(Guid.NewGuid());
+        config.SetPostingAccounts(account.Id, null, null, null, null, null);
+        var handler = new SetPostingProfileStatusCommandHandler(repository, lines, accounts, new FakeRepository<AccountingSettings, Guid>([config]), OAS.Tests.Accounting.Application.Common.PostingRoleGuardTestFactory.Create());
 
         await handler.Handle(
             new SetPostingProfileStatusCommand(
@@ -129,7 +131,7 @@ public class PostingProfileActivationTests
         var handler = new CreatePostingProfileCommandHandler(
             repository,
             accountRepository,
-            new PostingProfileMapper());
+            new PostingProfileMapper(), new FakeRepository<AccountingSettings, Guid>(), OAS.Tests.Accounting.Application.Common.PostingRoleGuardTestFactory.Create());
 
         await handler.Handle(
             new CreatePostingProfileCommand(

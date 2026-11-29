@@ -306,7 +306,13 @@ public sealed class AccountIntegrityService(
                accountingSettings.InventoryAccountId == accountId ||
                accountingSettings.GrniAccountId == accountId ||
                accountingSettings.PurchaseTaxAccountId == accountId ||
-               accountingSettings.PurchasePriceVarianceAccountId == accountId;
+               accountingSettings.PurchasePriceVarianceAccountId == accountId ||
+               accountingSettings.SalesRevenueAccountId == accountId ||
+               accountingSettings.TaxPayableAccountId == accountId ||
+               accountingSettings.CustomerAdvancesAccountId == accountId ||
+               accountingSettings.CogsAccountId == accountId ||
+               accountingSettings.OpeningOffsetAccountId == accountId ||
+               accountingSettings.ProductionDamageExpenseAccountId == accountId;
     }
 
     private static async Task<bool> CountExistsAsync<TEntity>(

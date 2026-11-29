@@ -11,7 +11,9 @@ public sealed class UpdatePostingProfileCommandHandler(
     IRepository<PostingProfile, Guid> repository,
     IRepository<PostingProfileLine, Guid> lineRepository,
     IReadRepository<Account, Guid> accountRepository,
-    PostingProfileMapper mapper)
+    PostingProfileMapper mapper,
+    IRepository<AccountingSettings, Guid> settings,
+    PostingRoleMappingGuard mappingGuard)
     : IRequestHandler<UpdatePostingProfileCommand, PostingProfile>
 {
     public async Task<PostingProfile> Handle(
@@ -50,68 +52,14 @@ public sealed class UpdatePostingProfileCommandHandler(
                 "تم تعديل ملف الترحيل بواسطة مستخدم آخر. أعد تحميله ثم حاول مرة أخرى.");
         }
 
-        await ValidateAccountsAsync(
-            request.Data.Lines.Select(x => x.AccountId),
-            cancellationToken);
-
-        // If this profile is being kept/changed to Active, deactivate any other
-        // active profile in the target Module + DocumentType scope before update.
-        await PostingProfileActivationPolicy.DeactivateCompetingProfilesAsync(
-            repository,
-            entity.Id,
-            request.Data.Module,
-            request.Data.DocumentType,
-            request.Data.IsActive,
-            cancellationToken);
-
+        var config = await AccountingRoleAccountPolicy.LockSettingsAsync(settings, cancellationToken);
+        var inherited = await AccountingRoleAccountPolicy.ResolveAsync(config, entity.Module, entity.DocumentType, entity.IsActive, accountRepository, cancellationToken, mappingGuard);
+        AccountingRoleAccountPolicy.RejectOverrides(request.Data.Lines, inherited);
         mapper.Update(request.Data, entity);
-
-        var existingLines = await lineRepository.ListAsync(
-            new Specification<PostingProfileLine>()
-                .Where(x => x.PostingProfileId == entity.Id)
-                .Tracking(),
-            cancellationToken);
-
-        if (existingLines.Count > 0)
-            lineRepository.DeleteRange(existingLines);
-
-        var newLines = request.Data.Lines
-            .Select(line => PostingProfileLine.Create(
-                Guid.NewGuid(),
-                entity.Id,
-                line.AccountRole,
-                line.AccountId,
-                line.IsRequired))
-            .ToList();
-
-        entity.ReplaceLines(newLines);
-
-        if (newLines.Count > 0)
-            await lineRepository.AddRangeAsync(newLines, cancellationToken);
+        await AccountingRoleAccountPolicy.SynchronizeAsync(entity, inherited, lineRepository, cancellationToken);
 
         repository.Update(entity);
         return entity;
     }
 
-    private async Task ValidateAccountsAsync(
-        IEnumerable<Guid> accountIds,
-        CancellationToken cancellationToken)
-    {
-        foreach (var accountId in accountIds.Distinct())
-        {
-            var account = await accountRepository.GetByIdAsync(
-                accountId,
-                cancellationToken);
-
-            if (account is null)
-                throw new NotFoundException(nameof(Account), accountId);
-
-            if (!account.CanReceivePosting())
-            {
-                throw new ConflictException(
-                    "posting_profile_account_invalid",
-                    $"الحساب {account.Code} - {account.NameAr} غير صالح للاستخدام في ملف الترحيل.");
-            }
-        }
-    }
 }

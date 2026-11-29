@@ -59,9 +59,9 @@ public static class AccountingAccountEligibility
             AccountingAccountEligibilityContext.OtherSettlement => EvaluateManualPosting(account),
             AccountingAccountEligibilityContext.AutomaticPosting or
             AccountingAccountEligibilityContext.ExpenseAccount or
-            AccountingAccountEligibilityContext.PostingProfile or
-            AccountingAccountEligibilityContext.ExchangeGain or
-            AccountingAccountEligibilityContext.ExchangeLoss => EvaluateAutomaticPosting(account),
+            AccountingAccountEligibilityContext.PostingProfile => EvaluateAutomaticPosting(account),
+            AccountingAccountEligibilityContext.ExchangeGain => EvaluateExchangeAccount(account, true),
+            AccountingAccountEligibilityContext.ExchangeLoss => EvaluateExchangeAccount(account, false),
             AccountingAccountEligibilityContext.TaxPayable => EvaluateTaxPayable(account),
             AccountingAccountEligibilityContext.CustomerAdvances => EvaluateCustomerAdvances(account),
             AccountingAccountEligibilityContext.SalesRevenue => EvaluateSalesRevenue(account),
@@ -76,9 +76,25 @@ public static class AccountingAccountEligibility
     }
 
 
+    private static AccountingAccountEligibilityResult EvaluateExchangeAccount(AccountDto account, bool gain)
+    {
+        var posting = EvaluateIndependentPosting(account);
+        if (!posting.IsEligible) return posting;
+        if (account.AccountType == AccountType.Subledger)
+            return Invalid("exchange_subledger", "حساب فروقات العملة لا يجوز أن يكون حساب ذمم فرعيًا.");
+        var label = gain ? "أرباح فروقات الصرف" : "خسائر فروقات الصرف";
+        if (account.AccountClass != (gain ? AccountClass.Revenue : AccountClass.Expense))
+            return Invalid(gain ? "exchange_gain_wrong_class" : "exchange_loss_wrong_class",
+                $"يجب أن يكون حساب {label} من حسابات {(gain ? "الإيرادات" : "المصروفات")}.");
+        if (account.NormalBalance != (gain ? NormalBalance.Credit : NormalBalance.Debit))
+            return Invalid(gain ? "exchange_gain_wrong_balance" : "exchange_loss_wrong_balance",
+                $"يجب أن تكون طبيعة حساب {label} {(gain ? "دائنة" : "مدينة")}.");
+        return AccountingAccountEligibilityResult.Eligible;
+    }
+
     private static AccountingAccountEligibilityResult EvaluateSalesRevenue(AccountDto account)
     {
-        var posting = EvaluateAutomaticPosting(account);
+        var posting = EvaluateIndependentPosting(account);
         if (!posting.IsEligible)
             return posting;
 
@@ -93,7 +109,7 @@ public static class AccountingAccountEligibility
 
     private static AccountingAccountEligibilityResult EvaluateInventory(AccountDto account)
     {
-        var posting = EvaluateAutomaticPosting(account);
+        var posting = EvaluateIndependentPosting(account);
         if (!posting.IsEligible)
             return posting;
 
@@ -108,7 +124,7 @@ public static class AccountingAccountEligibility
 
     private static AccountingAccountEligibilityResult EvaluateCostOfGoodsSold(AccountDto account)
     {
-        var posting = EvaluateAutomaticPosting(account);
+        var posting = EvaluateIndependentPosting(account);
         if (!posting.IsEligible)
             return posting;
 
@@ -123,7 +139,7 @@ public static class AccountingAccountEligibility
 
     private static AccountingAccountEligibilityResult EvaluateGrni(AccountDto account)
     {
-        var posting = EvaluateAutomaticPosting(account);
+        var posting = EvaluateIndependentPosting(account);
         if (!posting.IsEligible) return posting;
         if (account.AccountClass != AccountClass.Liability)
             return Invalid("grni_wrong_class", "يجب أن يكون حساب بضاعة مستلمة غير مفوترة من حسابات الالتزامات.");
@@ -134,7 +150,7 @@ public static class AccountingAccountEligibility
 
     private static AccountingAccountEligibilityResult EvaluatePurchaseTax(AccountDto account)
     {
-        var posting = EvaluateAutomaticPosting(account);
+        var posting = EvaluateIndependentPosting(account);
         if (!posting.IsEligible) return posting;
         if (account.AccountClass != AccountClass.Asset)
             return Invalid("purchase_tax_wrong_class", "يجب أن يكون حساب ضريبة المشتريات من حسابات الأصول.");
@@ -145,7 +161,7 @@ public static class AccountingAccountEligibility
 
     private static AccountingAccountEligibilityResult EvaluatePurchasePriceVariance(AccountDto account)
     {
-        var posting = EvaluateAutomaticPosting(account);
+        var posting = EvaluateIndependentPosting(account);
         if (!posting.IsEligible) return posting;
         if (account.AccountClass != AccountClass.Expense)
             return Invalid("purchase_price_variance_wrong_class", "يجب أن يكون حساب فرق سعر المشتريات من حسابات المصروفات.");
@@ -156,7 +172,7 @@ public static class AccountingAccountEligibility
 
     private static AccountingAccountEligibilityResult EvaluateRetainedEarnings(AccountDto account)
     {
-        var posting = EvaluateAutomaticPosting(account);
+        var posting = EvaluateIndependentPosting(account);
         if (!posting.IsEligible)
             return posting;
 
@@ -172,7 +188,7 @@ public static class AccountingAccountEligibility
 
     private static AccountingAccountEligibilityResult EvaluateCustomerAdvances(AccountDto account)
     {
-        var posting = EvaluateAutomaticPosting(account);
+        var posting = EvaluateIndependentPosting(account);
         if (!posting.IsEligible)
             return posting;
 
@@ -187,7 +203,7 @@ public static class AccountingAccountEligibility
 
     private static AccountingAccountEligibilityResult EvaluateTaxPayable(AccountDto account)
     {
-        var posting = EvaluateAutomaticPosting(account);
+        var posting = EvaluateIndependentPosting(account);
         if (!posting.IsEligible)
             return posting;
 
@@ -209,6 +225,15 @@ public static class AccountingAccountEligibility
         if (!account.AllowManualPosting)
             return Invalid("manual_posting_not_allowed", "الحساب لا يسمح بالقيد اليدوي.");
 
+        return AccountingAccountEligibilityResult.Eligible;
+    }
+
+    private static AccountingAccountEligibilityResult EvaluateIndependentPosting(AccountDto account)
+    {
+        var posting = EvaluateAutomaticPosting(account);
+        if (!posting.IsEligible) return posting;
+        if (account.AccountType != AccountType.Posting || account.IsControlAccount)
+            return Invalid("account_role_requires_independent_posting", "اختر حساب ترحيل عامًا مستقلاً، وليس حساب تحكم أو ذمم فرعيًا.");
         return AccountingAccountEligibilityResult.Eligible;
     }
 

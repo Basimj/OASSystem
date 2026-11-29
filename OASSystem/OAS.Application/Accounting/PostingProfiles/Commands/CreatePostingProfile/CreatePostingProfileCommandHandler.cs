@@ -9,7 +9,9 @@ namespace OAS.Application.Accounting.PostingProfiles.Commands.CreatePostingProfi
 public sealed class CreatePostingProfileCommandHandler(
     IRepository<PostingProfile, Guid> repository,
     IReadRepository<Account, Guid> accountRepository,
-    PostingProfileMapper mapper)
+    PostingProfileMapper mapper,
+    IRepository<AccountingSettings, Guid> settings,
+    PostingRoleMappingGuard mappingGuard)
     : IRequestHandler<CreatePostingProfileCommand, PostingProfile>
 {
     public async Task<PostingProfile> Handle(
@@ -20,13 +22,10 @@ public sealed class CreatePostingProfileCommandHandler(
             throw new ConflictException("posting_profile_activate_separately",
                 "يُنشأ ملف الترحيل معطلاً. احفظه وراجع قواعده، ثم فعّله بإجراء مستقل.");
 
-        // Preserve the existing accounting rule: every account referenced by the
-        // posting profile must exist and be eligible to receive postings.
-        await ValidateAccountsAsync(
-            request.Data.Lines.Select(x => x.AccountId),
-            cancellationToken);
-
-        var entity = mapper.Create(request.Data);
+        var config = await AccountingRoleAccountPolicy.LockSettingsAsync(settings, cancellationToken);
+        var inherited = await AccountingRoleAccountPolicy.ResolveAsync(config, request.Data.Module, request.Data.DocumentType, false, accountRepository, cancellationToken, mappingGuard);
+        AccountingRoleAccountPolicy.RejectOverrides(request.Data.Lines, inherited);
+        var entity = mapper.Create(request.Data with { Lines = inherited });
 
         // Root invariant: there may be only one active profile for the same
         // Module + DocumentType scope. Historical profiles are kept inactive.
@@ -42,25 +41,4 @@ public sealed class CreatePostingProfileCommandHandler(
         return entity;
     }
 
-    private async Task ValidateAccountsAsync(
-        IEnumerable<Guid> accountIds,
-        CancellationToken cancellationToken)
-    {
-        foreach (var accountId in accountIds.Distinct())
-        {
-            var account = await accountRepository.GetByIdAsync(
-                accountId,
-                cancellationToken);
-
-            if (account is null)
-                throw new NotFoundException(nameof(Account), accountId);
-
-            if (!account.CanReceivePosting())
-            {
-                throw new ConflictException(
-                    "posting_profile_account_invalid",
-                    $"الحساب {account.Code} - {account.NameAr} غير صالح للاستخدام في ملف الترحيل.");
-            }
-        }
-    }
 }

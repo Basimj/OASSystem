@@ -78,6 +78,8 @@ public static class DependencyInjection
         services.TryAddScoped<ICounterpartyAccountResolver, CounterpartyAccountResolver>();
         services.TryAddScoped<ISettlementAccountResolver, SettlementAccountResolver>();
         services.TryAddScoped<IVoucherSettlementResolver, VoucherSettlementResolver>();
+        services.TryAddScoped<CustomerAdvanceAccountCorrectionService>();
+        services.TryAddScoped<OAS.Application.Accounting.PostingProfiles.PostingRoleMappingGuard>();
         services.TryAddScoped<ICustomerAdvanceService, CustomerAdvanceService>();
         services.TryAddScoped<ICustomerAdvanceAccountingPostingService, CustomerAdvanceAccountingPostingService>();
         services.TryAddScoped<ILinkedAccountingAccountProvisioningService, LinkedAccountingAccountProvisioningService>();

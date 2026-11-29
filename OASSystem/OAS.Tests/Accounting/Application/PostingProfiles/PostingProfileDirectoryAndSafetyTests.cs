@@ -46,7 +46,7 @@ public class PostingProfileDirectoryAndSafetyTests
         var handler = new SetPostingProfileStatusCommandHandler(
             new FakeRepository<PostingProfile, Guid>([profile]),
             new FakeRepository<PostingProfileLine, Guid>(),
-            new FakeRepository<Account, Guid>());
+            new FakeRepository<Account, Guid>(), new FakeRepository<AccountingSettings, Guid>(), OAS.Tests.Accounting.Application.Common.PostingRoleGuardTestFactory.Create());
 
         Assert.ThrowsAsync<ConflictException>(async () => await handler.Handle(
             new SetPostingProfileStatusCommand(profile.Id,

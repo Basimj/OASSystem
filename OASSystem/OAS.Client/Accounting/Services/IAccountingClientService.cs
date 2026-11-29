@@ -163,6 +163,7 @@ public interface IAccountingClientService
 
     Task<AccountingSettingsDto?> GetAccountingSettingsAsync(CancellationToken cancellationToken = default);
     Task<AccountingSettingsDto?> UpdateAccountingSettingsAsync(UpdateAccountingSettingsRequest request, CancellationToken cancellationToken = default);
+    Task<AccountingSettingsDto?> ReclassifyCustomerAdvanceAccountAsync(ReclassifyCustomerAdvanceAccountRequest request, CancellationToken cancellationToken = default);
 
     Task<AccountingDashboardDto?> GetAccountingDashboardAsync(CancellationToken cancellationToken = default);
 

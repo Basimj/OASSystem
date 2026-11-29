@@ -2,6 +2,7 @@ using OAS.Application.Abstractions.Numbering;
 using OAS.Application.Abstractions.Persistence;
 using OAS.Application.Abstractions.Persistence.Specifications;
 using OAS.Application.Common.Exceptions;
+using OAS.Application.Accounting.PostingProfiles;
 using OAS.Application.Sales.Abstractions;
 using OAS.Application.Sales.Common;
 using OAS.Domain.Accounting;
@@ -19,7 +20,8 @@ public sealed class SalesInvoiceAccountingPostingService(
     IReadRepository<PostingProfile, Guid> profiles,
     IReadRepository<PostingProfileLine, Guid> profileLines,
     ISalesPostingPeriodService postingPeriods,
-    ISequenceNumberGenerator sequences) : ISalesInvoiceAccountingPostingService
+    ISequenceNumberGenerator sequences,
+    PostingRoleMappingGuard mappingGuard) : ISalesInvoiceAccountingPostingService
 {
     private const string SalesRevenueRole = "SalesRevenue";
     private const string TaxPayableRole = "TaxPayable";
@@ -165,7 +167,9 @@ public sealed class SalesInvoiceAccountingPostingService(
         }
 
         var line = matchingLines[0];
-        await EnsureAccountAsync(line.AccountId, "sales_posting_account_invalid", cancellationToken);
+        var roleAccount = await accounts.GetByIdAsync(line.AccountId, cancellationToken) ?? throw new NotFoundException(nameof(Account), line.AccountId);
+        AccountingRoleAccountPolicy.Validate(role, roleAccount);
+        await mappingGuard.EnsureConfiguredAsync(role, roleAccount.Id, cancellationToken);
         return line.AccountId;
     }
 

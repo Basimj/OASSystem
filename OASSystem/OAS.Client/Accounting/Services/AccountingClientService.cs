@@ -1626,6 +1626,11 @@ public sealed class AccountingClientService(
                 cancellationToken);
 
 
+    public Task<AccountingSettingsDto?> ReclassifyCustomerAdvanceAccountAsync(
+        ReclassifyCustomerAdvanceAccountRequest request, CancellationToken cancellationToken = default)
+        => apiClient.PostAsync<ReclassifyCustomerAdvanceAccountRequest, AccountingSettingsDto>(
+            "api/accounting/accounting-settings/reclassify-customer-advances", request, cancellationToken);
+
     // ============================================================
     // Financial Reports and Closing Readiness
     // ============================================================
