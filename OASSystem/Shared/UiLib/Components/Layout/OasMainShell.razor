@@ -1,4 +1,4 @@
-<div class="oas-shell" data-sidebar-collapsed="@(isSidebarCollapsed ? "true" : "false")" data-mobile-menu-open="@(isMobileMenuOpen ? "true" : "false")">
+<div class="oas-shell oas-fixed-blue" data-sidebar-collapsed="@(isSidebarCollapsed ? "true" : "false")" data-mobile-menu-open="@(isMobileMenuOpen ? "true" : "false")">
     @if (_restored)
     {
         <OasAppearanceBoot OnSidebarModeLoaded="ApplyStoredSidebarModeAsync" OnThemeModeLoaded="ApplyStoredThemeModeAsync" OnReady="MarkAppearanceReadyAsync" />
@@ -33,6 +33,7 @@
                     @onclick="ToggleThemeModeAsync">
                 <i class="@(_isDarkTheme ? "fa-solid fa-sun" : "fa-solid fa-moon")" aria-hidden="true"></i>
                 <span>@(_isDarkTheme ? "الوضع الفاتح" : "الوضع المظلم")</span>
+                <span class="oas-theme-toggle__switch" aria-hidden="true"></span>
             </button>
             @if (_themeToggleError)
             {

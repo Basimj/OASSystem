@@ -7,7 +7,7 @@
         <div class="oas-theme-studio__intro-copy">
             <div class="oas-theme-studio__breadcrumbs"><a href="/settings">الإعدادات</a><i class="fa-solid fa-angle-left"></i><span>المظهر</span></div>
             <h1><i class="fa-solid fa-palette" aria-hidden="true"></i> إعدادات المظهر</h1>
-            <p>تخصيص ألوان النظام والخطوط وشكل الواجهات لتناسب تفضيلاتك الشخصية في حسابك.</p>
+            <p>ألوان الشريط العلوي والقائمة الجانبية والتبويبات ثابتة مؤقتًا بالهوية الزرقاء. تبقى إعدادات المظهر محفوظة لتفعيلها لاحقًا، وتستمر إعدادات الخط ومظهر مساحة العمل في العمل.</p>
         </div>
     </header>
 
@@ -55,7 +55,7 @@
 
             <section class="oas-theme-studio__panel oas-theme-studio__live" aria-label="معاينة مباشرة">
                 <div class="oas-theme-studio__panel-head">
-                    <div><h2><i class="fa-regular fa-eye"></i> معاينة مباشرة</h2><p>شاهد التغييرات مباشرة كما ستظهر في النظام</p></div>
+                    <div><h2><i class="fa-regular fa-eye"></i> معاينة مباشرة</h2><p>معاينة إعدادات الثيم المحفوظة؛ لا تغيّر الهوية الزرقاء الثابتة للتنقل حاليًا.</p></div>
                 </div>
                 <div class="oas-theme-studio__mini @(Model.ThemeMode == "Dark" ? "is-dark" : "") @(Model.ThemePreset == "SkyYellow" ? "preview-sky-sun" : "")" aria-label="معاينة تفصيلية للنظام" style="--preview-accent:@Model.PrimaryColor;--oas-preview-canvas:@(Model.ThemePreset == "SkyYellow" ? "#F2FAF2" : Model.ThemePreset == "Slate" ? "#F5F8FC" : "#F1FBFD")">
                     <div class="oas-theme-studio__mini-stage">

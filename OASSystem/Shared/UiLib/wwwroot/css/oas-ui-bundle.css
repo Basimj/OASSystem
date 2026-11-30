@@ -57,3 +57,6 @@
 @import "./features/invoices-approved.css";
 
 /* Inventory is linked once in App.razor, after the generated component styles. */
+
+/* Fixed navigation identity, loaded after legacy themes. */
+@import "./oas-fixed-blue-shell.css";
