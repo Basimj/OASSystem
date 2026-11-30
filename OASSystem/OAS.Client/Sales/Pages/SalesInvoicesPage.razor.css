@@ -46,3 +46,13 @@
         box-shadow: 0 2px 8px rgb(0 0 0 / 8%);
     }
 }
+
+.oas-sales-invoices-page ::deep .oas-invoice-page-heading__tabs{display:flex;gap:8px;align-items:center}.oas-sales-invoices-page ::deep .ui-sales-editor__header{padding:6px 9px}.oas-sales-invoices-page ::deep .ui-sales-editor__actions{padding:3px;min-height:0}.oas-sales-invoices-page ::deep .ui-sales-editor__content{padding:0}.oas-sales-invoices-page ::deep .oas-invoice-page-heading__title h1{font-size:1.05rem}.oas-sales-invoices-page ::deep .ui-sales-editor__heading-tools{flex-wrap:wrap}.oas-sales-invoices-page ::deep .oas-invoice-page-heading__top{padding:4px 8px}.oas-sales-invoices-page ::deep .ui-sales-workspace__tabs{display:none}
+
+.oas-sales-invoices-page ::deep .oas-invoice-page-heading__top {padding:3px 0;align-items:center}
+.oas-sales-invoices-page ::deep .oas-invoice-page-heading__tabs {display:block;flex:none}
+.oas-sales-invoices-page ::deep .ui-sales-editor__content {padding:0;min-height:0}
+@media(min-width:900px) and (min-height:470px) {
+  .oas-sales-invoices-page:has(.oas-invoice-screen) {height:100%;min-height:0}
+  .oas-sales-invoices-page ::deep .ui-sales-workspace {min-height:0;padding:0}
+}

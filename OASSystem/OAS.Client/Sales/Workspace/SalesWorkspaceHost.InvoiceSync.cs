@@ -77,7 +77,7 @@ public partial class SalesWorkspaceHost
             return;
         }
 
-        tab.CompleteSave(dto.Id, dto.InvoiceCode, SalesUiMapper.ToUi(dto));
+        CompleteSave(tab, dto.Id, dto.InvoiceCode, SalesUiMapper.ToUi(dto));
         await RefreshOpenLinkedOrderTabsAsync(dto.CustomerOrderId);
         Workspace.NotifyStateChanged();
     }

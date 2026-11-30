@@ -1,0 +1,136 @@
+@namespace OAS.Client.Sales.Workspace
+@using OAS.Contracts.Accounting.Customers
+@using OAS.Contracts.Accounting.Enums
+@using OAS.Contracts.Accounting.Settings
+@inject IAccountingClientService Accounting
+@inject OasApiClient Api
+
+<div class="invoice-quick-customer" dir="rtl">
+    <div class="invoice-quick-customer-back">
+        <button type="button" class="invoice-quick-secondary" disabled="@_busy" @onclick="CancelAsync"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> رجوع للاختيار</button>
+    </div>
+    <form class="invoice-quick-form" @onsubmit="SaveAsync" @onsubmit:preventDefault="true">
+        <div class="invoice-quick-fields">
+            <label class="invoice-quick-field invoice-quick-wide">
+                <span><i class="fa-solid fa-user" aria-hidden="true"></i> اسم العميل <b class="invoice-quick-required">*</b></span>
+                <input type="text" maxlength="150" autocomplete="off" autofocus @bind="_name" @bind:event="oninput" disabled="@FieldsLocked" aria-invalid="@(_attempted && string.IsNullOrWhiteSpace(_name))" />
+                @if (_attempted && string.IsNullOrWhiteSpace(_name)) { <small class="invoice-quick-error">أدخل اسم العميل.</small> }
+            </label>
+            <label class="invoice-quick-field">
+                <span><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i> الجوال</span>
+                <input type="tel" dir="ltr" maxlength="32" autocomplete="off" @bind="_mobile" disabled="@FieldsLocked" />
+            </label>
+            <label class="invoice-quick-field">
+                <span><i class="fa-solid fa-users" aria-hidden="true"></i> نوع العميل</span>
+                <select @bind="_entityType" disabled="@FieldsLocked">
+                    <option value="Individual">فرد</option><option value="Organization">منشأة</option>
+                </select>
+            </label>
+            @if (_entityType == PartyEntityType.Individual)
+            {
+                <label class="invoice-quick-field">
+                    <span><i class="fa-solid fa-venus-mars" aria-hidden="true"></i> الجنس</span>
+                    <select @bind="_gender" disabled="@FieldsLocked">
+                        <option value="Unspecified">غير محدد</option><option value="Male">ذكر</option><option value="Female">أنثى</option>
+                    </select>
+                </label>
+                <label class="invoice-quick-field">
+                    <span><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> تاريخ الميلاد</span>
+                    <input type="date" @bind="_birthDate" disabled="@FieldsLocked" aria-invalid="@InvalidBirthDate" />
+                    @if (InvalidBirthDate) { <small class="invoice-quick-error">تاريخ الميلاد لا يمكن أن يكون مستقبليًا.</small> }
+                </label>
+            }
+            <label class="invoice-quick-field invoice-quick-wide">
+                <span><i class="fa-solid fa-location-dot" aria-hidden="true"></i> العنوان</span>
+                <input type="text" maxlength="300" @bind="_address" disabled="@FieldsLocked" />
+            </label>
+            <div class="invoice-quick-credit invoice-quick-wide">
+                <label class="invoice-quick-credit-toggle"><input type="checkbox" @bind="_creditAllowed" disabled="@FieldsLocked" /> <i class="fa-solid fa-credit-card" aria-hidden="true"></i> السماح بالبيع الآجل</label>
+                @if (_creditAllowed)
+                {
+                    <div class="invoice-quick-credit-fields">
+                        <label class="invoice-quick-field">
+                            <span><i class="fa-solid fa-coins" aria-hidden="true"></i> الحد الائتماني</span>
+                            <input type="number" min="0" max="999999999999999.9999" step="0.0001" @bind="_creditLimit" disabled="@FieldsLocked" aria-invalid="@(_attempted && _creditLimit < 0m)" />
+                            @if (_attempted && _creditLimit < 0m) { <small class="invoice-quick-error">أدخل حدًا غير سالب.</small> }
+                        </label>
+                        <label class="invoice-quick-field">
+                            <span><i class="fa-solid fa-calendar" aria-hidden="true"></i> مدة السداد (يوم)</span>
+                            <input type="number" min="0" step="1" @bind="_termDays" disabled="@FieldsLocked" aria-invalid="@(_attempted && _termDays < 0)" />
+                            @if (_attempted && _termDays < 0) { <small class="invoice-quick-error">أدخل مدة غير سالبة.</small> }
+                        </label>
+                    </div>
+                }
+            </div>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(_error)) { <div class="invoice-quick-error" role="alert">@_error</div> }
+        <footer class="invoice-quick-actions">
+            <button type="submit" class="invoice-quick-primary" disabled="@_busy"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> @(_busy ? "جاري الحفظ..." : _created is null ? "حفظ واختيار" : "اختيار العميل")</button>
+            <button type="button" class="invoice-quick-secondary" disabled="@_busy" @onclick="CancelAsync"><i class="fa-solid fa-xmark" aria-hidden="true"></i> إلغاء</button>
+        </footer>
+    </form>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Func<CustomerDto, Task> OnCreated { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<Task> OnCancel { get; set; } = default!;
+    private string _name = string.Empty, _mobile = string.Empty, _address = string.Empty;
+    private PartyEntityType _entityType = PartyEntityType.Individual;
+    private Gender _gender = Gender.Unspecified;
+    private DateOnly? _birthDate;
+    private bool _creditAllowed, _busy, _attempted;
+    private decimal _creditLimit;
+    private int _termDays;
+    private string? _error;
+    private CustomerDto? _created;
+    private bool FieldsLocked => _busy || _created is not null;
+    private bool InvalidBirthDate => _attempted && _entityType == PartyEntityType.Individual && _birthDate.HasValue && _birthDate.Value > DateOnly.FromDateTime(DateTime.Today);
+    private static string? N(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private Task CancelAsync() => _busy ? Task.CompletedTask : OnCancel();
+
+    private async Task SaveAsync()
+    {
+        if (_busy) return;
+        _attempted = true;
+        _error = null;
+        if (_created is null && (string.IsNullOrWhiteSpace(_name) || InvalidBirthDate ||
+            (_creditAllowed && (_creditLimit < 0m || _termDays < 0)))) return;
+        _busy = true;
+        try
+        {
+            if (_created is null)
+            {
+                if (!await Api.GetAsync<bool>("api/accounting/customers/quick-create-access"))
+                { _error = "لا تملك صلاحية إنشاء العملاء وعرضهم."; return; }
+                var settings = await Api.GetAsync<CustomerReceivablesSettingsDto>("api/accounting/customer-receivables-settings");
+                if (settings?.ParentAccountId is not Guid parentId || parentId == Guid.Empty)
+                { _error = "حدد حساب ذمم العملاء في إعدادات المحاسبة أولًا."; return; }
+                var individual = _entityType == PartyEntityType.Individual;
+                _created = await Accounting.CreateCustomerAsync(new CreateCustomerRequest(
+                    CustomerCode: null, ParentAccountId: parentId, EntityType: _entityType,
+                    NameAr: _name.Trim(), NameEn: null, TradeName: null, NationalId: null,
+                    CommercialRegistrationNo: null, TaxNumber: null,
+                    DateOfBirth: individual ? _birthDate : null, Gender: individual ? _gender : Gender.Unspecified,
+                    ContactPersonName: null, ContactPersonTitle: null, Phone: null, Mobile: N(_mobile),
+                    AlternatePhone: null, WhatsAppNumber: null, Email: null, Website: null,
+                    PreferredContactMethod: ContactMethod.Mobile, Country: null, Governorate: null,
+                    City: null, District: null, Street: null, Building: null, PostalCode: null, AddressDetails: N(_address),
+                    IsCreditAllowed: _creditAllowed, CreditLimit: _creditAllowed ? _creditLimit : 0m,
+                    PaymentTermDays: _creditAllowed ? _termDays : 0, CustomerSince: DateOnly.FromDateTime(DateTime.Today),
+                    IsActive: true, Notes: null));
+                if (_created is null) { _error = "لم يؤكد الخادم إنشاء العميل. ابحث عنه قبل إعادة المحاولة."; return; }
+            }
+            await OnCreated(_created);
+        }
+        catch (ApiClientException ex)
+        {
+            _error = _created is not null ? "تم حفظ العميل. تعذر اختياره؛ أعد الاختيار فقط." : ex.StatusCode == 403
+                ? "لا تملك صلاحية إنشاء العملاء وعرضهم." : ex.Error.Message;
+        }
+        catch (Exception)
+        {
+            _error = _created is not null ? "تم حفظ العميل. تعذر اختياره؛ أعد الاختيار فقط." : "تعذر تأكيد حفظ العميل. ابحث عنه قبل إعادة المحاولة.";
+        }
+        finally { _busy = false; }
+    }
+}

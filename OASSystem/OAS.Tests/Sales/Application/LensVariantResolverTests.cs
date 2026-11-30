@@ -14,6 +14,23 @@ public sealed class LensVariantResolverTests
         new(variantId, "Single Vision", isPrescriptionLens: true, sph: sph, cyl: cyl, add: add);
 
     [Test]
+    public async Task ResolveAsync_DoesNotConfuseDifferentDiameters()
+    {
+        var productId = Guid.NewGuid();
+        var seed = new ProductVariant(productId, "SEED-55", 10m, 20m);
+        var a = new ProductVariant(productId, "A-55", 10m, 20m);
+        var b = new ProductVariant(productId, "B-65", 10m, 20m);
+        var resolver = new LensVariantResolver(
+            new FakeGenericRepository<ProductVariant, Guid>([seed, a, b]),
+            new FakeGenericRepository<LensDetails, Guid>([
+                new(seed.Id, "Single Vision", true, sph: 0m, cyl: 0m, diameter: 55m),
+                new(a.Id, "Single Vision", true, sph: -2m, cyl: -0.75m, diameter: 55m),
+                new(b.Id, "Single Vision", true, sph: -2m, cyl: -0.75m, diameter: 65m)]));
+        var result = await resolver.ResolveAsync(new LensVariantMatchRequest(seed.Id, -2m, -0.75m, null));
+        Assert.That(result.ProductVariantId, Is.EqualTo(a.Id));
+    }
+
+    [Test]
     public async Task ResolveAsync_ReturnsExactVariantForSameProduct()
     {
         var productId = Guid.NewGuid();

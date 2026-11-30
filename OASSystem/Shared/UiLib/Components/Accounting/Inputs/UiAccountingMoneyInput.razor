@@ -6,7 +6,7 @@
            class="form-control text-end @(IsDebit ? "ui-acc-val--debit" : (IsCredit ? "ui-acc-val--credit" : ""))"
            step="@Step"
            min="0"
-           value="@Value"
+           value="@Value.ToString(System.Globalization.CultureInfo.InvariantCulture)"
            disabled="@Disabled"
            @onchange="HandleChangeAsync" />
 </div>

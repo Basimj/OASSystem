@@ -4,6 +4,9 @@ namespace OAS.Application.Sales.Abstractions;
 
 public interface ISalesInvoiceFromOrderService
 {
+    Task<bool> HasPostedInvoiceAsync(Guid orderId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+    Task<bool> HasFulfilledInvoiceAsync(Guid orderId, CancellationToken cancellationToken = default);
+
     Task<bool> HasUnpostedInvoiceAsync(Guid orderId, CancellationToken cancellationToken = default);
 
     Task<SalesInvoice> CreateDraftAsync(

@@ -61,9 +61,7 @@ public sealed class PreValidateSalesInvoiceConfirmationQueryHandler(
 
         // Invoice-first linked drafts do not have stock reservations until the order is
         // confirmed. Let the command perform confirmation and create shortage demand.
-        var orderDraft = invoice.CustomerOrderId.HasValue &&
-            (await orders.GetByIdAsync(invoice.CustomerOrderId.Value, ct))?.Status == CustomerOrderStatus.Draft;
-        if (!orderDraft && !await stock.HasSufficientStockForInvoiceAsync(invoice, ct))
+        if (!invoice.CustomerOrderId.HasValue && !await stock.HasSufficientStockForInvoiceAsync(invoice, ct))
         {
             issues.Add(new SalesValidationIssueDto(
                 SalesErrorCodes.InsufficientStock,

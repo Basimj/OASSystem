@@ -98,6 +98,7 @@ public partial class SalesWorkspaceHost : IDisposable
     private SalesEntityType? _lastSection;
     private string? _lastRouteRequest;
     private bool _pendingCollectionDialog;
+    private bool _showOrderDashboardFilters;
 
     private SalesWorkspaceTabState? ActiveTab => Workspace.ActiveTab;
     private UiPrescriptionRevisionModel? ActiveRevisionDraft =>
@@ -119,10 +120,9 @@ public partial class SalesWorkspaceHost : IDisposable
         .Select(x => new UiApplicationTabItem(x.TabId, x.IsListTab ? "الكل" : x.Title, RouteFor(x.EntityType), x.IconCss(), x.TabId == Workspace.ActiveTabId, x.CanClose)).ToArray();
     private IReadOnlyList<UiApplicationTabItem> CustomerOrderTabItems => Workspace.Tabs
         .Where(x => x.EntityType == SalesEntityType.CustomerOrders)
-        .Select(x => new UiApplicationTabItem(x.TabId, x.IsListTab ? "الكل" : x.Title, RouteFor(x.EntityType), x.IconCss(), x.TabId == Workspace.ActiveTabId, x.CanClose)).ToArray();
+        .OrderByDescending(x => x.IsListTab).Select(x => new UiApplicationTabItem(x.TabId, x.IsListTab ? "الطلبات" : x.Title, RouteFor(x.EntityType), x.IconCss(), x.TabId == Workspace.ActiveTabId, x.CanClose)).ToArray();
     private IReadOnlyList<UiApplicationTabItem> InvoiceTabItems => Workspace.Tabs
-        .Where(x => x.EntityType == SalesEntityType.SalesInvoices)
-        .OrderBy(x => x.IsListTab ? 0 : 1)
+        .Where(x => x.EntityType == SalesEntityType.SalesInvoices && !x.IsListTab)
         .Select(x => new UiApplicationTabItem(x.TabId, x.IsListTab ? "الكل" : x.Title, RouteFor(x.EntityType), x.IconCss(), x.TabId == Workspace.ActiveTabId, x.CanClose)).ToArray();
     private IReadOnlyList<UiApplicationTabItem> TabItems => Workspace.Tabs.Select(x => new UiApplicationTabItem(x.TabId, x.Title, RouteFor(x.EntityType), x.IconCss(), x.TabId == Workspace.ActiveTabId, x.CanClose)).ToArray();
 
@@ -137,6 +137,7 @@ public partial class SalesWorkspaceHost : IDisposable
                 Workspace.OpenOrActivateListTab(Section);
             _pageNumber = 1;
             _search = null;
+            _showOrderDashboardFilters = false;
             _prescriptionStatus = null;
             _orderStatusFilter = null;
             _orderDateFrom = null;
@@ -144,7 +145,8 @@ public partial class SalesWorkspaceHost : IDisposable
             _invoiceStatusFilter = null;
             _invoiceDateFrom = null;
             _invoiceDateTo = null;
-            await LoadListAsync(Section);
+            if (Section != SalesEntityType.SalesInvoices) await LoadListAsync(Section);
+            if (Section is SalesEntityType.SalesInvoices or SalesEntityType.CustomerOrders) await LoadQuickCustomerAccessAsync();
         }
 
         // Deep-link from the dashboard. Do not repeat tab creation if the component
@@ -162,7 +164,7 @@ public partial class SalesWorkspaceHost : IDisposable
         {
             await OpenEntityAsync(RequestedOrderId.Value);
         }
-        else if (CreateNew)
+        else if (CreateNew || (Section == SalesEntityType.SalesInvoices && ActiveTab?.IsListTab != false))
         {
             await NewAsync(default!);
         }
@@ -173,7 +175,7 @@ public partial class SalesWorkspaceHost : IDisposable
         if (_pendingCollectionDialog)
         {
             _pendingCollectionDialog = false;
-            await CollectInvoicePaymentAsync(default!);
+            await OpenReceiptForInvoiceAsync(default!);
         }
     }
 
@@ -181,6 +183,7 @@ public partial class SalesWorkspaceHost : IDisposable
 
     private async Task LoadListAsync(SalesEntityType type)
     {
+        if (type == SalesEntityType.SalesInvoices && ActiveTab?.IsListTab == false) return;
         if (type == SalesEntityType.SalesInvoices && _invoiceDateFrom.HasValue &&
             _invoiceDateTo.HasValue && _invoiceDateFrom.Value > _invoiceDateTo.Value)
         {
@@ -395,8 +398,9 @@ public partial class SalesWorkspaceHost : IDisposable
 
     private async Task NewAsync(MouseEventArgs _)
     {
+        if (InvoiceOperationBusy || OrderBusy) return;
         ClearMessages();
-        var type = ActiveEntityType;
+        var type = Section == SalesEntityType.SalesInvoices ? Section : ActiveEntityType;
         var tab = Workspace.OpenNewEntityTab(type);
         tab.IsLoading = true;
         try
@@ -422,7 +426,17 @@ public partial class SalesWorkspaceHost : IDisposable
                 default:
                     var invoiceCodeCall = await Sales.ReserveSalesInvoiceCodeResultAsync(DateOnly.FromDateTime(DateTime.Today));
                     if (!TryGetApiResult(invoiceCodeCall, out var invoiceCode) || invoiceCode is null) { Workspace.RemoveTab(tab.TabId); return; }
-                    tab.Model = new UiSalesInvoiceFormModel { InvoiceCode = invoiceCode.Code };
+                    var form = new UiSalesInvoiceFormModel { InvoiceCode = invoiceCode.Code };
+                    var currencies = await Sales.SearchCurrenciesAsync(form.InvoiceDate!.Value, null, 100);
+                    foreach (var currency in currencies) _currencies[currency.Id] = currency;
+                    var baseCurrency = currencies.FirstOrDefault(x => x.IsBaseCurrency && x.IsActive && x.HasEffectiveExchangeRate);
+                    if (baseCurrency is not null)
+                    {
+                        form.CurrencyId = baseCurrency.Id.ToString(); form.CurrencyCode = baseCurrency.Code;
+                        form.CurrencyDisplay = $"{baseCurrency.Code} - {baseCurrency.NameAr}";
+                        form.CurrencyDecimalPlaces = baseCurrency.DecimalPlaces; form.ExchangeRate = baseCurrency.EffectiveExchangeRate;
+                    }
+                    tab.Model = form; tab.Title = invoiceCode.Code;
                     break;
             }
             tab.IsInitialized = true;
@@ -434,6 +448,12 @@ public partial class SalesWorkspaceHost : IDisposable
     private Task RefreshAsync(MouseEventArgs _) => ActiveTab?.IsListTab == true ? LoadListAsync(ActiveEntityType) : ReloadActiveEntityAsync();
     private Task SearchValueChanged(string? value) { _search = value; return Task.CompletedTask; }
     private async Task SearchAsync(string? value) { _search = value; _pageNumber = 1; await LoadListAsync(ActiveEntityType); }
+    private async Task ResetOrderFiltersAsync()
+    {
+        _search = null; _orderStatusFilter = null; _orderDateFrom = null; _orderDateTo = null; _pageNumber = 1;
+        await LoadListAsync(SalesEntityType.CustomerOrders);
+    }
+    private Task ToggleOrderDashboardFiltersAsync() { _showOrderDashboardFilters = !_showOrderDashboardFilters; return Task.CompletedTask; }
     private async Task PreviousPageAsync() { if (_pageNumber > 1) { _pageNumber--; await LoadListAsync(ActiveEntityType); } }
     private async Task NextPageAsync() { if (_pageNumber < _totalPages) { _pageNumber++; await LoadListAsync(ActiveEntityType); } }
 
@@ -441,6 +461,9 @@ public partial class SalesWorkspaceHost : IDisposable
     {
         ClearMessages();
         var type = ActiveEntityType;
+        var existing = Workspace.Tabs.FirstOrDefault(x => x.EntityType == type && x.EntityId == id);
+        if (existing is not null && (existing.IsDirty || existing.IsEditMode))
+        { Workspace.ActiveTabId = existing.TabId; Workspace.NotifyStateChanged(); return; }
         try
         {
             switch (type)
@@ -453,6 +476,7 @@ public partial class SalesWorkspaceHost : IDisposable
                 case SalesEntityType.CustomerOrders:
                     var order = await Sales.GetCustomerOrderByIdAsync(id); if (order is null) return;
                     var orderTab = Workspace.OpenOrActivateEntityTab(type, id, order.OrderCode); orderTab.CompleteSave(order.Id, order.OrderCode, SalesUiMapper.ToUi(order));
+                    await RefreshOrderPaymentAsync(order.Id);
                     break;
                 default:
                     var invoice = await Sales.GetSalesInvoiceByIdAsync(id); if (invoice is null) return;
@@ -466,7 +490,7 @@ public partial class SalesWorkspaceHost : IDisposable
 
     private async Task SaveAsync(MouseEventArgs _)
     {
-        if (ActiveTab is null || ActiveTab.Model is null) return;
+        if (ActiveTab is null || ActiveTab.Model is null || ActiveTab.IsSaving) return;
         ClearMessages();
         if (ActiveTab.Model is UiCustomerOrderFormModel && _activeCustomerOrderEditor is { } orderEditor && !orderEditor.ValidateRequiredInputs())
         {
@@ -569,6 +593,7 @@ public partial class SalesWorkspaceHost : IDisposable
                     // Validate the same LensDetails identity used by the server before issuing a
                     // create/update request. Missing SKU is shown on its exact line without
                     // triggering the normal ConflictException during order creation.
+                    if (!await ProvisionOrderLensesAsync(model)) return;
                     var opticalRequest = SalesUiMapper.ToCreate(model);
                     var opticalCheck = await Sales.PrevalidateCustomerOrderOpticalAsync(
                         new CustomerOrderOpticalPrevalidationRequest(opticalRequest.PrescriptionRevisionId, opticalRequest.Lines));
@@ -598,8 +623,11 @@ public partial class SalesWorkspaceHost : IDisposable
 
                     if (order is not null)
                     {
+                        var discount = model.HeaderDiscountInput;
                         CompleteSave(ActiveTab, order.Id, order.OrderCode, SalesUiMapper.ToUi(order));
+                        if (!await SaveOrderDiscountAsync(ActiveTab, discount)) return;
                         await RefreshOpenLinkedInvoiceTabsAsync(order.Id);
+                        await RefreshOrderPaymentAsync(order.Id);
                     }
                     break;
                 }
@@ -654,9 +682,10 @@ public partial class SalesWorkspaceHost : IDisposable
                         return;
                     }
 
+                    if (!await ProvisionInvoiceLensesAsync(model)) return;
                     // Save a real invoice Draft linked to an operational order Draft.
                     // Payment and posting remain separate, explicit steps.
-                    if (!model.Id.HasValue && model.Lines.Any(SalesUiMapper.RequiresOperationalOrder))
+                    if (!model.Id.HasValue && model.Lines.Any(line => SalesUiMapper.RequiresOperationalOrder(line) || !string.Equals(line.LineType, "Service", StringComparison.OrdinalIgnoreCase)))
                     {
                         await SaveInvoiceFirstDraftAsync(model);
                         return;
@@ -671,6 +700,7 @@ public partial class SalesWorkspaceHost : IDisposable
                     {
                         _invoiceValidationAttempted.Remove(ActiveTab.TabId);
                         CompleteSave(ActiveTab, invoice.Id, invoice.InvoiceCode, SalesUiMapper.ToUi(invoice));
+                        if (!await SaveEnteredInvoiceDiscountAsync(ActiveTab, model.HeaderDiscountInput)) return;
                         await RefreshOpenLinkedOrderTabsAsync(invoice.CustomerOrderId);
                     }
                     break;
@@ -862,7 +892,9 @@ public partial class SalesWorkspaceHost : IDisposable
         if (ActiveTab is not null)
         {
             _invoiceValidationAttempted.Remove(ActiveTab.TabId);
+            var pendingDiscount = (ActiveTab.Model as UiSalesInvoiceFormModel)?.HeaderDiscountInput;
             CompleteSave(ActiveTab, invoice.Id, invoice.InvoiceCode, SalesUiMapper.ToUi(invoice));
+            if (!await SaveEnteredInvoiceDiscountAsync(ActiveTab, pendingDiscount)) return;
         }
         Snackbar.Success($"تم حفظ الفاتورة {invoice.InvoiceCode} كمسودة وربطها بطلب العميل {order.OrderCode}، دون تحصيل أو ترحيل.");
         Workspace.NotifyStateChanged();
@@ -1070,7 +1102,12 @@ public partial class SalesWorkspaceHost : IDisposable
         }
     }
 
-    private static void CompleteSave(SalesWorkspaceTabState tab, Guid id, string title, object model) => tab.CompleteSave(id, title, model);
+    private static void CompleteSave(SalesWorkspaceTabState tab, Guid id, string title, object model)
+    {
+        if (tab.Model is UiSalesInvoiceFormModel before && model is UiSalesInvoiceFormModel after && after.Status is "Draft" or "Confirmed")
+            after.PaymentLines = before.PaymentLines;
+        tab.CompleteSave(id, title, model);
+    }
 
     private bool ValidatePrescriptionLines(
         IReadOnlyList<UiSalesLineModel> lines,
@@ -1147,10 +1184,10 @@ public partial class SalesWorkspaceHost : IDisposable
     {
         if (ActiveTab?.Model is not UiCustomerOrderFormModel order || !order.Id.HasValue)
             return Task.CompletedTask;
-        if (!EnsureSaved(ActiveTab))
+        if (OrderBusy || order.Status is "Draft" or "Cancelled" or "Completed" || !EnsureSaved(ActiveTab))
             return Task.CompletedTask;
 
-        Navigation.NavigateTo($"/sales/checkout?orderId={order.Id.Value:D}");
+        _orderCheckoutId = order.Id;
         return Task.CompletedTask;
     }
 
@@ -1213,10 +1250,10 @@ public partial class SalesWorkspaceHost : IDisposable
             if (!TryGetApiResult(confirmCall, out var dto)) return;
 
             if (dto is not null)
-                ActiveTab.Model = SalesUiMapper.ToUi(dto);
+                CompleteSave(ActiveTab, dto.Id, dto.InvoiceCode, SalesUiMapper.ToUi(dto));
 
             if (dto?.Status.ToString() == "Draft")
-                Snackbar.Warning("تم تسجيل طلب المواد الناقصة، وما زالت الفاتورة مسودة. أكمل التأكيد بعد توفر المخزون.");
+                Snackbar.Warning("الفاتورة ما زالت مسودة؛ راجع حالة التأكيد.");
             else
                 Snackbar.Success("تم تأكيد الفاتورة. أصبحت الحقول المالية الحرجة للقراءة فقط.");
             Workspace.NotifyStateChanged();
@@ -1246,6 +1283,7 @@ public partial class SalesWorkspaceHost : IDisposable
     {
         if (ActiveTab?.Model is not UiSalesInvoiceFormModel m || !m.Id.HasValue || !EnsureSaved(ActiveTab)) return;
         ClearMessages();
+        _postingInvoice = true;
         try
         {
             var validation = await Sales.PreValidateSalesInvoicePostingAsync(m.Id.Value);
@@ -1263,6 +1301,17 @@ public partial class SalesWorkspaceHost : IDisposable
                 return;
             }
 
+            if (m.PaymentLines.Count > 0)
+            {
+                await RefreshInvoicePaymentRatesAsync();
+                var allocationError = InvoiceAllocationPlanError(m.PaymentLines);
+                if (allocationError is not null)
+                {
+                    Snackbar.Error(allocationError);
+                    return;
+                }
+            }
+
             if (!TryBuildDirectInvoicePayments(m, out var paymentLines, out var paymentError))
             {
                 Snackbar.Error(paymentError!);
@@ -1275,8 +1324,8 @@ public partial class SalesWorkspaceHost : IDisposable
                 return;
             }
             var confirmationText = paymentLines.Count > 0
-                ? "سيتم ترحيل الفاتورة وإنشاء القيد والحركات المخزنية، ثم تحصيل الدفعة المدخلة. إذا كانت الفاتورة مرتبطة بطلب عدسات، ستُنشأ مهمة المعمل بعد نجاح الترحيل. هل تريد المتابعة؟"
-                : "سيتم ترحيل الفاتورة وإنشاء القيد والحركات المخزنية دون تحصيل الآن. هل تريد المتابعة؟";
+                ? "سيتم ترحيل الفاتورة وإنشاء سند قبض مستقل للدفعة. إذا لم تتوفر المواد، يؤجل الصرف المخزني حتى اكتمال التوريد. هل تريد المتابعة؟"
+                : "سيتم ترحيل الفاتورة دون تحصيل الآن. يؤجل الصرف المخزني عند نقص المواد. هل تريد المتابعة؟";
 
             if (!await Dialogs.ConfirmAsync("ترحيل فاتورة المبيعات", confirmationText, AlertTone.Warning, "ترحيل", "رجوع")) return;
             var postCall = await Sales.PostSalesInvoiceResultAsync(
@@ -1293,6 +1342,7 @@ public partial class SalesWorkspaceHost : IDisposable
         }
         catch (ApiClientException ex) { ApiFeedback.Show(ex.Error); }
         catch { ApiFeedback.ShowUnexpected(); }
+        finally { _postingInvoice = false; Workspace.NotifyStateChanged(); }
     }
 
     private static bool TryBuildDirectInvoicePayments(
@@ -1850,13 +1900,16 @@ public partial class SalesWorkspaceHost : IDisposable
 
     private async Task SelectTabAsync(Guid tabId)
     {
+        if (InvoiceOperationBusy || OrderBusy) return;
         var tab = Workspace.FindTab(tabId); if (tab is null) return;
         Workspace.ActiveTabId = tabId; Workspace.NotifyStateChanged();
         if (tab.EntityType != Section) Navigation.NavigateTo(RouteFor(tab.EntityType));
+        else if (tab.EntityType == SalesEntityType.CustomerOrders && tab.EntityId is Guid orderId) await RefreshOrderPaymentAsync(orderId);
     }
 
     private async Task CloseTabAsync(Guid tabId)
     {
+        if (InvoiceOperationBusy || OrderBusy) return;
         var tab = Workspace.FindTab(tabId); if (tab is null || !tab.CanClose) return;
         var hasUnsavedRevision = _dirtyRevisionDraftTabs.Contains(tabId);
         if ((tab.IsDirty || hasUnsavedRevision) &&
@@ -1875,13 +1928,26 @@ public partial class SalesWorkspaceHost : IDisposable
         _revisionDrafts.Remove(tabId);
         _dirtyRevisionDraftTabs.Remove(tabId);
         Workspace.RemoveTab(tabId);
+        if (Section == SalesEntityType.SalesInvoices && (ActiveTab?.IsListTab != false || ActiveTab.EntityType != Section))
+        {
+            var remaining = Workspace.Tabs.LastOrDefault(x => x.EntityType == Section && !x.IsListTab);
+            if (remaining is not null) { Workspace.ActiveTabId = remaining.TabId; Workspace.NotifyStateChanged(); }
+            else if (!_closingInvoiceTabs) await NewAsync(default!);
+        }
+        else if (Section == SalesEntityType.CustomerOrders && ActiveTab?.EntityType != Section) Workspace.OpenOrActivateListTab(Section);
     }
 
     private async Task CloseOtherTabsAsync(Guid keepId)
     {
-        foreach (var tab in Workspace.Tabs.Where(x => x.TabId != keepId && x.CanClose).ToArray()) await CloseTabAsync(tab.TabId);
+        foreach (var tab in Workspace.Tabs.Where(x => x.TabId != keepId && x.CanClose && (Section != SalesEntityType.SalesInvoices || x.EntityType == Section)).ToArray()) await CloseTabAsync(tab.TabId);
     }
-    private async Task CloseAllTabsAsync() { foreach (var tab in Workspace.Tabs.Where(x => x.CanClose).ToArray()) await CloseTabAsync(tab.TabId); }
+    private async Task CloseAllTabsAsync()
+    {
+        _closingInvoiceTabs = Section == SalesEntityType.SalesInvoices;
+        try { foreach (var tab in Workspace.Tabs.Where(x => x.CanClose && (Section != SalesEntityType.SalesInvoices || x.EntityType == Section)).ToArray()) await CloseTabAsync(tab.TabId); }
+        finally { _closingInvoiceTabs = false; }
+        if (Section == SalesEntityType.SalesInvoices && ActiveTab?.IsListTab != false) await NewAsync(default!);
+    }
 
     private async Task<IReadOnlyList<UiLookupItem>> SearchCustomerItemsAsync(string q, CancellationToken ct)
     {
@@ -2003,8 +2069,8 @@ public partial class SalesWorkspaceHost : IDisposable
 
         return rows.Select(x => new UiLookupItem(
             x.Id.ToString(),
-            $"{x.Code} - {x.Name}",
-            ProductTypeHint(x),
+            IsUnifiedSalesGrid ? x.Name : $"{x.Code} - {x.Name}",
+            IsUnifiedSalesGrid ? null : ProductTypeHint(x),
             ProductTypeIcon(x.SalesLineType),
             !x.IsActive)).ToArray();
     }
@@ -2106,25 +2172,34 @@ public partial class SalesWorkspaceHost : IDisposable
     {
         var productTypeId = TryGuid(line.ProductTypeId);
         var categoryId = TryGuid(line.ProductCategoryId);
-        if (!productTypeId.HasValue || !categoryId.HasValue)
+        if (!productTypeId.HasValue || (!categoryId.HasValue && !IsUnifiedSalesGrid))
             return [];
 
+        if (IsUnifiedSalesGrid && line.LineType == "Lens")
+        {
+            var url = $"api/sales/lookups/product-variants?productsOnly=true&productTypeId={productTypeId:D}&take=20&search={Uri.EscapeDataString(q ?? string.Empty)}";
+            var productRows = await InvoiceEntryApi.GetAsync<IReadOnlyList<SalesProductVariantLookupDto>>(url, ct) ?? [];
+            foreach (var row in productRows) { _products[row.Id] = row; _invoiceLensProducts[row.ProductId] = row; }
+            return productRows.Select(x => new UiLookupItem(x.ProductId.ToString(), x.ProductName)).ToArray();
+        }
         var rows = await Sales.SearchProductVariantsAsync(productTypeId, categoryId, q, 20, ct);
         foreach (var x in rows)
             _products[x.Id] = x;
 
         return rows.Select(x => new UiLookupItem(
             x.Id.ToString(),
-            $"{x.ProductCode} - {x.ProductName}",
+            IsUnifiedSalesGrid ? (string.IsNullOrWhiteSpace(x.VariantName) ? x.ProductName : $"{x.ProductName} - {x.VariantName}") : $"{x.ProductCode} - {x.ProductName}",
             BuildProductLookupHint(x),
             ProductTypeIcon(x.SalesLineType),
             !x.IsActive)).ToArray();
     }
     private async Task<IReadOnlyList<UiLookupItem>> SearchWarehouseItemsAsync(UiSalesLineModel line, string q, CancellationToken ct)
     {
-        Guid? variant = Guid.TryParse(line.ProductVariantId, out var id) ? id : null;
+        Guid? variant = IsUnifiedSalesGrid && line.LineType == "Lens"
+            ? TryGuid(line.InvoiceResolvedVariantId)
+            : TryGuid(line.ProductVariantId);
         var rows = await Sales.SearchWarehousesAsync(variant, q, 20, false, ct); foreach (var x in rows) _warehouses[x.Id] = x;
-        return rows.Select(x => new UiLookupItem(x.Id.ToString(), $"{x.Code} - {x.Name}", x.AvailableQuantity.HasValue ? $"المتاح: {x.AvailableQuantity:N2}" : null, "fa-solid fa-warehouse", !x.IsActive)).ToArray();
+        return rows.Select(x => new UiLookupItem(x.Id.ToString(), IsUnifiedSalesGrid ? x.Name : $"{x.Code} - {x.Name}", x.AvailableQuantity.HasValue ? $"المتاح: {x.AvailableQuantity:N2}" : null, "fa-solid fa-warehouse", !x.IsActive)).ToArray();
     }
     private Task PrescriptionCustomerChangedAsync(string? value)
     {
@@ -2146,6 +2221,8 @@ public partial class SalesWorkspaceHost : IDisposable
                 order.CustomerCode = c.CustomerCode;
                 order.CustomerDisplay = $"{c.CustomerCode} - {c.NameAr}";
             }
+
+            if (change.Field == "Customer") await RefreshOrderPrescriptionAsync(order);
 
             if (change.Field == "Currency" && Guid.TryParse(change.Value, out var curId) && _currencies.TryGetValue(curId, out var cur))
             {
@@ -2190,10 +2267,17 @@ public partial class SalesWorkspaceHost : IDisposable
         }
         else if (ActiveTab?.Model is UiSalesInvoiceFormModel invoice)
         {
+            if (change.Field == "Customer" && !Guid.TryParse(change.Value, out _))
+            {
+                invoice.CustomerCode = string.Empty; invoice.CustomerDisplay = null; invoice.PrescriptionRevisionId = string.Empty; invoice.PrescriptionCode = string.Empty;
+                _invoicePrescriptions[invoice] = null;
+                foreach (var line in invoice.Lines.Where(x => x.LineType == "Lens")) ClearInvoiceEye(line);
+            }
             if (change.Field == "Customer" && Guid.TryParse(change.Value, out var cid) && _customers.TryGetValue(cid, out var c))
             {
                 invoice.CustomerCode = c.CustomerCode;
                 invoice.CustomerDisplay = $"{c.CustomerCode} - {c.NameAr}";
+                await RefreshInvoicePrescriptionAsync(invoice);
                 if (invoice.PaymentPlan == "AccountCredit" && !ValidateCreditSale(invoice.CustomerId, "Credit"))
                 {
                     invoice.PaymentPlan = "FullNow";
@@ -2237,6 +2321,7 @@ public partial class SalesWorkspaceHost : IDisposable
                 invoice.CurrencyCode = cur.Code;
                 invoice.CurrencyDecimalPlaces = cur.DecimalPlaces;
                 invoice.ExchangeRate = cur.EffectiveExchangeRate;
+                invoice.PaymentLines.Clear();
             }
 
             if (change.Field == "PrescriptionRevision")
@@ -2288,7 +2373,7 @@ public partial class SalesWorkspaceHost : IDisposable
     {
         if (Guid.TryParse(change.Value, out var id) && _productTypes.TryGetValue(id, out var productType))
         {
-            change.Line.ProductTypeDisplay = $"{productType.Code} - {productType.Name}";
+            change.Line.ProductTypeDisplay = IsUnifiedSalesGrid ? productType.Name : $"{productType.Code} - {productType.Name}";
             change.Line.ProductTypeSystemKey = productType.SystemKey;
             change.Line.LineType = productType.SalesLineType.ToString();
         }
@@ -2312,12 +2397,25 @@ public partial class SalesWorkspaceHost : IDisposable
         return Task.CompletedTask;
     }
 
+    private readonly Dictionary<Guid, SalesProductVariantLookupDto> _invoiceLensProducts = [];
+
     private Task ProductSelectedAsync(UiSalesLineSelectionChange change)
     {
-        if (Guid.TryParse(change.Value, out var id) && _products.TryGetValue(id, out var product))
+        var selectedValue = change.Value;
+        if (IsUnifiedSalesGrid && change.Line.LineType == "Lens")
+        {
+            change.Line.InvoiceProductId = selectedValue ?? string.Empty;
+            change.Line.ProductVariantId = string.Empty;
+            if (Guid.TryParse(selectedValue, out var productId) && _invoiceLensProducts.TryGetValue(productId, out var reference))
+            {
+                selectedValue = reference.Id.ToString();
+                change.Line.ProductVariantId = selectedValue;
+            }
+        }
+        if (Guid.TryParse(selectedValue, out var id) && _products.TryGetValue(id, out var product))
         {
             change.Line.ProductTypeId = product.ProductTypeId.ToString();
-            change.Line.ProductTypeDisplay = $"{product.ProductTypeCode} - {product.ProductTypeName}";
+            change.Line.ProductTypeDisplay = IsUnifiedSalesGrid ? product.ProductTypeName : $"{product.ProductTypeCode} - {product.ProductTypeName}";
             change.Line.ProductTypeSystemKey = product.ProductTypeSystemKey;
             change.Line.LineType = product.SalesLineType.ToString();
             change.Line.ProductIsStockItem = product.IsStockItem;
@@ -2327,7 +2425,7 @@ public partial class SalesWorkspaceHost : IDisposable
             if (_categories.TryGetValue(product.CategoryId, out var category))
                 change.Line.ProductCategoryDisplay = $"{category.Code} - {category.Name}";
 
-            change.Line.ProductDisplay = string.IsNullOrWhiteSpace(product.VariantName)
+            change.Line.ProductDisplay = (IsUnifiedSalesGrid && change.Line.LineType == "Lens") || string.IsNullOrWhiteSpace(product.VariantName)
                 ? product.ProductName
                 : $"{product.ProductName} - {product.VariantName}";
 
@@ -2508,7 +2606,7 @@ public partial class SalesWorkspaceHost : IDisposable
         }
     }
 
-    private Task WarehouseSelectedAsync(UiSalesLineSelectionChange change) { if (Guid.TryParse(change.Value, out var id) && _warehouses.TryGetValue(id, out var w)) change.Line.WarehouseDisplay = $"{w.Code} - {w.Name}"; return Task.CompletedTask; }
+    private Task WarehouseSelectedAsync(UiSalesLineSelectionChange change) { if (Guid.TryParse(change.Value, out var id) && _warehouses.TryGetValue(id, out var w)) change.Line.WarehouseDisplay = IsUnifiedSalesGrid ? w.Name : $"{w.Code} - {w.Name}"; return Task.CompletedTask; }
 
     private async Task RequestPriceOverrideAsync(UiSalesLineModel line)
     {

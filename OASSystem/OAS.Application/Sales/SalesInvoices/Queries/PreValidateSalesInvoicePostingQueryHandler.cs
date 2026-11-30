@@ -29,11 +29,12 @@ public sealed class PreValidateSalesInvoicePostingQueryHandler(
         if (invoice.Status != SalesInvoiceStatus.Confirmed)
             issues.Add(new(SalesErrorCodes.InvoiceInvalidStatus, "يجب أن تكون الفاتورة مؤكدة قبل الترحيل."));
 
+        var deferInventory = invoice.CustomerOrderId.HasValue && !await stock.HasSufficientStockForInvoiceAsync(invoice, ct);
         try
         {
             await periods.GetOpenPostingPeriodAsync(
                 invoice.PostingDate,
-                invoice.Lines.Any(x => x.IsActive && x.RequiresInventory),
+                !deferInventory && invoice.Lines.Any(x => x.IsActive && x.RequiresInventory),
                 ct);
         }
         catch (ConflictException ex)
@@ -64,7 +65,7 @@ public sealed class PreValidateSalesInvoicePostingQueryHandler(
 
         try
         {
-            await stock.ValidateInvoiceReservationsAsync(invoice, ct);
+            if (!deferInventory) await stock.ValidateInvoiceReservationsAsync(invoice, ct);
         }
         catch (ConflictException ex)
         {

@@ -3,125 +3,30 @@
 @using OAS.UiLib.Components.Sales.Orders
 @using OAS.UiLib.Components.Sales.Checkout
 
-@* Invoice entry is intentionally kept inside the existing UiLib workflow.
-   No API contracts, status transitions, callbacks or posting rules are replaced. *@
-<div class="oas-invoice-layout" dir="rtl">
-    <div class="oas-invoice-main">
-        <UiSalesFormSection Title="بيانات الفاتورة" Description="بيانات البيع المباشر الأساسية" IconCss="fa-solid fa-file-invoice-dollar">
-            <HeaderActions>
-                @if (WalkInCustomerId.HasValue)
-                {
-                    <div class="oas-invoice-walkin-options" aria-label="نوع الفاتورة والعميل">
-                        <span class="oas-invoice-walkin-options__label">نوع العميل</span>
-                        <UiButton Text="بيع مباشر — عميل نقدي" Variant="@(IsWalkIn ? ButtonVariant.Primary : ButtonVariant.Secondary)"
-                                  Size="ControlSize.Small" Disabled="@ReadOnly" OnClick="EnableWalkInAsync" />
-                        <UiButton Text="عميل مسجل" Variant="@(!IsWalkIn ? ButtonVariant.Primary : ButtonVariant.Secondary)"
-                                  Size="ControlSize.Small" Disabled="@ReadOnly" OnClick="EnableRegisteredAsync" />
-                    </div>
-                }
-            </HeaderActions>
-            <ChildContent>
-            @if (ShowValidationErrors)
-            {
-                <div class="oas-invoice-form-errors" role="alert">
-                    @if (string.IsNullOrWhiteSpace(Model.CustomerId)) { <p>اختر العميل قبل الحفظ.</p> }
-                    @if (string.IsNullOrWhiteSpace(Model.CurrencyId)) { <p>اختر عملة الفاتورة قبل الحفظ.</p> }
-                    @if (!Model.InvoiceDate.HasValue) { <p>تاريخ الفاتورة مطلوب.</p> }
-                    @if (!Model.PostingDate.HasValue) { <p>تاريخ الترحيل مطلوب.</p> }
-                </div>
-            }
-            <div class="oas-invoice-primary-fields">
-                <div class="oas-invoice-code-field">
-                    <UiInputText Label="رقم الفاتورة" Value="@Model.InvoiceCode" ReadOnly="true" />
-                    @if (Model.Id is null)
-                    {
-                        <small class="oas-invoice-preview-note">هذا رقم حجز مبدئي. عند بيع عدسة يحدد مسار إتمام البيع رقم الفاتورة النهائي ويربطها بطلب العميل تلقائيًا.</small>
-                    }
-                </div>
-                <div class="oas-invoice-customer-field">
-                    @if (!WalkInCustomerId.HasValue && Model.Id is null)
-                    {
-                        <div class="oas-invoice-walkin-note">
-                            لتمكين البيع دون إنشاء حساب لكل زبون،
-                            <a href="/accounting/settings/walk-in-customer">حدّد العميل النقدي الافتراضي من إعدادات المحاسبة</a>.
-                        </div>
-                    }
-                    @if (IsWalkIn)
-                    {
-                        <UiInputText Label="العميل النقدي" Value="@(WalkInCustomerLabel ?? Model.CustomerDisplay ?? "عميل نقدي عام")" ReadOnly="true" />
-                        <div class="oas-invoice-walkin-note">يُستخدم حساب الذمم المرتبط بالعميل النقدي العام، ويشترط تحصيل المبلغ بالكامل.
-                            <a href="/accounting/settings/walk-in-customer">إعدادات العميل النقدي</a>
-                        </div>
-                    }
-                    else
-                    {
-                        <UiLookup Label="العميل" Value="@Model.CustomerId" ValueChanged="CustomerChanged"
-                                  SelectedItem="@CustomerItem" SearchAsync="SearchCustomersAsync"
-                                  Placeholder="ابحث باسم العميل أو رقمه..." Required="true" Disabled="@ReadOnly" />
-                    }
-                </div>
-                <UiInputDate Label="تاريخ الفاتورة" Value="@Model.InvoiceDate" ValueChanged="InvoiceDateChanged" Required="true" ReadOnly="@ReadOnly" />
-                <UiInputDate Label="تاريخ الترحيل" Value="@Model.PostingDate" ValueChanged="PostingDateChanged" Required="true" ReadOnly="@ReadOnly" />
-                @if (!ReadOnly && Model.Id is null)
-                {
-                    <UiInputDate Label="التسليم المطلوب (للعدسات والتجهيز)" Value="@Model.RequiredDate" ValueChanged="RequiredDateChanged" ReadOnly="@ReadOnly" />
-                }
-                <UiLookup Label="العملة" Value="@Model.CurrencyId" ValueChanged="CurrencyChanged"
-                          SelectedItem="@CurrencyItem" SearchAsync="SearchCurrenciesAsync"
-                          Placeholder="اختر عملة الفاتورة..." Required="true" Disabled="@ReadOnly" />
-                <UiSelect Label="طريقة الضريبة" Value="@Model.TaxCalculationMode" ValueChanged="TaxModeChanged" Disabled="@ReadOnly" Options="@TaxOptions" />
-                <UiSelect Label="خطة السداد" Value="@Model.PaymentPlan" ValueChanged="PaymentPlanChanged" Disabled="@(ReadOnly || IsWalkIn)" Options="@PaymentPlanOptions" />
-            </div>
-
-            <details class="oas-invoice-advanced">
-                <summary><i class="fa-solid fa-sliders" aria-hidden="true"></i> تفاصيل إضافية وبيانات الوصفة <i class="fa-solid fa-chevron-down oas-invoice-advanced__chevron" aria-hidden="true"></i></summary>
-                <div class="oas-invoice-advanced__fields">
-                    <UiInputText Label="كود العميل" Value="@Model.CustomerCode" ReadOnly="true" />
-                    @if (!string.IsNullOrWhiteSpace(Model.CustomerOrderId))
-                    {
-                        <div class="oas-invoice-source-link">
-                            <UiInputText Label="طلب العميل المصدر" Value="@(Model.CustomerOrderDisplay ?? Model.CustomerOrderId)" ReadOnly="true" />
-                            @if (Guid.TryParse(Model.CustomerOrderId, out var sourceOrderId))
-                            {
-                                <a href="@($"/sales/customer-orders?orderId={sourceOrderId:D}")"><i class="fa-solid fa-arrow-up-right-from-square"></i> فتح طلب العميل</a>
-                                <a href="@($"/sales/order-tracking?orderId={sourceOrderId:D}")"><i class="fa-solid fa-route"></i> متابعة المخزون والمعمل والتسليم</a>
-                            }
-                        </div>
-                    }
-                    <UiLookup Label="موظف المبيعات" Value="@Model.SalesEmployeeId" ValueChanged="SalesEmployeeChanged"
-                              SelectedItem="@SalesEmployeeItem" SearchAsync="SearchEmployeesAsync"
-                              Placeholder="اختر موظف المبيعات (اختياري)" Disabled="@ReadOnly" />
-                    <UiInputText Label="كود الوصفة" Value="@Model.PrescriptionCode" ReadOnly="true" />
-                    <UiLookup Label="الوصفة / الإصدار" Value="@Model.PrescriptionRevisionId" ValueChanged="PrescriptionChanged"
-                              SelectedItem="@PrescriptionItem" SearchAsync="SearchPrescriptionsAsync"
-                              Placeholder="ابحث عن الوصفة (اختياري)" Disabled="@ReadOnly" />
-                    <div class="oas-invoice-advanced__description">
-                        <UiInputText Label="البيان" Value="@Model.Description" ValueChanged="DescriptionChanged" ReadOnly="@ReadOnly"
-                                     Placeholder="وصف مختصر للعملية عند الحاجة" />
-                    </div>
-                </div>
-            </details>
-            @if (!string.IsNullOrWhiteSpace(Model.CustomerOrderId))
-            {
-                <p class="oas-invoice-source-note"><i class="fa-solid fa-link" aria-hidden="true"></i> هذه الفاتورة مرتبطة بطلب عميل تشغيلي. التأكيد يراجع توفر المواد، والترحيل يبدأ الدورة المحاسبية والمعمل بعد السداد المطلوب. لتغيير البنود قبل التأكيد، ألغِ المسودة وأعد الإنشاء لحماية تطابق الطلب والفاتورة.
-                    @if (Guid.TryParse(Model.CustomerOrderId, out var relatedOrderId))
-                    {
-                        <a href="@($"/sales/customer-orders?orderId={relatedOrderId:D}")">فتح الطلب المصدر</a>
-                    }
-                </p>
-            }
-            </ChildContent>
-        </UiSalesFormSection>
-
-        <UiSalesFormSection Title="بنود الفاتورة" Description="اختر الصنف، ثم الكمية؛ تظهر حقول العدسات فقط عند الحاجة." IconCss="fa-solid fa-cubes-stacked">
-            @if (ShowValidationErrors && (Model.Lines.Count == 0 || Model.Lines.Any(line =>
-                (line.LineType is not "Service" && !Guid.TryParse(line.ProductVariantId, out _)) ||
-                (line.ProductIsStockItem == true && !Guid.TryParse(line.WarehouseId, out _)) ||
-                line.Quantity <= 0m || line.ActualUnitPrice < 0m)))
-            {
-                <p class="oas-invoice-form-errors" role="alert">أدخل بندًا واحدًا على الأقل، وحدد الصنف للبنود السلعية، والمخزن للمنتجات المخزنية، والكمية الموجبة والسعر الصحيح لكل بند.</p>
-            }
-            <UiSalesLinesEditor @ref="_salesLinesEditor" Model="@Model.Lines" ReadOnly="@ReadOnly"
+<div class="invoice-entry" dir="rtl">
+    <div class="invoice-header-fields">
+        <div class="invoice-head-field invoice-head-customer"><UiLookup Label="العميل" UsePopover="true" PopoverTitle="اختيار العميل" Value="@Model.CustomerId" ValueChanged="CustomerChanged" SelectedItem="@CustomerItem" SearchAsync="SearchCustomersAsync" CreateContent="CustomerCreateContent" CreateTitle="إضافة عميل" Required="true" Disabled="@ReadOnly" MinimumSearchLength="0" /></div>
+        <div class="invoice-head-field invoice-head-date"><UiInputDate Label="التاريخ" Value="@Model.InvoiceDate" ValueChanged="InvoiceDateChanged" Required="true" ReadOnly="@ReadOnly" /></div>
+        <div class="invoice-header-discount"><label class="invoice-discount-input"><span>الخصم</span>@if (ReadOnly) { <span class="invoice-header-readonly">@InvoiceNumber(Model.HeaderDiscountAmount)</span> } else { <input type="text" inputmode="decimal" data-invoice-select="true" value="@InvoiceNumber(Model.HeaderDiscountInput ?? Model.HeaderDiscountAmount)" aria-invalid="@(!_previewTotalsValid)" @onchange="HeaderDiscountChangedAsync" /> }@if (_headerDiscountError is not null) { <small class="invoice-error">@_headerDiscountError</small> }</label> @if (Model.Id.HasValue && Model.Status == "Draft") { <button type="button" @onclick="() => _showHeaderDiscount = !_showHeaderDiscount" aria-label="الخصم العام"><i class="fa-solid fa-tag"></i></button> }</div>
+        <div class="invoice-head-field invoice-head-currency"><UiLookup Label="العملة" UsePopover="true" PopoverTitle="اختيار العملة" Value="@Model.CurrencyId" ValueChanged="CurrencyChanged" SelectedItem="@CurrencyItem" SearchAsync="SearchCurrenciesAsync" Required="true" Disabled="@ReadOnly" MinimumSearchLength="0" /></div>
+        <div class="invoice-payment-plan"><UiSelect Label="خطة السداد" Value="@Model.PaymentPlan" ValueChanged="PaymentPlanChanged" Disabled="@ReadOnly" Options="@PaymentPlanOptions" />
+            @if (ShowSettlement) { <UiButton Text="تخصيص" IconCssClass="fa-solid fa-wallet" Size="ControlSize.Small" OnClick="OpenAllocationAsync" /> }
+        </div>
+        <div class="invoice-head-field invoice-head-description"><UiInputText Label="البيان" Value="@Model.Description" ValueChanged="DescriptionChanged" ReadOnly="@ReadOnly" /></div>
+    </div>
+    @if (_showHeaderDiscount && HeaderDiscountContent is not null) { @HeaderDiscountContent }
+    @if (ShowValidationErrors && (string.IsNullOrWhiteSpace(Model.CustomerId) || string.IsNullOrWhiteSpace(Model.CurrencyId) || !Model.InvoiceDate.HasValue)) { <div class="invoice-error" role="alert">راجع العميل والتاريخ والعملة.</div> }
+    @if (_extraFieldsOpen)
+    {
+    <div class="invoice-extra-fields">
+        <div class="invoice-extra-field invoice-extra-posting"><UiInputDate Label="تاريخ الترحيل" Value="@Model.PostingDate" ValueChanged="PostingDateChanged" ReadOnly="@ReadOnly" /></div>
+        <div class="invoice-extra-field invoice-extra-required"><UiInputDate Label="التسليم المطلوب" Value="@Model.RequiredDate" ValueChanged="RequiredDateChanged" ReadOnly="@ReadOnly" /></div>
+        <div class="invoice-extra-field invoice-extra-tax"><UiSelect Label="طريقة الضريبة" Value="@Model.TaxCalculationMode" ValueChanged="TaxModeChanged" Disabled="@ReadOnly" Options="@TaxOptions" /></div>
+        <div class="invoice-extra-field invoice-extra-employee"><UiLookup Label="موظف المبيعات" UsePopover="true" PopoverTitle="اختيار موظف المبيعات" Value="@Model.SalesEmployeeId" ValueChanged="SalesEmployeeChanged" SelectedItem="@SalesEmployeeItem" SearchAsync="SearchEmployeesAsync" Disabled="@ReadOnly" /></div>
+        @if (Guid.TryParse(Model.CustomerOrderId, out var orderId)) { <a class="invoice-extra-order-link" href="@($"/sales/order-tracking?orderId={orderId:D}")"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i> متابعة الطلب والمعمل</a> }
+    </div>
+    }
+            <UiSalesLinesEditor @ref="_salesLinesEditor" Model="@Model.Lines" InvoiceGrid="true" OnInvoiceEyeChanged="OnInvoiceEyeChanged" OnInvoiceLensChanged="OnInvoiceLensChanged" ReadOnly="@ReadOnly"
                                 SearchProductTypesAsync="SearchProductTypesAsync"
                                 SearchCategoriesAsync="SearchCategoriesAsync"
                                 SearchProductsAsync="SearchProductsAsync"
@@ -135,17 +40,47 @@
                                 EnablePriceOverride="true"
                                 OnRequestPriceOverride="OnRequestPriceOverride"
                                 OnChanged="InvoiceLinesChangedAsync" />
-            @if (!ReadOnly)
-            {
-                <p class="oas-invoice-direct-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> حفظ الفاتورة ينشئ مسودة فقط دون دفعة أو ترحيل. عند وجود عدسات ينشئ النظام طلب العميل المرتبط تلقائيًا؛ ثم تتم مراجعة المخزون عند التأكيد، والتحصيل عند الترحيل.</p>
-            }
-        </UiSalesFormSection>
-
-        @if (ShowSettlement)
-        {
-            <UiSalesFormSection Title="بيانات السداد" Description="أدخل الدفعات بعد تأكيد الفاتورة؛ تُراجع وتُحصَّل عند الضغط على ترحيل، دون تأكيد منفصل لكل سطر." IconCss="fa-solid fa-wallet">
+    <div class="invoice-summary">
+        <div><span><i class="fa-solid fa-layer-group"></i> عدد البنود</span><strong>@Model.Lines.Count</strong></div>
+        <div><span><i class="fa-solid fa-calculator"></i> الإجمالي</span><strong>@Money(Model.Subtotal)</strong></div>
+        <div class="invoice-discount"><span><i class="fa-solid fa-tag"></i> الخصم</span><strong>@Money(Model.DiscountAmount + Model.HeaderDiscountAmount)</strong></div>
+        <div><span><i class="fa-solid fa-percent"></i> الضريبة</span><strong>@Money(Model.TaxAmount)</strong></div>
+        <div><span><i class="fa-solid fa-coins"></i> الصافي</span><strong>@Money(Model.TotalAmount)</strong></div>
+        <div class="invoice-paid"><span><i class="fa-solid fa-wallet"></i> @(Model.Status == "Posted" ? "المدفوع" : "المخصص")</span><strong>@Money(DisplayPaid)</strong></div>
+        <div class="invoice-due"><span><i class="fa-solid fa-clock"></i> المتبقي</span><strong>@Money(DisplayDue)</strong></div>
+    </div>
+    @if (_allocationOpen)
+    {
+        <div class="invoice-modal-backdrop"><section class="invoice-modal" role="dialog" aria-modal="true" aria-label="تخصيص الدفع">
+            <header><strong><i class="fa-solid fa-wallet" aria-hidden="true"></i> تخصيص الدفع</strong><button type="button" aria-label="إغلاق" @onclick="CancelAllocation"><i class="fa-solid fa-xmark"></i></button></header>
+            <div class="invoice-modal-body">
+                <section class="invoice-payment-section">
+                    <h3><i class="fa-solid fa-circle-info" aria-hidden="true"></i> تفاصيل الفاتورة</h3>
+                    <div class="invoice-payment-details invoice-payment-overview">
+                        <div><span><i class="fa-solid fa-file-invoice" aria-hidden="true"></i> رقم الفاتورة</span><b class="invoice-payment-reference">@Model.InvoiceCode</b></div>
+                        <div><span><i class="fa-solid fa-user" aria-hidden="true"></i> العميل</span><b>@Model.CustomerDisplay</b></div>
+                        <div><span><i class="fa-solid fa-wave-square" aria-hidden="true"></i> حالة الفاتورة</span><b class="invoice-payment-status" data-status="@Model.Status">@Model.StatusText</b></div>
+                        <div><span><i class="fa-solid fa-coins" aria-hidden="true"></i> صافي الفاتورة</span><b class="invoice-payment-reference">@Money(Model.TotalAmount)</b></div>
+                    </div>
+                </section>
+                <section class="invoice-payment-section">
+                    <h3><i class="fa-solid fa-credit-card" aria-hidden="true"></i> بيانات الدفع</h3>
+                    <div class="invoice-payment-section-content">
+                @if (!_advancedAllocation && Model.PaymentLines.Count == 1 && Model.PaymentLines[0].PaymentMethod == "Cash")
+                {
+                    var line = Model.PaymentLines[0];
+                    <div class="invoice-simple-payment">
+                        <UiLookup Label="الصندوق" PopoverTitle="اختيار الصندوق" Disabled="@_allocationBusy" UsePopover="true" MinimumSearchLength="0" Value="@line.CashAccountId" SelectedItem="@(string.IsNullOrWhiteSpace(line.CashAccountId) ? null : new UiLookupItem(line.CashAccountId, line.CashAccountDisplay ?? line.CashAccountId))" SearchAsync="(q,ct) => SearchAllocationCashAsync(line,q,ct)" ValueChanged="v => AllocationCashChanged(line,v)" />
+                        <UiLookup Label="العملة" PopoverTitle="اختيار العملة" Disabled="@_allocationBusy" UsePopover="true" MinimumSearchLength="0" Value="@line.CurrencyId" SelectedItem="@(string.IsNullOrWhiteSpace(line.CurrencyId) ? null : new UiLookupItem(line.CurrencyId,line.CurrencyDisplay ?? line.CurrencyId))" SearchAsync="SearchPaymentCurrenciesAsync" ValueChanged="v => AllocationCurrencyChangedAsync(line,v)" />
+                        <label>المبلغ المدفوع<input type="text" inputmode="decimal" data-invoice-select="true" value="@InvoiceNumber(line.Amount)" disabled="@_allocationBusy" aria-invalid="@(line.ValidationField == "amount")" @onchange="e => AllocationAmountChanged(line,e)" /></label>
+                    </div>
+                    <button type="button" class="invoice-advanced-payment" disabled="@_allocationBusy" @onclick="() => _advancedAllocation = true">دفعات متعددة / حساب بنكي</button>
+                }
+                else
+                {
                 <UiSalesPaymentLinesEditor Lines="@Model.PaymentLines"
-                                           SearchCurrenciesAsync="SearchCurrenciesAsync"
+                                           SearchCurrenciesAsync="SearchPaymentCurrenciesAsync"
+                                           InvoiceAllocation="true" Disabled="@_allocationBusy" OnCurrencyChange="AllocationCurrencyChangedAsync" PaymentRateText="AllocationRateText"
                                            SearchCashAccountsAsync="SearchPaymentCashAccountsAsync"
                                            SearchBankAccountsAsync="SearchPaymentBankAccountsAsync"
                                            SearchSettlementAccountsAsync="SearchSettlementAccountsAsync"
@@ -154,76 +89,153 @@
                                            OnAdd="AddPaymentLineAsync"
                                            OnRemove="RemovePaymentLineAsync"
                                            OnChanged="PaymentLinesChangedAsync" />
-            </UiSalesFormSection>
-        }
-    </div>
-
-    <aside class="oas-invoice-aside" aria-label="ملخص الفاتورة والسداد والترحيل">
-        <section class="oas-invoice-aside__card oas-invoice-aside__totals" aria-label="إجمالي الفاتورة">
-            <h3><i class="fa-solid fa-calculator" aria-hidden="true"></i> إجمالي الفاتورة</h3>
-            <UiSalesTotalsPanel CurrencyCode="@Model.CurrencyCode" Subtotal="@Model.Subtotal"
-                                DiscountAmount="@Model.DiscountAmount" TaxAmount="@Model.TaxAmount" TotalAmount="@Model.TotalAmount" />
-            @if (!ReadOnly && Model.Id is null)
-            {
-                <small class="oas-invoice-preview-note" role="status">
-                    @(_previewTotalsValid ? "إجمالي مبدئي يُحدّث مع البنود؛ تعتمد القيم النهائية من الخادم عند الحفظ." : "توجد قيمة بند غير صالحة؛ الإجمالي المعروض هو آخر تقدير صحيح.")
-                </small>
-            }
-        </section>
-
-        <section class="oas-invoice-aside__card" aria-label="ملخص السداد">
-            <h3><i class="fa-regular fa-credit-card" aria-hidden="true"></i> ملخص السداد</h3>
-            @if (Model.Status == "Posted")
-            {
-                <UiSalesPaymentSummary CurrencyCode="@Model.CurrencyCode" InvoiceTotal="@Model.TotalAmount"
-                                       PaidAmount="@Model.PaidAmount" ReturnedAmount="@Model.ReturnedAmount"
-                                       OutstandingAmount="@Model.OutstandingAmount" />
-            }
-            else
-            {
-                <div class="oas-invoice-unposted-payment">
-                    <div><span>قيمة الفاتورة</span><strong>@Model.TotalAmount.ToString("N2") @Model.CurrencyCode</strong></div>
-                    <div><span>خطة السداد</span><strong>@PaymentPlanText</strong></div>
-                    <div class="oas-invoice-unposted-payment__status"><span>حالة السداد</span><strong>لم يتم الترحيل</strong></div>
-                    <p>يظهر المبلغ المسدد والمتبقي الفعلي بعد ترحيل الفاتورة.</p>
-                </div>
-            }
-        </section>
-
-        <section class="oas-invoice-aside__card oas-invoice-aside__posting" aria-label="الترحيل والمحاسبة">
-            <h3><i class="fa-solid fa-building-columns" aria-hidden="true"></i> الترحيل والمحاسبة</h3>
-            @if (Model.JournalEntryId.HasValue)
-            {
-                <div class="oas-invoice-posting-status oas-invoice-posting-status--success">
-                    <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
-                    <div><strong>تم إنشاء القيد المحاسبي</strong><span>يمكن استعراضه من إجراءات الفاتورة.</span></div>
-                </div>
-            }
-            else
-            {
-                <div class="oas-invoice-posting-status">
-                    <i class="fa-solid fa-clock" aria-hidden="true"></i>
-                    <div><strong>لم يتم إنشاء القيد المحاسبي بعد</strong><span>يُنشأ عند ترحيل الفاتورة وفق قواعد النظام.</span></div>
-                </div>
-            }
-            <UiSalesPostingSummary JournalEntryId="@Model.JournalEntryId"
-                                   JournalEntryNumber="@Model.JournalEntryNumber" Issues="@Model.PostingIssues" />
-        </section>
-    </aside>
+                }
+                @if (!_advancedAllocation && Model.PaymentLines.Count == 1 && AllocationRateText(Model.PaymentLines[0]) is string rateText) { <div class="invoice-fx-rate">@rateText</div> }
+                    </div>
+                </section>
+                <section class="invoice-payment-section">
+                    <h3><i class="fa-solid fa-coins" aria-hidden="true"></i> حالة الدفع بعد الحفظ</h3>
+                    <div class="invoice-payment-details invoice-payment-result">
+                        <div><span>نوع الدفع</span><b class="invoice-payment-status" data-plan="@Model.PaymentPlan">@PaymentPlanText</b></div>
+                        <div><span>المبلغ المخصص</span><b class="invoice-payment-positive">@Money(DisplayPaid)</b></div>
+                        <div><span>المتبقي</span><b class="invoice-payment-negative">@Money(DisplayDue)</b></div>
+                    </div>
+                </section>
+                @if (_allocationError is not null) { <div class="invoice-error" role="alert">@_allocationError</div> }
+                <footer><UiButton Text="حفظ" IconCssClass="fa-solid fa-floppy-disk" Disabled="@_allocationBusy" OnClick="SaveAllocationAsync" /><UiButton Text="إلغاء" IconCssClass="fa-solid fa-xmark" Variant="ButtonVariant.Secondary" OnClick="_ => CancelAllocation()" /></footer>
+            </div>
+        </section></div>
+    }
 </div>
 
 @code {
+    [Parameter] public RenderFragment? HeaderDiscountContent { get; set; }
+    [Parameter] public RenderFragment<UiLookupCreateContext>? CustomerCreateContent { get; set; }
+    [Parameter] public EventCallback<UiSalesLineModel> OnInvoiceEyeChanged { get; set; }
+    [Parameter] public EventCallback<UiSalesLineModel> OnInvoiceLensChanged { get; set; }
+    [Parameter] public Func<UiCheckoutPaymentLineModel, Task>? SelectDefaultCashAsync { get; set; }
+    [Parameter] public Func<UiCheckoutPaymentLineModel, decimal?>? PaymentEquivalent { get; set; }
+    [Parameter] public Func<IReadOnlyList<UiCheckoutPaymentLineModel>, decimal?>? PaymentTotalEquivalent { get; set; }
+    [Parameter] public Func<IReadOnlyList<UiCheckoutPaymentLineModel>, string?>? ValidateAllocationPlan { get; set; }
+    [Parameter] public Func<string, (decimal Rate, int DecimalPlaces)?>? PaymentRate { get; set; }
+    [Parameter] public Func<Task>? RefreshPaymentRatesAsync { get; set; }
+    [Parameter] public Func<string, CancellationToken, Task<IReadOnlyList<UiLookupItem>>>? SearchPaymentCurrenciesAsync { get; set; }
+    private bool _allocationBusy;
+    private bool _allocationOpen, _showHeaderDiscount, _advancedAllocation, _extraFieldsOpen;
+    private static string InvoiceNumber(decimal amount) => amount.ToString("0.############################", System.Globalization.CultureInfo.InvariantCulture);
+    private string? AllocationRateText(UiCheckoutPaymentLineModel line)
+    {
+        if (line.CurrencyId == Model.CurrencyId || PaymentRate?.Invoke(line.CurrencyId) is not { } rate || Model.ExchangeRate <= 0m) return null;
+        return $"1 {line.CurrencyDisplay?.Split(' ')[0] ?? line.CurrencyId} = {rate.Rate / Model.ExchangeRate:0.######} {Model.CurrencyCode}";
+    }
+    private void AllocationAmountChanged(UiCheckoutPaymentLineModel line, ChangeEventArgs e)
+    {
+        line.IsConfirmed = false;
+        if (!OpticalInputNumberParser.TryParseDecimal(e.Value?.ToString(), out var amount) || amount is null || amount < 0m)
+        { line.ValidationField = "amount"; line.ValidationError = "أدخل مبلغًا صالحًا."; _allocationError = line.ValidationError; return; }
+        line.Amount = amount.Value;
+        line.ValidationField = null; line.ValidationError = null; _allocationError = null;
+    }
+    public void ToggleExtraFields() { _extraFieldsOpen = !_extraFieldsOpen; StateHasChanged(); }
+    private readonly Dictionary<string, UiLookupItem> _allocationCashOptions = [];
+    private string? _allocationError;
+    private List<UiCheckoutPaymentLineModel> _previousPayments = [];
+    private decimal DisplayPaid => Model.Status == "Posted" ? Model.PaidAmount : PaymentTotalEquivalent?.Invoke(Model.PaymentLines) ?? Model.PaymentLines.Sum(x => PaymentEquivalent?.Invoke(x) ?? (x.CurrencyId == Model.CurrencyId ? x.Amount : 0m));
+    private decimal DisplayDue => Model.Status == "Posted" ? Model.OutstandingAmount : Math.Max(0m, Model.TotalAmount - DisplayPaid);
+    private string Money(decimal amount) => $"{amount:N2} {Model.CurrencyCode}";
+    private async Task<IReadOnlyList<UiLookupItem>> SearchAllocationCashAsync(UiCheckoutPaymentLineModel line, string q, CancellationToken ct)
+    {
+        IReadOnlyList<UiLookupItem> items = SearchPaymentCashAccountsAsync is null ? [] : await SearchPaymentCashAccountsAsync(line, q, ct);
+        foreach (var item in items) _allocationCashOptions[item.Value] = item;
+        return items;
+    }
+    private void AllocationCashChanged(UiCheckoutPaymentLineModel line, string? value)
+    {
+        line.CashAccountId = value ?? string.Empty;
+        line.CashAccountDisplay = value is not null && _allocationCashOptions.TryGetValue(value, out var item) ? item.PrimaryText : null;
+    }
+    private async Task AllocationCurrencyChangedAsync(UiCheckoutPaymentLineModel line, string? value)
+    {
+        if (_allocationBusy || string.IsNullOrWhiteSpace(value) || value == line.CurrencyId) return;
+        _allocationBusy = true;
+        try
+        {
+            if (line.ValidationField == "amount" && line.ValidationError is not null)
+            { _allocationError = "صحح المبلغ قبل تغيير العملة."; return; }
+            var oldRate = PaymentRate?.Invoke(line.CurrencyId);
+            var newRate = PaymentRate?.Invoke(value);
+            if (oldRate is null || newRate is null)
+            { _allocationError = "لا يوجد سعر صرف صالح للتحويل؛ لم تتغير عملة الدفعة."; return; }
+            var amount = InvoicePaymentMath.Convert(line.Amount, oldRate.Value.Rate, newRate.Value.Rate, newRate.Value.DecimalPlaces);
+            line.CurrencyId = value; line.CurrencyDisplay = null;
+            line.CashAccountId = string.Empty; line.CashAccountDisplay = null;
+            line.BankAccountId = string.Empty; line.BankAccountDisplay = null;
+            line.SettlementAccountId = string.Empty; line.SettlementAccountDisplay = null;
+            line.Amount = amount; line.IsConfirmed = false; line.ValidationField = null; line.ValidationError = null;
+            _allocationError = null;
+            if (SelectDefaultCashAsync is not null) await SelectDefaultCashAsync(line);
+        }
+        finally { _allocationBusy = false; }
+    }
+    private async Task OpenAllocationAsync(Microsoft.AspNetCore.Components.Web.MouseEventArgs _)
+    {
+        if (_allocationBusy) return;
+        _previousPayments = System.Text.Json.JsonSerializer.Deserialize<List<UiCheckoutPaymentLineModel>>(System.Text.Json.JsonSerializer.Serialize(Model.PaymentLines)) ?? [];
+        _allocationError = null; _allocationBusy = true; _allocationOpen = true; _advancedAllocation = false;
+        try
+        {
+            if (RefreshPaymentRatesAsync is not null) await RefreshPaymentRatesAsync();
+            if (Model.PaymentLines.Count == 0) await AddPaymentLineAsync();
+        }
+        finally { _allocationBusy = false; }
+    }
+    private void CancelAllocation() { if (_allocationBusy) return; Model.PaymentLines = _previousPayments; _allocationOpen = false; _allocationError = null; }
+    private async Task SaveAllocationAsync(Microsoft.AspNetCore.Components.Web.MouseEventArgs _)
+    {
+        if (_allocationBusy) return;
+        if (Model.PaymentLines.Any(x => x.ValidationField == "amount" && x.ValidationError is not null)) { _allocationError = "راجع مبلغ الدفع."; return; }
+        foreach (var line in Model.PaymentLines)
+        {
+            if (PaymentRate?.Invoke(line.CurrencyId) is { } rate)
+                line.Amount = Math.Round(line.Amount, rate.DecimalPlaces, MidpointRounding.AwayFromZero);
+            await ConfirmPaymentLineAsync(line);
+        }
+        if (Model.PaymentLines.Count == 0 || Model.PaymentLines.Any(x => !x.IsConfirmed || PaymentRate?.Invoke(x.CurrencyId) is null || PaymentEquivalent?.Invoke(x) is null))
+        { _allocationError = "راجع بيانات الدفعات والعملات والصناديق."; return; }
+        var planError = ValidateAllocationPlan?.Invoke(Model.PaymentLines);
+        if (planError is not null)
+        { _allocationError = planError; foreach (var line in Model.PaymentLines) line.IsConfirmed = false; return; }
+        _allocationOpen = false; _allocationError = null;
+    }
+
     private UiSalesLinesEditor? _salesLinesEditor;
     private bool _previewTotalsValid = true;
+    private string? _headerDiscountError;
+    private bool _invalidHeaderDiscountInput;
+    private async Task HeaderDiscountChangedAsync(ChangeEventArgs e)
+    {
+        if (!OpticalInputNumberParser.TryParseDecimal(e.Value?.ToString(), out var parsed) || parsed is null || parsed < 0m)
+        { _invalidHeaderDiscountInput = true; _headerDiscountError = "قيمة الخصم غير صالحة."; _previewTotalsValid = false; return; }
+        _invalidHeaderDiscountInput = false;
+        _headerDiscountError = null;
+        var amount = parsed.Value;
+        Model.HeaderDiscountInput = amount;
+        Model.HeaderDiscountType = amount == 0m ? "None" : "FixedAmount";
+        await InvoiceLinesChangedAsync();
+    }
     private async Task InvoiceLinesChangedAsync()
     {
-        if (!ReadOnly && Model.Id is null)
-            _previewTotalsValid = UiSalesInvoicePreviewCalculator.TryRecalculate(Model);
+        if (!ReadOnly && Model.Status == "Draft")
+            {
+            _previewTotalsValid = !_invalidHeaderDiscountInput && UiSalesInvoicePreviewCalculator.TryRecalculate(Model, allowDraftUpdate: true);
+            var maxDiscount = Model.Lines.Sum(x => Math.Max(0m, x.Quantity * x.ActualUnitPrice - (x.DiscountType == "Percentage" ? x.Quantity * x.ActualUnitPrice * (x.DiscountValue ?? 0m) / 100m : x.DiscountType == "FixedAmount" ? x.DiscountValue ?? 0m : 0m)));
+            _headerDiscountError = _invalidHeaderDiscountInput ? "قيمة الخصم غير صالحة." : Model.HeaderDiscountInput > maxDiscount ? "الخصم يتجاوز قيمة البنود." : null;
+        }
         await OnChanged.InvokeAsync();
     }
 
     public bool ValidateOpticalInputs() => _salesLinesEditor?.ValidateOpticalInputs() ?? true;
-    public bool ValidatePricingInputs() => _salesLinesEditor?.ValidatePricingInputs() ?? true;
+    public bool ValidatePricingInputs() => _previewTotalsValid && (_salesLinesEditor?.ValidatePricingInputs() ?? true);
     public void ShowOpticalValidationIssues(IReadOnlyList<(int LineNumber, string Message)> issues) =>
         _salesLinesEditor?.ShowOpticalValidationIssues(issues);
 
@@ -243,8 +255,6 @@
     [Parameter, EditorRequired] public UiSalesInvoiceFormModel Model { get; set; } = new();
     [Parameter] public bool ReadOnly { get; set; }
     [Parameter] public bool ShowValidationErrors { get; set; }
-    [Parameter] public Guid? WalkInCustomerId { get; set; }
-    [Parameter] public string? WalkInCustomerLabel { get; set; }
     [Parameter] public Func<string, CancellationToken, Task<IReadOnlyList<UiLookupItem>>>? SearchCustomersAsync { get; set; }
     [Parameter] public Func<string, CancellationToken, Task<IReadOnlyList<UiLookupItem>>>? SearchEmployeesAsync { get; set; }
     [Parameter] public Func<string, CancellationToken, Task<IReadOnlyList<UiLookupItem>>>? SearchPrescriptionsAsync { get; set; }
@@ -265,31 +275,7 @@
     [Parameter] public EventCallback<UiSalesLineModel> OnRequestPriceOverride { get; set; }
     [Parameter] public EventCallback OnChanged { get; set; }
 
-    private bool IsWalkIn => WalkInCustomerId.HasValue &&
-        Guid.TryParse(Model.CustomerId, out var id) && id == WalkInCustomerId.Value;
-
-    private async Task EnableWalkInAsync(Microsoft.AspNetCore.Components.Web.MouseEventArgs _)
-    {
-        if (ReadOnly || WalkInCustomerId is not { } id) return;
-        Model.CustomerId = id.ToString("D");
-        Model.CustomerDisplay = WalkInCustomerLabel ?? "عميل نقدي عام";
-        Model.CustomerCode = string.Empty;
-        Model.PaymentPlan = "FullNow";
-        Model.PaymentTermType = "Immediate";
-        Model.PaymentLines.Clear();
-        await OnChanged.InvokeAsync();
-    }
-
-    private async Task EnableRegisteredAsync(Microsoft.AspNetCore.Components.Web.MouseEventArgs _)
-    {
-        if (ReadOnly) return;
-        Model.CustomerId = string.Empty;
-        Model.CustomerCode = string.Empty;
-        Model.CustomerDisplay = null;
-        await OnChanged.InvokeAsync();
-    }
-
-    private bool ShowSettlement => Model.Status == "Confirmed" && Model.PaymentPlan is "FullNow" or "PartialNow";
+    private bool ShowSettlement => (Model.Status is "Draft" or "Confirmed") && (Model.PaymentPlan is "FullNow" or "PartialNow");
 
     private string PaymentPlanText => Model.PaymentPlan switch
     {
@@ -312,7 +298,8 @@
     {
         Model.CustomerId = v ?? string.Empty;
         await OnSelectionChanged.InvokeAsync(new("Customer", v));
-        await OnChanged.InvokeAsync();
+        _salesLinesEditor?.ResetInvoiceOpticalInputState();
+        await InvoiceLinesChangedAsync();
     }
     private async Task SalesEmployeeChanged(string? v)
     {
@@ -332,7 +319,7 @@
         await OnSelectionChanged.InvokeAsync(new("Currency", v));
         await InvoiceLinesChangedAsync();
     }
-    private async Task InvoiceDateChanged(DateOnly? v) { Model.InvoiceDate = v; await OnChanged.InvokeAsync(); }
+    private async Task InvoiceDateChanged(DateOnly? v) { if (Model.PostingDate == Model.InvoiceDate) Model.PostingDate = v; Model.InvoiceDate = v; await OnChanged.InvokeAsync(); }
     private async Task PostingDateChanged(DateOnly? v) { Model.PostingDate = v; await OnChanged.InvokeAsync(); }
     private async Task RequiredDateChanged(DateOnly? v) { Model.RequiredDate = v; await OnChanged.InvokeAsync(); }
     private async Task TaxModeChanged(string? v) { Model.TaxCalculationMode = v ?? "Exclusive"; await InvoiceLinesChangedAsync(); }
@@ -347,7 +334,12 @@
     private async Task DescriptionChanged(string? v) { Model.Description = v; await OnChanged.InvokeAsync(); }
 
     // Payment lines are transient posting inputs; they must not dirty a confirmed invoice.
-    private Task PaymentLinesChangedAsync() => Task.CompletedTask;
+    private async Task PaymentLinesChangedAsync()
+    {
+        if (SelectDefaultCashAsync is not null)
+            foreach (var line in Model.PaymentLines.Where(x => x.PaymentMethod == "Cash" && string.IsNullOrWhiteSpace(x.CashAccountId)))
+                await SelectDefaultCashAsync(line);
+    }
     private Task ConfirmPaymentLineAsync(UiCheckoutPaymentLineModel line)
     {
         line.ValidationError = null;
@@ -386,7 +378,7 @@
         line.IsConfirmed = line.ValidationError is null;
         return Task.CompletedTask;
     }
-    private Task AddPaymentLineAsync()
+    private async Task AddPaymentLineAsync()
     {
         Model.PaymentLines.Add(new UiCheckoutPaymentLineModel
         {
@@ -394,9 +386,9 @@
             CurrencyId = Model.CurrencyId,
             CurrencyDisplay = Model.CurrencyDisplay ?? Model.CurrencyCode,
             Amount = Model.PaymentPlan == "FullNow" && Model.PaymentLines.Count == 0
-                ? Math.Max(0m, Model.Id.HasValue ? Model.OutstandingAmount : Model.TotalAmount) : 0m
+                ? Math.Max(0m, Model.TotalAmount) : 0m
         });
-        return Task.CompletedTask;
+        if (SelectDefaultCashAsync is not null) await SelectDefaultCashAsync(Model.PaymentLines[^1]);
     }
     private Task RemovePaymentLineAsync(UiCheckoutPaymentLineModel line)
     {

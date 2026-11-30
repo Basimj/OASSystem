@@ -38,7 +38,7 @@ public static class SalesWorkflowUiMapper
             OutstandingAmount = dto.PaymentSummary.OutstandingAmount,
             ReturnedAmount = dto.PaymentSummary.ReturnedAmount,
             PaymentPlan = dto.Order.PaymentPlan.ToString(),
-            PaymentPlanLocked = dto.Order.Status != CustomerOrderStatus.Draft,
+            PaymentPlanLocked = dto.SalesInvoiceId.HasValue || dto.PaymentSummary.ExistingAdvanceBalance > 0m,
             CreditAllowed = dto.Credit.IsActive
                 && dto.Credit.IsCreditAllowed
                 && !string.IsNullOrWhiteSpace(dto.Credit.CustomerCode)

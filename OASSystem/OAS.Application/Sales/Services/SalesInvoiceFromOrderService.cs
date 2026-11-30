@@ -6,6 +6,7 @@ using OAS.Application.Abstractions.Security;
 using OAS.Application.Sales.Abstractions;
 using OAS.Application.Sales.Common;
 using OAS.Domain.Accounting.Entities;
+using OAS.Domain.Accounting.Enums;
 using OAS.Domain.Sales;
 using OAS.Domain.Features.Employees.Entities;
 using OAS.Domain.Sales.Entities;
@@ -21,8 +22,25 @@ public sealed class SalesInvoiceFromOrderService(
     IReadRepository<Employee, Guid> employees,
     ICurrentUser currentUser,
     ISalesLineResolver lineResolver,
-    ISequenceNumberGenerator sequences) : ISalesInvoiceFromOrderService
+    ISequenceNumberGenerator sequences,
+    IReadRepository<JournalEntry, Guid> journals) : ISalesInvoiceFromOrderService
 {
+    public async Task<bool> HasPostedInvoiceAsync(Guid orderId, CancellationToken cancellationToken = default) =>
+        await invoices.CountAsync(new Specification<SalesInvoice>().Where(x => x.CustomerOrderId == orderId && x.Status == SalesInvoiceStatus.Posted), cancellationToken) > 0;
+
+    public async Task<bool> HasFulfilledInvoiceAsync(Guid orderId, CancellationToken cancellationToken = default)
+    {
+        var header = (await invoices.ListAsync(new Specification<SalesInvoice>().Where(x =>
+            x.CustomerOrderId == orderId && x.Status == SalesInvoiceStatus.Posted), cancellationToken)).SingleOrDefault();
+        if (header is null) return false;
+        var invoice = await invoices.GetAggregateAsync(header.Id, false, cancellationToken)
+            ?? throw new NotFoundException(nameof(SalesInvoice), header.Id);
+        if (invoice.Lines.All(x => !x.IsActive || !x.RequiresInventory || x.TotalCostSnapshot.HasValue)) return true;
+        return await journals.CountAsync(new Specification<JournalEntry>().Where(x =>
+            x.SourceModule == SalesSourceReferences.Module && x.SourceDocumentType == SalesSourceReferences.SalesInvoiceFulfillment &&
+            x.SourceDocumentId == invoice.Id && x.Status == JournalEntryStatus.Posted), cancellationToken) > 0;
+    }
+
     public async Task<bool> HasUnpostedInvoiceAsync(Guid orderId, CancellationToken cancellationToken = default) =>
         await invoices.CountAsync(new Specification<SalesInvoice>().Where(x =>
             x.CustomerOrderId == orderId && x.Status != SalesInvoiceStatus.Cancelled &&
@@ -65,7 +83,7 @@ public sealed class SalesInvoiceFromOrderService(
         }
 
         if ((allowOrderDraft && order.Status != CustomerOrderStatus.Draft) ||
-            (!allowOrderDraft && order.Status is not (CustomerOrderStatus.Confirmed or CustomerOrderStatus.ReadyForProduction or CustomerOrderStatus.ReadyForDelivery)))
+            (!allowOrderDraft && order.Status is not (CustomerOrderStatus.Confirmed or CustomerOrderStatus.AwaitingStock or CustomerOrderStatus.PartiallyAvailable or CustomerOrderStatus.ReadyForProduction or CustomerOrderStatus.InProduction or CustomerOrderStatus.ReadyForDelivery)))
             throw new ConflictException("sales_order_invalid_status", "لا يمكن إنشاء فاتورة لهذا الطلب في حالته الحالية.");
 
         var code = invoiceCode?.Trim();

@@ -39,6 +39,7 @@ public sealed class LensVariantResolver(
         if (candidateIds.Length == 0)
             return null;
 
+        var seedDetails = (await details.ListAsync(new Specification<LensDetails>().Where(x => x.ProductVariantId == seed.Id && x.IsActive), cancellationToken)).SingleOrDefault();
         var matchingDetails = await details.ListAsync(
             new Specification<LensDetails>().Where(x =>
                 candidateIds.Contains(x.ProductVariantId) &&
@@ -47,6 +48,12 @@ public sealed class LensVariantResolver(
                 x.CYL == request.CYL &&
                 x.ADD == request.ADD),
             cancellationToken);
+
+        if (seedDetails is not null)
+            matchingDetails = matchingDetails.Where(x => x.Diameter == seedDetails.Diameter &&
+                x.BaseCurve == seedDetails.BaseCurve && x.LensType == seedDetails.LensType &&
+                x.Material == seedDetails.Material && x.Coating == seedDetails.Coating &&
+                x.RefractiveIndex == seedDetails.RefractiveIndex && x.IsPrescriptionLens == seedDetails.IsPrescriptionLens).ToArray();
 
         if (matchingDetails.Count == 0)
             return null;

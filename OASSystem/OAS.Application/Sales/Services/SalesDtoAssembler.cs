@@ -131,6 +131,8 @@ public sealed class SalesDtoAssembler(
 
         return SalesContractMapping.OrderLine(line) with
         {
+            ProductId = product.ProductId,
+            ProductDefinitionName = product.ProductName,
             ProductCode = product.Code,
             ProductName = product.Name,
             ProductCategoryId = product.CategoryId,
@@ -184,6 +186,8 @@ public sealed class SalesDtoAssembler(
             LensSPH = product.SPH,
             LensCYL = product.CYL,
             LensADD = product.ADD,
+            ProductId = product.ProductId,
+            ProductName = product.ProductName,
             ReturnedQuantity = line.ReturnedQuantity,
             WarehouseCode = warehouse.Code,
             WarehouseName = warehouse.Name,
@@ -206,18 +210,18 @@ public sealed class SalesDtoAssembler(
         bool? IsPrescriptionLens,
         decimal? SPH,
         decimal? CYL,
-        decimal? ADD)> ResolveProductAsync(Guid? variantId, CancellationToken ct)
+        decimal? ADD, Guid? ProductId, string? ProductName)> ResolveProductAsync(Guid? variantId, CancellationToken ct)
     {
         if (!variantId.HasValue)
-            return (null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+            return (null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
         var variant = await variants.GetByIdAsync(variantId.Value, ct);
         if (variant is null)
-            return (null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+            return (null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
         var product = await products.GetByIdAsync(variant.ProductId, ct);
         if (product is null)
-            return (null, variant.VariantName, null, null, null, null, null, null, null, null, null, null, null, null);
+            return (null, variant.VariantName, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
         var category = await categories.GetByIdAsync(product.CategoryId, ct);
         var productType = category is null ? null : await productTypes.GetByIdAsync(category.ProductTypeId, ct);
@@ -242,7 +246,7 @@ public sealed class SalesDtoAssembler(
             lens?.IsPrescriptionLens,
             lens?.SPH,
             lens?.CYL,
-            lens?.ADD);
+            lens?.ADD, product.Id, product.Name);
     }
 
     private async Task<(string? Code, string? Name)> ResolveWarehouseAsync(Guid? warehouseId, CancellationToken ct)

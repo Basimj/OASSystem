@@ -61,7 +61,7 @@ public sealed class ReceiptFollowUpProcessor(
                         !receipt.InventoryTransactionId.HasValue || !receipt.JournalEntryId.HasValue)
                         throw new InvalidOperationException("Source receipt must be fully posted before follow-up.");
                     if (job.TargetKind == ReceiptFollowUpTarget.CustomerOrder)
-                        await customerOrders.ReconcileOrdersAsync([job.CustomerOrderId!.Value], tx);
+                        await customerOrders.ReconcileOrdersAsync([job.CustomerOrderId!.Value], tx, receipt.PostedBy);
                     else if (job.TargetKind == ReceiptFollowUpTarget.OpticalReplacement)
                         await opticalReceipts.ReconcileAsync(receipt.WarehouseId, [job.PurchaseRequestLineId!.Value], tx);
                     else throw new InvalidOperationException("Unsupported target kind.");

@@ -45,6 +45,11 @@ public sealed record CustomerOrderDto(
 {
     /// <summary>Current customer contact for display; not a historical order snapshot.</summary>
     public string? CustomerPhone { get; init; }
+    public Guid? SalesInvoiceId { get; init; }
+    public string? SalesInvoiceCode { get; init; }
+    public bool SalesInvoicePosted { get; init; }
+    public decimal? InvoiceOutstandingAmount { get; init; }
+    public decimal? InvoicePaidAmount { get; init; }
     public SalesPaymentPlan PaymentPlan { get; init; } =
         PaymentTermType == SalesPaymentTermType.Credit ? SalesPaymentPlan.AccountCredit : SalesPaymentPlan.FullNow;
     public SalesDiscountType HeaderDiscountType { get; init; } = SalesDiscountType.None;

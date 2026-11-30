@@ -272,11 +272,13 @@ public sealed class SalesInvoice : AuditableEntity<Guid>
         EnsureConfirmed();
         JournalEntryId = SalesDomainGuard.Required(journalEntryId, "Journal entry id");
     }
-    public void Post(DateTimeOffset postedAtUtc, string? postedBy)
+    public void Post(DateTimeOffset postedAtUtc, string? postedBy, bool deferInventory = false)
     {
         EnsureConfirmed();
         if (!JournalEntryId.HasValue) throw new DomainException("Journal entry must be assigned before posting the sales invoice.");
-        if (_lines.Where(x => x.IsActive && x.RequiresInventory).Any(x => !x.UnitCostSnapshot.HasValue || !x.TotalCostSnapshot.HasValue))
+        if (deferInventory && (!CustomerOrderId.HasValue || _lines.Any(x => x.IsActive && x.RequiresInventory && (x.UnitCostSnapshot.HasValue || x.TotalCostSnapshot.HasValue))))
+            throw new DomainException("Deferred inventory requires a linked order and no previously posted stock costs.");
+        if (!deferInventory && _lines.Where(x => x.IsActive && x.RequiresInventory).Any(x => !x.UnitCostSnapshot.HasValue || !x.TotalCostSnapshot.HasValue))
             throw new DomainException("All inventory sales lines must have cost snapshots before posting.");
         Status = SalesInvoiceStatus.Posted;
         PostedAtUtc = postedAtUtc;
@@ -293,6 +295,7 @@ public sealed class SalesInvoice : AuditableEntity<Guid>
 
     public void RecalculateTotals()
     {
+        EnsureDraft();
         var active = _lines.Where(x => x.IsActive).OrderBy(x => x.LineNumber).ToList();
         var allocations = SalesPricingCalculator.AllocateHeaderDiscount(
             active.Select(x => SalesPricingCalculator.Round(x.NetBeforeHeaderDiscount, CurrencyDecimalPlacesSnapshot)).ToArray(),

@@ -10,7 +10,13 @@ using OAS.Application.Common.Exceptions;
 using OAS.Application.Sales.PriceOverrides.Commands;
 using OAS.Application.Sales.SalesInvoices.Commands;
 using OAS.Application.Sales.SalesInvoices.Queries;
-using OAS.API.Accounting.Controllers;
+using OAS.Domain.Entities.Inventory;
+using OAS.Application.Sales.Abstractions;
+using OAS.Application.Sales.Authorization;
+using OAS.Application.Abstractions.Security;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using OAS.Contracts.Common.Pagination;
 using OAS.Contracts.Sales.Common;
 using OAS.Contracts.Sales.Enums;
@@ -26,19 +32,71 @@ namespace OAS.API.Sales.Controllers;
 [Route("api/sales/invoices")]
 public sealed class SalesInvoicesController(ISender sender, OasDbContext db) : ControllerBase
 {
-    private async Task EnsureWalkInPaymentPlanAsync(Guid customerId, SalesPaymentPlan plan, CancellationToken ct)
+    [HttpPost("lens-variant/resolve")]
+    public async Task<ActionResult<InvoiceLensLookupResult>> ResolveInvoiceLens(
+        [FromBody] InvoiceLensLookupRequest request, [FromServices] ILensVariantResolver resolver, [FromServices] IPermissionChecker permissions, CancellationToken ct)
     {
-        if (plan == SalesPaymentPlan.FullNow) return;
-        var configuredId = await WalkInCashSaleSettingsStore.GetCustomerIdAsync(db, ct);
-        if (WalkInCashSaleRules.RequiresFullPayment(customerId, configuredId, plan))
-            throw new ConflictException("walkin_requires_full_payment",
-                "البيع للعميل النقدي العام يتطلب سداد الفاتورة بالكامل. اختر عميلًا مسجلًا للدفع الجزئي أو الآجل.");
-    }
+        if (!await permissions.HasPermissionAsync(SalesPermissions.Invoices.View, ct) && !await permissions.HasPermissionAsync(SalesPermissions.Orders.View, ct))
+            throw new ForbiddenException("لا توجد صلاحية عرض المبيعات.");
+        if (request.CreateIfMissing &&
+            !await permissions.HasPermissionAsync(SalesPermissions.Invoices.Create, ct) &&
+            !await permissions.HasPermissionAsync(SalesPermissions.Invoices.Edit, ct) &&
+            !await permissions.HasPermissionAsync(SalesPermissions.Orders.Create, ct) &&
+            !await permissions.HasPermissionAsync(SalesPermissions.Orders.Edit, ct))
+            throw new ForbiddenException("لا توجد صلاحية إنشاء أو تعديل الفاتورة.");
+        if (request.SeedVariantId == Guid.Empty || request.SPH is < -9999.99m or > 9999.99m || request.CYL is < -9999.99m or > 9999.99m ||
+            request.ADD is < 0m or > 9999.99m || decimal.Round(request.SPH, 2) != request.SPH ||
+            decimal.Round(request.CYL, 2) != request.CYL || (request.ADD is decimal add && decimal.Round(add, 2) != add))
+            throw new ConflictException("sales_lens_measurements_invalid", "قياسات العدسة غير صالحة أو تتجاوز دقة التخزين.");
 
-    private async Task EnsureExistingInvoicePlanAsync(Guid id, CancellationToken ct)
-    {
-        var invoice = await sender.Send(new GetSalesInvoiceByIdQuery(id), ct);
-        await EnsureWalkInPaymentPlanAsync(invoice.CustomerId, invoice.PaymentPlan, ct);
+        await using var transaction = request.CreateIfMissing
+            ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct) : null;
+        var seed = await db.Set<ProductVariant>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.SeedVariantId && x.IsActive, ct)
+            ?? throw new ConflictException("sales_lens_variant_seed_required", "اختر صنف عدسة مرجعيًا فعالًا.");
+        var template = await db.Set<LensDetails>().AsNoTracking().SingleOrDefaultAsync(x => x.ProductVariantId == seed.Id && x.IsActive, ct)
+            ?? throw new ConflictException("sales_lens_details_required", "الصنف المرجعي لا يحتوي على تفاصيل عدسة فعالة.");
+        if (!await db.Set<Product>().AnyAsync(x => x.Id == seed.ProductId && x.IsActive, ct))
+            throw new ConflictException("sales_product_inactive", "المنتج غير فعال.");
+        if (request.ProductId.HasValue && request.ProductId.Value != seed.ProductId)
+            throw new ConflictException("sales_lens_product_mismatch", "الصنف المرجعي لا يتبع المنتج المختار.");
+        if (request.ProductId.HasValue)
+        {
+            var families = await (from d in db.Set<LensDetails>().AsNoTracking()
+                join v in db.Set<ProductVariant>().AsNoTracking() on d.ProductVariantId equals v.Id
+                where v.ProductId == seed.ProductId && v.IsActive && d.IsActive
+                select new { d.Diameter, d.BaseCurve, d.LensType, d.Material, d.Coating, d.RefractiveIndex, d.IsPrescriptionLens }).Distinct().Take(2).ToListAsync(ct);
+            if (families.Count > 1)
+                throw new ConflictException("sales_lens_product_ambiguous", "المنتج يحتوي على مواصفات عدسات مختلفة. عرّف كل مواصفة مخزنية كمنتج مستقل قبل البيع.");
+        }
+        var exact = await resolver.TryResolveExactAsync(new LensVariantMatchRequest(seed.Id, request.SPH, request.CYL, request.ADD), ct);
+        ProductVariant? variant = null;
+        var created = false;
+        if (exact is not null)
+            variant = await db.Set<ProductVariant>().AsNoTracking().SingleAsync(x => x.Id == exact.ProductVariantId, ct);
+        else if (request.CreateIfMissing)
+        {
+            static string F(decimal? x) => x?.ToString("0.##", CultureInfo.InvariantCulture) ?? "null";
+            var identity = System.Text.Json.JsonSerializer.Serialize(new { seed.ProductId, template.LensType, template.Material, template.Coating,
+                Index = template.RefractiveIndex?.ToString("0.###", CultureInfo.InvariantCulture),
+                SPH = F(request.SPH), CYL = F(request.CYL), ADD = F(request.ADD), Curve = F(template.BaseCurve), Diameter = F(template.Diameter), template.IsPrescriptionLens });
+            var sku = "LENS-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..48];
+            if (await db.Set<ProductVariant>().AnyAsync(x => x.SKU == sku, ct))
+                throw new ConflictException("sales_lens_variant_duplicate", "يوجد صنف مطابق غير فعال أو متعارض؛ راجع تعريفه.");
+            var name = $"SPH {F(request.SPH)} / CYL {F(request.CYL)} / ADD {F(request.ADD)} / DIA {F(template.Diameter)}";
+            variant = new ProductVariant(seed.ProductId, sku, seed.PurchasePrice, seed.SellingPrice,
+                variantName: name, color: seed.Color, size: seed.Size, unitId: seed.UnitId);
+            db.Set<ProductVariant>().Add(variant);
+            db.Set<LensDetails>().Add(new LensDetails(variant.Id, template.LensType, template.IsPrescriptionLens,
+                template.Material, template.Coating, template.RefractiveIndex, request.SPH, request.CYL, request.ADD, template.BaseCurve, template.Diameter));
+            await db.SaveChangesAsync(ct);
+            created = true;
+        }
+        decimal available = 0m;
+        if (variant is not null && request.WarehouseId is Guid warehouse)
+            available = await db.Set<InventoryBalance>().Where(x => x.ProductVariantId == variant.Id && x.WarehouseId == warehouse)
+                .SumAsync(x => x.OnHandQuantity - x.ReservedQuantity, ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+        return Ok(new InvoiceLensLookupResult(variant?.Id, variant?.SKU, variant?.VariantName, Math.Max(0m, available), created, variant?.SellingPrice));
     }
 
     [HttpGet]
@@ -76,7 +134,7 @@ public sealed class SalesInvoicesController(ISender sender, OasDbContext db) : C
     [HttpPost]
     public async Task<ActionResult<SalesInvoiceDto>> Create([FromBody] CreateSalesInvoiceRequest request, CancellationToken cancellationToken)
     {
-        await EnsureWalkInPaymentPlanAsync(request.CustomerId, request.PaymentPlan, cancellationToken);
+
         var entity = await sender.Send(new CreateSalesInvoiceCommand(request), cancellationToken);
         var dto = await sender.Send(new GetSalesInvoiceByIdQuery(entity.Id), cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = entity.Id }, dto);
@@ -92,7 +150,7 @@ public sealed class SalesInvoicesController(ISender sender, OasDbContext db) : C
     [HttpPut("{id:guid}")]
     public async Task<ActionResult<SalesInvoiceDto>> Update(Guid id, [FromBody] UpdateSalesInvoiceRequest request, CancellationToken cancellationToken)
     {
-        await EnsureWalkInPaymentPlanAsync(request.CustomerId, request.PaymentPlan, cancellationToken);
+
         await sender.Send(new UpdateSalesInvoiceCommand(id, request), cancellationToken);
         return Ok(await sender.Send(new GetSalesInvoiceByIdQuery(id), cancellationToken));
     }
@@ -118,7 +176,7 @@ public sealed class SalesInvoicesController(ISender sender, OasDbContext db) : C
     [HttpPost("{id:guid}/confirm")]
     public async Task<ActionResult<SalesInvoiceDto>> Confirm(Guid id, [FromBody] ConfirmSalesInvoiceRequest request, CancellationToken cancellationToken)
     {
-        await EnsureExistingInvoicePlanAsync(id, cancellationToken);
+
         return Ok(await sender.Send(new ConfirmSalesInvoiceCommand(id, request), cancellationToken));
     }
 
@@ -129,7 +187,7 @@ public sealed class SalesInvoicesController(ISender sender, OasDbContext db) : C
     [HttpPost("{id:guid}/post")]
     public async Task<ActionResult<SalesInvoicePostingResultDto>> Post(Guid id, [FromBody] PostSalesInvoiceRequest request, CancellationToken cancellationToken)
     {
-        await EnsureExistingInvoicePlanAsync(id, cancellationToken);
+
         // Original handler also requires full collection before posting a FullNow invoice.
         return Ok(await sender.Send(new PostSalesInvoiceCommand(id, request), cancellationToken));
     }

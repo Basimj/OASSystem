@@ -1,4 +1,4 @@
 @page "/accounting/settings/cash-customer"
 @attribute [Authorize]
-<PageTitle>العميل النقدي | OAS</PageTitle>
-<AccountingSetupPage Section="cash" />
+@inject NavigationManager Navigation
+@code { protected override void OnInitialized() => Navigation.NavigateTo("/accounting/customers", replace: true); }

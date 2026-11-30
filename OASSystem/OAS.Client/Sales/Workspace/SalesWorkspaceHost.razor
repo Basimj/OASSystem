@@ -6,11 +6,11 @@
 @using OAS.UiLib.Components.Sales.Prescriptions
 @using OAS.UiLib.Components.Sales.Orders
 @using OAS.UiLib.Components.Sales.Invoices
+@using OAS.Client.Sales.Checkout.Pages
 
-<SalesWalkInInitializer Model="@(ActiveTab?.Model as UiSalesInvoiceFormModel)"
-                        OnSettingsLoaded="OnWalkInSettingsLoadedAsync" />
 
-<div class="@(Section == SalesEntityType.Prescriptions ? "oas-rx-screen" : Section == SalesEntityType.CustomerOrders ? "oas-order-screen" : Section == SalesEntityType.SalesInvoices ? "oas-invoice-screen" : "oas-sales-host-screen")">
+
+<div class="@(Section == SalesEntityType.Prescriptions ? "oas-rx-screen" : Section == SalesEntityType.CustomerOrders ? "oas-order-screen oas-invoice-screen oas-order-unified" : Section == SalesEntityType.SalesInvoices ? "oas-invoice-screen" : "oas-sales-host-screen")">
 @if (Section == SalesEntityType.Prescriptions)
 {
     <header class="oas-rx-page-heading" dir="rtl">
@@ -25,14 +25,36 @@
 }
 @if (Section == SalesEntityType.CustomerOrders)
 {
-    <header class="oas-order-page-heading" dir="rtl">
-        <div class="oas-order-page-heading__title">
-            <i class="fa-solid fa-cart-shopping" aria-hidden="true"></i>
-            <div><h1>طلبات العملاء</h1><span>المبيعات <i class="fa-solid fa-chevron-left"></i> طلبات العملاء</span></div>
+    <header class="oas-invoice-page-heading" dir="rtl">
+        <div class="oas-invoice-page-heading__top">
+            <div class="oas-invoice-page-heading__title"><i class="fa-solid fa-clipboard-list"></i><h1>طلبات العملاء</h1></div>
+            <div class="invoice-main-toolbar">
+                <UiButton Text="جديد" IconCssClass="fa-solid fa-plus" Size="ControlSize.Small" Disabled="@OrderBusy" OnClick="NewAsync" />
+                @if (ActiveTab?.IsListTab == true)
+                {
+                    <UiButton Text="تحديث" IconCssClass="fa-solid fa-rotate" AdditionalCssClass="order-list-refresh" Size="ControlSize.Small" Disabled="@_isLoading" OnClick="RefreshAsync" />
+                    <UiButton Text="فلاتر" IconCssClass="fa-solid fa-filter" AdditionalCssClass="order-list-filter" Size="ControlSize.Small" Variant="ButtonVariant.Secondary" aria-expanded="@(_showOrderDashboardFilters ? "true" : "false")" aria-controls="order-list-filters" OnClick="ToggleOrderDashboardFiltersAsync" />
+                    <div class="order-toolbar-search"><UiSearchInput Value="@_search" ValueChanged="SearchValueChanged" OnSearch="SearchAsync" Placeholder="رقم الطلب، اسم العميل، رقمه أو هاتفه..." /></div>
+                }
+                @if (ActiveTab is { IsListTab: false, Model: UiCustomerOrderFormModel currentOrder })
+                {
+                    <UiButton Text="حفظ" IconCssClass="fa-solid fa-floppy-disk" Size="ControlSize.Small" Disabled="@(!ActiveTab.IsEditMode || OrderBusy)" OnClick="SaveAsync" />
+                    <UiButton Text="تأكيد" IconCssClass="fa-solid fa-check" Size="ControlSize.Small" Disabled="@(currentOrder.Status != "Draft" || !currentOrder.Id.HasValue || ActiveTab.IsEditMode || ActiveTab.IsDirty || OrderBusy)" OnClick="ConfirmOrderToolbarAsync" />
+                    <UiButton Text="إتمام البيع" IconCssClass="fa-solid fa-wallet" Size="ControlSize.Small" Disabled="@(currentOrder.Status is "Draft" or "Cancelled" or "Completed" || OrderBusy || OrderHasInvoice(currentOrder))" OnClick="OpenCheckoutAsync" />
+                    <UiButton Text="إلغاء" IconCssClass="fa-solid fa-xmark" Size="ControlSize.Small" Variant="ButtonVariant.Danger" Disabled="@(OrderBusy || (!ActiveTab.IsNew && !CanCancelOrder(currentOrder.Status)))" OnClick="CancelOrderToolbarAsync" />
+                    <details class="invoice-toolbar-menu"><summary>إجراءات <i class="fa-solid fa-chevron-down"></i></summary><div class="invoice-toolbar-menu-content">
+                        <UiButton Text="بيانات إضافية" IconCssClass="fa-solid fa-sliders" Size="ControlSize.Small" OnClick="ToggleOrderExtraFields" />
+                        @if (!ActiveTab.IsEditMode && currentOrder.Status == "Draft") { <UiButton Text="تعديل" IconCssClass="fa-solid fa-pen" Size="ControlSize.Small" OnClick="BeginEditAsync" /> }
+                        @if (currentOrder.Id.HasValue) {
+                            <UiButton Text="عرض الفاتورة" IconCssClass="fa-solid fa-file-invoice" Size="ControlSize.Small" OnClick="OpenOrderInvoiceAsync" />
+                            <UiButton Text="عرض التخصيص" IconCssClass="fa-solid fa-wallet" Size="ControlSize.Small" OnClick="OpenOrderAllocationAsync" />
+                            <UiButton Text="متابعة الطلب" IconCssClass="fa-solid fa-truck" Size="ControlSize.Small" OnClick="OpenOrderTrackingAsync" />
+                        }
+                    </div></details>
+                }
+            </div>
         </div>
-        <div class="oas-order-page-heading__tabs">
-            <UiApplicationTabStrip Tabs="@CustomerOrderTabItems" AriaLabel="تبويبات طلبات العملاء" OnSelect="SelectTabAsync" OnClose="CloseTabAsync" OnCloseOthers="CloseOtherTabsAsync" OnCloseAll="CloseAllTabsAsync" />
-        </div>
+        <div class="oas-invoice-page-heading__tabs"><UiApplicationTabStrip Tabs="@CustomerOrderTabItems" AriaLabel="تبويبات طلبات العملاء" OnSelect="SelectTabAsync" OnClose="CloseTabAsync" OnCloseOthers="CloseOtherTabsAsync" OnCloseAll="CloseAllTabsAsync" /></div>
     </header>
 }
 @if (Section == SalesEntityType.SalesInvoices)
@@ -41,18 +63,41 @@
         <div class="oas-invoice-page-heading__top">
             <div class="oas-invoice-page-heading__title">
                 <i class="fa-solid fa-file-invoice-dollar" aria-hidden="true"></i>
-                <div><h1>فواتير المبيعات</h1><span>المبيعات <i class="fa-solid fa-chevron-left"></i> فواتير المبيعات</span></div>
+                <div><h1>فاتورة مبيعات</h1></div>
             </div>
-            <div class="oas-invoice-page-heading__tabs">
-                <UiApplicationTabStrip Tabs="@InvoiceTabItems" AriaLabel="تبويبات فواتير المبيعات" OnSelect="SelectTabAsync" OnClose="CloseTabAsync" OnCloseOthers="CloseOtherTabsAsync" OnCloseAll="CloseAllTabsAsync" />
+            <div class="invoice-main-toolbar">
+                <UiButton Text="جديد" IconCssClass="fa-solid fa-plus" Size="ControlSize.Small" Disabled="@InvoiceOperationBusy" OnClick="NewAsync" />
+                @if (ActiveTab is { IsListTab: false, Model: UiSalesInvoiceFormModel currentInvoice })
+                {
+                    <UiButton Text="حفظ" IconCssClass="fa-solid fa-floppy-disk" Size="ControlSize.Small" Disabled="@(!ActiveTab.IsEditMode || InvoiceOperationBusy)" OnClick="SaveAsync" />
+                    <UiButton Text="تأكيد" IconCssClass="fa-solid fa-check" Size="ControlSize.Small" Disabled="@(currentInvoice.Status != "Draft" || !currentInvoice.Id.HasValue || ActiveTab.IsEditMode || ActiveTab.IsDirty || InvoiceOperationBusy)" OnClick="ConfirmInvoiceToolbarAsync" />
+                    <UiButton Text="ترحيل" IconCssClass="fa-solid fa-play" Size="ControlSize.Small" Disabled="@(currentInvoice.Status != "Confirmed" || ActiveTab.IsEditMode || ActiveTab.IsDirty || InvoiceOperationBusy)" OnClick="PostInvoiceAsync" />
+                    <UiButton Text="طباعة" IconCssClass="fa-solid fa-print" Size="ControlSize.Small" Disabled="@(currentInvoice.Status != "Posted" || _isPrintingInvoice)" OnClick="PrintInvoiceAsync" />
+                    <UiButton Text="إلغاء" IconCssClass="fa-solid fa-xmark" Size="ControlSize.Small" Variant="ButtonVariant.Danger" Disabled="@(currentInvoice.Status is "Posted" or "Cancelled" || InvoiceOperationBusy)" OnClick="CancelInvoiceToolbarAsync" />
+                    <details class="invoice-toolbar-menu"><summary>إجراءات <i class="fa-solid fa-chevron-down"></i></summary><div class="invoice-toolbar-menu-content">
+                        <UiButton Text="بيانات إضافية" IconCssClass="fa-solid fa-sliders" Size="ControlSize.Small" OnClick="ToggleInvoiceExtraFields" />
+                        @if (!ActiveTab.IsEditMode && currentInvoice.Status == "Draft") { <UiButton Text="تعديل" IconCssClass="fa-solid fa-pen" Size="ControlSize.Small" OnClick="BeginEditAsync" /> }
+                        @if (ActiveTab.IsNew) { <UiButton Text="استعادة عملية معلقة" Size="ControlSize.Small" OnClick="RecoverInvoiceFirstAsync" /> }
+                        @if (currentInvoice.Status == "Posted")
+                        {
+                            <UiButton Text="عرض التخصيص" IconCssClass="fa-solid fa-wallet" Size="ControlSize.Small" OnClick="ViewInvoiceAllocationsAsync" />
+                            <UiButton Text="التحقق من تحصيل معلق" IconCssClass="fa-solid fa-rotate" Size="ControlSize.Small" OnClick="RecoverInvoiceCollectionAsync" />
+                            <UiButton Text="عرض القيد" IconCssClass="fa-solid fa-book" Size="ControlSize.Small" OnClick="ViewJournalAsync" />
+                            <UiButton Text="عرض حركة المخزون" IconCssClass="fa-solid fa-boxes-stacked" Size="ControlSize.Small" OnClick="ViewInventoryAsync" />
+                        }
+                    </div></details>
+                }
             </div>
+        </div>
+        <div class="oas-invoice-page-heading__tabs">
+            <UiApplicationTabStrip Tabs="@InvoiceTabItems" AriaLabel="تبويبات فواتير المبيعات" OnSelect="SelectTabAsync" OnClose="CloseTabAsync" OnCloseOthers="CloseOtherTabsAsync" OnCloseAll="CloseAllTabsAsync" />
         </div>
     </header>
 }
-<UiSalesWorkspace HideActions="@(Section == SalesEntityType.SalesInvoices || ActiveTab is { IsListTab: false })">
+<UiSalesWorkspace HideActions="@(Section == SalesEntityType.SalesInvoices || Section == SalesEntityType.CustomerOrders || ActiveTab is { IsListTab: false })">
     <Actions>
         <UiWorkspaceActionBar>
-            <UiButton Text="@(Section == SalesEntityType.Prescriptions ? "وصفة جديدة" : Section == SalesEntityType.CustomerOrders ? "طلب جديد" : "جديد")" IconCssClass="fa-solid fa-plus" Size="ControlSize.Small" OnClick="NewAsync" />
+            @if (Section != SalesEntityType.CustomerOrders) { <UiButton Text="جديد" IconCssClass="fa-solid fa-plus" Size="ControlSize.Small" OnClick="NewAsync" /> }
             <UiButton Text="تحديث" IconCssClass="fa-solid fa-rotate" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" Loading="@_isLoading" OnClick="RefreshAsync" />
             <UiSearchInput Value="@_search" ValueChanged="SearchValueChanged" OnSearch="SearchAsync" Placeholder="@(Section == SalesEntityType.Prescriptions ? "البحث برقم الوصفة أو اسم العميل أو الطبيب أو العيادة..." : Section == SalesEntityType.SalesInvoices ? "بحث برقم الفاتورة أو البيان..." : "البحث برقم الطلب أو اسم العميل أو رقمه أو هاتفه...")" />
         </UiWorkspaceActionBar>
@@ -79,6 +124,7 @@
             else if (ActiveEntityType == SalesEntityType.CustomerOrders)
             {
                 <CustomerOrdersDashboardList Items="@_customerOrderRows" Summary="@_customerOrderSummary" IsLoading="@_isLoading"
+                                            ShowFilters="@_showOrderDashboardFilters" OnReset="ResetOrderFiltersAsync"
                                             StatusFilter="@_orderStatusFilter" OnStatusChanged="OrderStatusChangedAsync"
                                             DateFrom="@_orderDateFrom" DateTo="@_orderDateTo"
                                             OnDateFromChanged="OrderDateFromChangedAsync" OnDateToChanged="OrderDateToChangedAsync"
@@ -183,140 +229,49 @@
         }
         else if (ActiveTab.Model is UiCustomerOrderFormModel order)
         {
-            <UiSalesEditorSurface Title="@(order.Id.HasValue ? order.OrderCode : "طلب عميل جديد")" Subtitle="طلب العميل وحجز المخزون" IconCss="fa-solid fa-clipboard-list"
-                                  StatusText="@order.StatusText" StatusCssClass="@StatusCss(order.Status)"
-                                  OnBack="ReturnToSalesListAsync" ActionsInFooter="true">
-                <HeaderExtra>
-                    @if (!ActiveTab.IsNew)
-                    {
-                        <div class="oas-order-inline-followup" role="status">
-                            <span><i class="fa-solid fa-circle-info" aria-hidden="true"></i> @OrderNextStep(order.Status)</span>
-                            @if (order.Status is not ("Cancelled" or "Completed"))
-                            {
-                                <button type="button" @onclick="GoToOrderTracking">
-                                    متابعة الطلب <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
-                                </button>
-                            }
-                        </div>
-                    }
-                </HeaderExtra>
-                <Actions>
-                    @if (ActiveTab.IsEditMode)
-                    {
-                        <UiButton Text="حفظ" IconCssClass="fa-solid fa-floppy-disk" Loading="@ActiveTab.IsSaving" Size="ControlSize.Small" OnClick="SaveAsync" />
-                        @if (ActiveTab.IsNew) { <UiButton Text="إلغاء" Variant="ButtonVariant.Ghost" Size="ControlSize.Small" OnClick="@(_ => ReturnToSalesListAsync())" /> }
-                        else { <UiButton Text="إلغاء التعديل" Variant="ButtonVariant.Ghost" Size="ControlSize.Small" OnClick="CancelEditAsync" /> }
-                    }
-                    else if (order.Status == "Draft")
-                    {
-                        <UiButton Text="تعديل" IconCssClass="fa-solid fa-pen" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" OnClick="BeginEditAsync" />
-                        <UiButton Text="إتمام البيع" IconCssClass="fa-solid fa-cart-check" Size="ControlSize.Small" OnClick="OpenCheckoutAsync" />
-                        <UiButton Text="إلغاء الطلب" IconCssClass="fa-solid fa-ban" Variant="ButtonVariant.Danger" Size="ControlSize.Small" OnClick="CancelOrderAsync" />
-                    }
-                    else if (order.Status != "Cancelled" && order.Status != "Completed")
-                    {
-                        <UiButton Text="متابعة الطلب" IconCssClass="fa-solid fa-arrow-up-right-from-square" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" OnClick="OpenOrderTrackingAsync" />
-                        @if (CanCancelOrder(order.Status))
-                        {
-                            <UiButton Text="إلغاء الطلب" IconCssClass="fa-solid fa-ban" Variant="ButtonVariant.Danger" Size="ControlSize.Small" OnClick="CancelOrderAsync" />
-                        }
-                    }
-                </Actions>
-                <ChildContent>
-                    <UiCustomerOrderEditor @ref="_activeCustomerOrderEditor" Model="@order" ReadOnly="@(!ActiveTab.IsEditMode)" SearchCustomersAsync="SearchCustomerItemsAsync"
-                                           SearchPrescriptionsAsync="SearchPrescriptionRevisionItemsAsync" SearchCurrenciesAsync="SearchCurrencyItemsAsync"
-                                           SearchProductTypesAsync="SearchProductTypeItemsAsync" SearchCategoriesAsync="SearchCategoryItemsAsync" SearchProductsAsync="SearchProductItemsAsync" SearchWarehousesAsync="SearchWarehouseItemsAsync"
-                                           SearchPrescriptionRevisionsAsync="SearchLinePrescriptionItemsAsync" OnSelectionChanged="SelectionChangedAsync"
-                                           OnProductTypeSelected="ProductTypeSelectedAsync" OnCategorySelected="CategorySelectedAsync"
-                                           OnProductSelected="ProductSelectedAsync" OnWarehouseSelected="WarehouseSelectedAsync" OnChanged="MarkDirtyAsync" />
-                    @if (order.Id.HasValue && (order.Status == "Draft" || order.HeaderDiscountAmount > 0m))
-                    {
-                        <details class="oas-order-extra-discount">
-                            <summary>
-                                <span class="oas-order-extra-discount__label"><i class="fa-solid fa-percent" aria-hidden="true"></i> خصم إضافي على الطلب</span>
-                                @if (order.HeaderDiscountAmount > 0m)
-                                {
-                                    <strong class="oas-order-extra-discount__amount">@order.HeaderDiscountAmount.ToString("N2") @order.CurrencyCode</strong>
-                                    <span class="oas-order-extra-discount__status @(order.HeaderDiscountApproved ? "is-approved" : "is-pending")">
-                                        @(order.HeaderDiscountApproved ? "معتمد" : "بانتظار الاعتماد")
-                                    </span>
-                                }
-                                else
-                                {
-                                    <small class="oas-order-extra-discount__empty">لا يوجد خصم إضافي</small>
-                                }
-                                <i class="fa-solid fa-chevron-down oas-order-extra-discount__chevron" aria-hidden="true"></i>
-                            </summary>
-                            <SalesHeaderDiscountPanel DocumentKind="order" DocumentId="@order.Id.Value"
-                                                      ParentRowVersion="@order.RowVersion"
-                                                      ParentHasUnsavedChanges="@ActiveTab.IsDirty" ParentIsEditing="@ActiveTab.IsEditMode"
-                                                      OnOrderUpdated="OrderHeaderDiscountUpdatedAsync" />
-                        </details>
-                    }
-                </ChildContent>
-            </UiSalesEditorSurface>
+            <div class="oas-invoice-editor-shell">
+                <UiSalesEditorSurface Title="@order.OrderCode" StatusText="@order.StatusText" ActionsInFooter="false">
+                    <ChildContent>
+                        <UiCustomerOrderEditor @key="ActiveTab.TabId" @ref="_activeCustomerOrderEditor" Model="@order" ReadOnly="@(!ActiveTab.IsEditMode)"
+                            CustomerCreateContent="@(_canQuickCreateCustomer ? QuickOrderCustomerContent(order) : null)" PaidAmount="@OrderPaid(order)" OutstandingAmount="@OrderOutstanding(order)"
+                            OnInvoiceEyeChanged="ApplyOrderEyeAsync" OnInvoiceLensChanged="PreviewInvoiceLensAsync"
+                            SearchCustomersAsync="SearchCustomerItemsAsync" SearchPrescriptionsAsync="SearchPrescriptionRevisionItemsAsync" SearchCurrenciesAsync="SearchCurrencyItemsAsync"
+                            SearchProductTypesAsync="SearchProductTypeItemsAsync" SearchCategoriesAsync="SearchCategoryItemsAsync" SearchProductsAsync="SearchProductItemsAsync" SearchWarehousesAsync="SearchWarehouseItemsAsync"
+                            SearchPrescriptionRevisionsAsync="SearchLinePrescriptionItemsAsync" OnSelectionChanged="SelectionChangedAsync" OnProductTypeSelected="ProductTypeSelectedAsync" OnCategorySelected="CategorySelectedAsync"
+                            OnProductSelected="ProductSelectedAsync" OnWarehouseSelected="WarehouseSelectedAsync" OnChanged="MarkDirtyAsync">
+                            <HeaderDiscountContent>
+                                @if (order.Id.HasValue) { <SalesHeaderDiscountPanel DocumentKind="order" DocumentId="@order.Id.Value" ParentRowVersion="@order.RowVersion" ParentHasUnsavedChanges="@ActiveTab.IsDirty" ParentIsEditing="@ActiveTab.IsEditMode" OnOrderUpdated="OrderHeaderDiscountUpdatedAsync" /> }
+                            </HeaderDiscountContent>
+                        </UiCustomerOrderEditor>
+                    </ChildContent>
+                </UiSalesEditorSurface>
+            </div>
         }
         else if (ActiveTab.Model is UiSalesInvoiceFormModel invoice)
         {
             <div class="oas-invoice-editor-shell">
-                <UiSalesEditorSurface Title="@(invoice.Id.HasValue ? invoice.InvoiceCode : "فاتورة مبيعات جديدة")" Subtitle="فاتورة المبيعات والترحيل المخزني والمحاسبي" IconCss="fa-solid fa-file-invoice-dollar"
-                                      StatusText="@invoice.StatusText" StatusCssClass="@StatusCss(invoice.Status)"
-                                      OnBack="ReturnToSalesListAsync" BackText="العودة للفواتير" ActionsInFooter="true">
-                <Actions>
-                    @if (ActiveTab.IsEditMode)
-                    {
-                        <UiButton Text="@InvoiceSaveText(invoice)" IconCssClass="fa-solid fa-floppy-disk" Loading="@ActiveTab.IsSaving" Size="ControlSize.Small" OnClick="SaveAsync" />
-                        @if (ActiveTab.IsNew)
-                        {
-                            <UiButton Text="استعادة عملية معلقة" IconCssClass="fa-solid fa-rotate" Variant="ButtonVariant.Secondary" Loading="@ActiveTab.IsSaving" Size="ControlSize.Small" OnClick="RecoverInvoiceFirstAsync" />
-                        }
-                        @if (ActiveTab.IsNew) { <UiButton Text="إلغاء" Variant="ButtonVariant.Ghost" Size="ControlSize.Small" OnClick="@(_ => ReturnToSalesListAsync())" /> }
-                        else { <UiButton Text="إلغاء التعديل" Variant="ButtonVariant.Ghost" Size="ControlSize.Small" OnClick="CancelEditAsync" /> }
-                    }
-                    else if (invoice.Status == "Draft")
-                    {
-                        <UiButton Text="تعديل" IconCssClass="fa-solid fa-pen" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" OnClick="BeginEditAsync" />
-                        <UiButton Text="تأكيد" IconCssClass="fa-solid fa-check" Size="ControlSize.Small" Loading="@_isConfirmingInvoice" Disabled="@_isConfirmingInvoice" OnClick="ConfirmInvoiceCurrentAsync" />
-                        <UiButton Text="إلغاء" IconCssClass="fa-solid fa-ban" Variant="ButtonVariant.Danger" Size="ControlSize.Small" OnClick="CancelInvoiceAsync" />
-                    }
-                    else if (invoice.Status == "Confirmed")
-                    {
-                        <UiButton Text="ترحيل" IconCssClass="fa-solid fa-arrow-up-right-dots" Size="ControlSize.Small" OnClick="PostInvoiceAsync" />
-                        <UiButton Text="إلغاء" IconCssClass="fa-solid fa-ban" Variant="ButtonVariant.Danger" Size="ControlSize.Small" OnClick="CancelInvoiceAsync" />
-                    }
-                    else if (invoice.Status == "Posted")
-                    {
-                        @if (invoice.OutstandingAmount > 0.0001m)
-                        {
-                            <UiButton Text="تحصيل دفعة" IconCssClass="fa-solid fa-hand-holding-dollar" Size="ControlSize.Small" Loading="@_isCollectingInvoicePayment" Disabled="@_isCollectingInvoicePayment" OnClick="CollectInvoicePaymentAsync" />
-                        }
-                        else
-                        {
-                            <UiButton Text="@(invoice.ReturnedAmount > 0.0001m ? "تمت التسوية بمرتجع — لا يوجد تحصيل" : "لا يوجد مبلغ متبقٍ للتحصيل")" IconCssClass="fa-solid fa-circle-check" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" Disabled="true" />
-                        }
-                        <UiButton Text="التحقق من تحصيل معلق" IconCssClass="fa-solid fa-rotate" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" Loading="@_isCollectingInvoicePayment" Disabled="@_isCollectingInvoicePayment" OnClick="RecoverInvoiceCollectionAsync" />
-                        <UiButton Text="طباعة" IconCssClass="fa-solid fa-print" Size="ControlSize.Small" Loading="@_isPrintingInvoice" Disabled="@_isPrintingInvoice" OnClick="PrintInvoiceAsync" />
-                        <UiButton Text="عرض القيد" IconCssClass="fa-solid fa-book-journal-whills" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" OnClick="ViewJournalAsync" />
-                        <UiButton Text="عرض حركة المخزون" IconCssClass="fa-solid fa-boxes-stacked" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" OnClick="ViewInventoryAsync" />
-                    }
-                </Actions>
+                <UiSalesEditorSurface Title="@(invoice.Id.HasValue ? invoice.InvoiceCode : "فاتورة مبيعات جديدة")" IconCss="fa-solid fa-file-invoice-dollar"
+                                      StatusText="@invoice.StatusText" StatusCssClass="@StatusCss(invoice.Status)" ActionsInFooter="false">
+
                 <ChildContent>
-                    <UiSalesInvoiceEditor @ref="_activeSalesInvoiceEditor" Model="@invoice" ReadOnly="@InvoiceReadOnly(invoice)" ShowValidationErrors="@_invoiceValidationAttempted.Contains(ActiveTab.TabId)"
-                                          WalkInCustomerId="@_walkInCustomerId"
-                                          WalkInCustomerLabel="@_walkInCustomerLabel"
+                    <UiSalesInvoiceEditor @key="ActiveTab.TabId" @ref="_activeSalesInvoiceEditor" Model="@invoice" ReadOnly="@InvoiceReadOnly(invoice)" ShowValidationErrors="@_invoiceValidationAttempted.Contains(ActiveTab.TabId)"
+                                          CustomerCreateContent="@(_canQuickCreateCustomer ? QuickCustomerContent(invoice) : null)" OnInvoiceEyeChanged="ApplyInvoiceEyeAsync" OnInvoiceLensChanged="PreviewInvoiceLensAsync"
+                                          SelectDefaultCashAsync="SelectInvoiceDefaultCashAsync" PaymentEquivalent="InvoicePaymentEquivalent" PaymentTotalEquivalent="InvoicePaymentTotalEquivalent" ValidateAllocationPlan="InvoiceAllocationPlanError" PaymentRate="InvoicePaymentRate" RefreshPaymentRatesAsync="RefreshInvoicePaymentRatesAsync" SearchPaymentCurrenciesAsync="SearchInvoicePaymentCurrenciesAsync"
                                           SearchCustomersAsync="SearchCustomerItemsAsync" SearchEmployeesAsync="SearchEmployeeItemsAsync" SearchPrescriptionsAsync="SearchPrescriptionRevisionItemsAsync" SearchCurrenciesAsync="SearchCurrencyItemsAsync"
                                           SearchPaymentCashAccountsAsync="SearchPaymentCashAccountItemsAsync" SearchPaymentBankAccountsAsync="SearchPaymentBankAccountItemsAsync" SearchSettlementAccountsAsync="SearchSettlementAccountItemsAsync"
                                           SearchProductTypesAsync="SearchProductTypeItemsAsync" SearchCategoriesAsync="SearchCategoryItemsAsync" SearchProductsAsync="SearchProductItemsAsync" SearchWarehousesAsync="SearchWarehouseItemsAsync"
                                           SearchPrescriptionRevisionsAsync="SearchLinePrescriptionItemsAsync" OnSelectionChanged="SelectionChangedAsync"
                                           OnProductTypeSelected="ProductTypeSelectedAsync" OnCategorySelected="CategorySelectedAsync"
-                                          OnProductSelected="ProductSelectedAsync" OnWarehouseSelected="WarehouseSelectedAsync" OnRequestPriceOverride="RequestPriceOverrideAsync" OnChanged="MarkDirtyAsync" />
-                    @if (invoice.Id.HasValue)
-                    {
-                        <SalesHeaderDiscountPanel DocumentKind="invoice" DocumentId="@invoice.Id.Value"
-                                                  ParentRowVersion="@invoice.RowVersion"
-                                                  ParentHasUnsavedChanges="@ActiveTab.IsDirty" ParentIsEditing="@ActiveTab.IsEditMode"
-                                                  OnInvoiceUpdated="InvoiceHeaderDiscountUpdatedAsync" />
-                    }
+                                          OnProductSelected="ProductSelectedAsync" OnWarehouseSelected="WarehouseSelectedAsync" OnRequestPriceOverride="RequestPriceOverrideAsync" OnChanged="MarkDirtyAsync">
+                        <HeaderDiscountContent>
+                            @if (invoice.Id.HasValue)
+                            {
+                                <SalesHeaderDiscountPanel DocumentKind="invoice" DocumentId="@invoice.Id.Value"
+                                    ParentRowVersion="@invoice.RowVersion" ParentHasUnsavedChanges="@ActiveTab.IsDirty" ParentIsEditing="@ActiveTab.IsEditMode"
+                                    OnInvoiceUpdated="InvoiceHeaderDiscountUpdatedAsync" />
+                            }
+                        </HeaderDiscountContent>
+                    </UiSalesInvoiceEditor>
                 </ChildContent>
                 </UiSalesEditorSurface>
             </div>
@@ -324,4 +279,70 @@
     </Body>
 </UiSalesWorkspace>
 
+@if (Section == SalesEntityType.CustomerOrders && _orderCheckoutId.HasValue)
+{
+    <SalesCheckoutPage @key="_orderCheckoutId" OrderId="@_orderCheckoutId" OrderDialog="true" OnDialogClose="CloseOrderCheckoutAsync" OnDialogCompleted="OrderCheckoutCompletedAsync" />
+}
+
+@if (_invoiceAllocationViewId.HasValue && ((ActiveTab?.Model is UiSalesInvoiceFormModel viewedInvoice && viewedInvoice.Id == _invoiceAllocationViewId) || (Section == SalesEntityType.CustomerOrders && ActiveTab?.Model is UiCustomerOrderFormModel allocationOrder && OrderInvoiceId(allocationOrder) == _invoiceAllocationViewId)))
+{
+    <div class="invoice-modal-backdrop invoice-allocation-history-backdrop" @onclick="CloseInvoiceAllocationView">
+        <section class="invoice-modal invoice-allocation-history" role="dialog" aria-modal="true" aria-label="عرض التخصيص" dir="rtl" @onclick:stopPropagation="true">
+            <header><strong><i class="fa-solid fa-wallet" aria-hidden="true"></i> عرض التخصيص</strong><button type="button" aria-label="إغلاق" @onclick="CloseInvoiceAllocationView"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></header>
+            <div class="invoice-modal-body">
+                @if (_invoiceAllocationViewLoading)
+                {
+                    <div class="invoice-allocation-message" role="status">جاري تحميل التخصيصات...</div>
+                }
+                else if (_invoiceAllocationViewError is not null)
+                {
+                    <div class="invoice-allocation-message invoice-error" role="alert">@_invoiceAllocationViewError</div>
+                    <UiButton Text="إعادة المحاولة" IconCssClass="fa-solid fa-rotate" OnClick="ViewInvoiceAllocationsAsync" />
+                }
+                else if (_invoiceAllocationSnapshot is { } snapshot)
+                {
+                    <section class="invoice-payment-section">
+                        <h3><i class="fa-solid fa-file-invoice" aria-hidden="true"></i> تفاصيل الفاتورة</h3>
+                        <div class="invoice-payment-details invoice-payment-overview">
+                            <div><span>رقم الفاتورة</span><b class="invoice-payment-reference">@snapshot.InvoiceCode</b></div>
+                            <div><span>العميل</span><b>@snapshot.CustomerName</b></div>
+                            <div><span>خطة السداد</span><b>@(snapshot.PaymentPlan.ToString() switch { "FullNow" => "دفع كامل الآن", "PartialNow" => "دفع جزئي الآن", _ => "آجل" })</b></div>
+                            <div><span>صافي الفاتورة</span><b class="invoice-payment-reference">@AllocationViewMoney(snapshot.TotalAmount, snapshot.CurrencyCodeSnapshot, snapshot.CurrencyDecimalPlacesSnapshot)</b></div>
+                        </div>
+                    </section>
+                    <section class="invoice-payment-section">
+                        <h3><i class="fa-solid fa-receipt" aria-hidden="true"></i> التخصيصات المسجلة</h3>
+                        <div class="invoice-payment-section-content">
+                            @if (_invoiceAllocationRows.Count == 0)
+                            {
+                                <div class="invoice-allocation-message">لا توجد تخصيصات دفع مسجلة.</div>
+                            }
+                            else
+                            {
+                                <div class="invoice-allocation-table-scroll"><table class="invoice-allocation-table">
+                                    <thead><tr><th>التاريخ</th><th>المصدر</th><th>المبلغ بعملة السداد</th><th>المعادل بعملة الفاتورة</th><th>الحالة</th></tr></thead>
+                                    <tbody>
+                                    @foreach (var allocation in _invoiceAllocationRows)
+                                    {
+                                        <tr @key="allocation.Id"><td>@allocation.AllocatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy")</td><td>@InvoiceAllocationSourceText(allocation.PaymentSourceType)</td><td dir="ltr">@AllocationViewMoney(allocation.AllocatedAmount, allocation.CurrencyCodeSnapshot)</td><td dir="ltr">@AllocationViewMoney(InvoiceAllocationTargetAmount(allocation, snapshot), snapshot.CurrencyCodeSnapshot, snapshot.CurrencyDecimalPlacesSnapshot)</td><td><span class="invoice-payment-status" data-status="@(allocation.IsReversed ? "Cancelled" : "Posted")">@(allocation.IsReversed ? "معكوس" : "فعال")</span></td></tr>
+                                    }
+                                    </tbody>
+                                </table></div>
+                            }
+                        </div>
+                    </section>
+                    <section class="invoice-payment-section">
+                        <h3><i class="fa-solid fa-coins" aria-hidden="true"></i> حالة السداد</h3>
+                        <div class="invoice-payment-details invoice-payment-result">
+                            <div><span>المرتجعات</span><b>@AllocationViewMoney(snapshot.PaymentSummary.ReturnedAmount, snapshot.CurrencyCodeSnapshot, snapshot.CurrencyDecimalPlacesSnapshot)</b></div>
+                            <div><span>إجمالي التسويات</span><b class="invoice-payment-positive">@AllocationViewMoney(snapshot.PaymentSummary.PaidAmount, snapshot.CurrencyCodeSnapshot, snapshot.CurrencyDecimalPlacesSnapshot)</b></div>
+                            <div><span>المتبقي</span><b class="invoice-payment-negative">@AllocationViewMoney(snapshot.PaymentSummary.OutstandingAmount, snapshot.CurrencyCodeSnapshot, snapshot.CurrencyDecimalPlacesSnapshot)</b></div>
+                        </div>
+                    </section>
+                }
+                <footer><UiButton Text="إغلاق" IconCssClass="fa-solid fa-xmark" OnClick="CloseInvoiceAllocationView" /></footer>
+            </div>
+        </section>
+    </div>
+}
 </div>

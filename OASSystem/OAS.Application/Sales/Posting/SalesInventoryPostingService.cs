@@ -34,7 +34,7 @@ public sealed class SalesInventoryPostingService(
         {
             var sequence = await sequences.NextAsync("InventoryTransaction", cancellationToken);
             var transaction = new InventoryTransaction(
-                $"TXN-{invoice.PostingDate.Year:0000}-{sequence:000000}",
+                $"TXN-{postedAtUtc.Year:0000}-{sequence:000000}",
                 InventoryTransactionType.Sale,
                 postedAtUtc,
                 sourceWarehouseId: group.Key,

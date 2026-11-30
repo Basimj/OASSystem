@@ -55,6 +55,8 @@ public sealed record SalesInvoiceLineDto(
     decimal? LensCYL = null,
     decimal? LensADD = null)
 {
+    public Guid? ProductId { get; init; }
+    public string? ProductName { get; init; }
     public decimal HeaderDiscountAllocated { get; init; }
     public decimal BaseHeaderDiscountAllocated { get; init; }
 }

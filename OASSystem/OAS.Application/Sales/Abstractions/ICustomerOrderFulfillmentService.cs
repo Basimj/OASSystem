@@ -4,5 +4,5 @@ public interface ICustomerOrderFulfillmentService
 {
     Task ReconcileOrdersAsync(
         IReadOnlyCollection<Guid> customerOrderIds,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default, string? receiptPostedBy = null);
 }

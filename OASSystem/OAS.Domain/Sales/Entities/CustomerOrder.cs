@@ -122,6 +122,14 @@ public sealed class CustomerOrder : AuditableEntity<Guid>
         SetCommercialPolicy(TaxCalculationMode, paymentPlan, paymentTermDaysSnapshot);
     }
 
+    // Called by Checkout only after verifying that no non-cancelled invoice exists.
+    public void SetPaymentPlanBeforeInvoicing(SalesPaymentPlan paymentPlan, int paymentTermDaysSnapshot = 0)
+    {
+        if (Status is CustomerOrderStatus.Cancelled or CustomerOrderStatus.Completed)
+            throw new DomainException("Cannot change payment policy of a closed order.");
+        SetCommercialPolicy(TaxCalculationMode, paymentPlan, paymentTermDaysSnapshot);
+    }
+
     public void SetHeaderDiscount(SalesDiscountType type, decimal? value, string? reason)
     {
         EnsureDraft();

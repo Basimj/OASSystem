@@ -34,7 +34,7 @@ public sealed record SearchSalesProductCategoriesQuery(Guid? ProductTypeId, stri
     public IReadOnlyCollection<string> RequiredPermissions { get; } = [SalesPermissions.View];
 }
 
-public sealed record SearchSalesProductVariantsQuery(Guid? ProductTypeId, Guid? CategoryId, string? Search, int Take = 20)
+public sealed record SearchSalesProductVariantsQuery(Guid? ProductTypeId, Guid? CategoryId, string? Search, int Take = 20, bool ProductsOnly = false)
     : IQuery<IReadOnlyList<SalesProductVariantLookupDto>>, IAuthorizedRequest
 {
     public IReadOnlyCollection<string> RequiredPermissions { get; } = [SalesPermissions.View];

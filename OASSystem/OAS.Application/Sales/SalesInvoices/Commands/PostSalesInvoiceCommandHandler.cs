@@ -1,5 +1,8 @@
 using MediatR;
 using OAS.Application.Abstractions.Persistence;
+using OAS.Application.Abstractions.Security;
+using OAS.Application.Sales.Authorization;
+using OAS.Domain.Accounting.Entities;
 using OAS.Application.Common.Exceptions;
 using OAS.Application.Sales.Abstractions;
 using OAS.Application.Sales.Common;
@@ -20,7 +23,10 @@ public sealed class PostSalesInvoiceCommandHandler(
     ISalesSettlementService settlement,
     ICustomerOrderAggregateRepository orders,
     IOpticalProductionPort opticalProduction,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    IReadRepository<Customer, Guid> customers,
+    ISalesCreditExposureService credit,
+    IPermissionChecker permissions)
     : IRequestHandler<PostSalesInvoiceCommand, SalesInvoicePostingResultDto>
 {
     private const decimal MoneyTolerance = 0.0001m;
@@ -40,6 +46,20 @@ public sealed class PostSalesInvoiceCommandHandler(
         var paymentBaseAmount = await settlement.CalculateInvoicePaymentTargetBaseAmountAsync(invoice, paymentLines, ct);
         ValidatePaymentPlan(invoice.PaymentPlan, paymentLines.Count, paymentBaseAmount, invoice.BaseTotalAmount);
 
+        // Optical orders may use a deposit before delivery. A direct partial sale is
+        // already a completed sale and its unpaid balance is genuine customer credit.
+        if (invoice.PaymentPlan == DomainPlan.PartialNow &&
+            (!invoice.CustomerOrderId.HasValue || !invoice.Lines.Any(x => x.IsActive &&
+                (x.RequiresProduction || x.LineType == OAS.Domain.Sales.Enums.SalesLineType.Lens))))
+        {
+            var customer = await customers.GetByIdAsync(invoice.CustomerId, ct)
+                ?? throw new NotFoundException(nameof(Customer), invoice.CustomerId);
+            if (!customer.IsCreditAllowed || !await permissions.HasPermissionAsync(SalesPermissions.Credit.Use, ct))
+                throw new ForbiddenException("الدفع الجزئي للبيع المباشر يتطلب السماح بالبيع الآجل.", SalesPermissions.Credit.Use);
+            var exposure = await credit.CalculateExposureBeforeCurrentAsync(customer.Id, invoice.Id, ct);
+            if (exposure + invoice.BaseTotalAmount - paymentBaseAmount > customer.CreditLimit)
+                throw new ConflictException(SalesErrorCodes.CreditLimitExceeded, "المتبقي بعد الدفع الجزئي يتجاوز الحد الائتماني للعميل.");
+        }
         var result = await posting.PostAsync(invoice, ct);
 
         SalesPaymentCollectionResult? collection = null;
@@ -50,7 +70,7 @@ public sealed class PostSalesInvoiceCommandHandler(
         {
             var order = await orders.GetAggregateAsync(invoice.CustomerOrderId.Value, true, ct)
                 ?? throw new NotFoundException(nameof(CustomerOrder), invoice.CustomerOrderId.Value);
-            if (order.RequiresProduction)
+            if (order.RequiresProduction && order.Status == DomainCustomerOrderStatus.ReadyForProduction)
                 await opticalProduction.EnsureJobAsync(order, invoice.Id, ct);
             else if (order.Status == DomainCustomerOrderStatus.Confirmed)
             {

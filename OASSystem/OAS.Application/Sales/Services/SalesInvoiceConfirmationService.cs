@@ -88,7 +88,9 @@ public sealed class SalesInvoiceConfirmationService(
             }
         }
 
-        await stock.EnsureReservationsForInvoiceAsync(invoice, cancellationToken);
+        // Order confirmation owns reservations and procurement, including shortages.
+        if (!invoice.CustomerOrderId.HasValue)
+            await stock.EnsureReservationsForInvoiceAsync(invoice, cancellationToken);
         invoice.RecalculateTotals();
         await credit.ValidateAsync(customer, invoice, cancellationToken);
         invoice.Confirm(timeProvider.GetUtcNow(), currentUser.UserId);

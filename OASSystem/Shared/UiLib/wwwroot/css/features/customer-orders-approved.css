@@ -315,3 +315,5 @@
  .oas-order-screen .ui-sales-editor__header-extra,.oas-order-screen .ui-sales-editor__heading-tools {grid-column:1}
  .oas-order-screen .oas-order-discount-readonly {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+

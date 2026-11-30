@@ -7,9 +7,13 @@
 
 <AccountingWorkspaceHost Section="AccountingEntityType.ReceiptVouchers"
                          InitialRecordId="@VoucherIdFromQuery"
+                         InitialSalesInvoiceId="@SalesInvoiceIdFromQuery"
                          OpenNewRecordFromDashboard="@OpenNewFromQuery" />
 
 @code {
+    [Parameter, Microsoft.AspNetCore.Components.SupplyParameterFromQuery(Name = "salesInvoiceId")]
+    public Guid? SalesInvoiceIdFromQuery { get; set; }
+
     [Parameter, Microsoft.AspNetCore.Components.SupplyParameterFromQuery(Name = "voucherId")]
     public Guid? VoucherIdFromQuery { get; set; }
 

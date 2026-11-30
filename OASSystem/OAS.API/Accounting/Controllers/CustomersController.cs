@@ -34,6 +34,12 @@ public sealed class CustomersController(ISender sender, OasDbContext db) : Contr
         [FromQuery] string? search, [FromQuery] int take = 30, CancellationToken ct = default) =>
         Ok(await sender.Send(new LookupCustomersQuery(search, take), ct));
 
+    [HttpGet("quick-create-access")]
+    public async Task<ActionResult<bool>> QuickCreateAccess(
+        [FromServices] OAS.Application.Abstractions.Security.IPermissionChecker permissions, CancellationToken ct) =>
+        Ok(await permissions.HasPermissionAsync(OAS.Application.Accounting.Authorization.AccountingPermissions.Customers.Create, ct) &&
+           await permissions.HasPermissionAsync(OAS.Application.Accounting.Authorization.AccountingPermissions.Customers.View, ct));
+
     [HttpGet("account-parents")]
     public async Task<ActionResult<IReadOnlyList<CustomerAccountParentDto>>> Parents(
         [FromQuery] string? search, [FromQuery] int take = 50, CancellationToken ct = default) =>

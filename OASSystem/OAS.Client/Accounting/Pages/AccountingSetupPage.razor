@@ -110,14 +110,6 @@
         </UiAccountingEditorSurface>
     </div>
                 }
-                else if (_activeSection == "cash")
-                {
-                    <div class="oas-settings-standalone" dir="rtl"><div class="oas-settings-page-heading"><h2>العميل النقدي الافتراضي</h2><p>اختيار العميل النقدي وعرض حسابه المرتبط، دون تغيير حساب العميل عند الاختيار.</p></div>
-    <UiAccountingEditorSurface><UiAccountingFormSection Title="العميل النقدي" IconCssClass="fa-solid fa-user-check">
-       <WalkInCashSettingsField @ref="_walkInSettingsField" ShowReceivables="false" />
-       <UiButton Text="حفظ العميل النقدي" IconCssClass="fa-solid fa-floppy-disk" Size="ControlSize.Small" Disabled="@_busy" OnClick="SaveWalkInCustomerAsync" />
-    </UiAccountingFormSection></UiAccountingEditorSurface></div>
-                }
                 else if (_activeSection == "receivables")
                 {
                     <div class="oas-settings-standalone" dir="rtl"><div class="oas-settings-page-heading"><h2>إعدادات ذمم العملاء</h2><p>تحديد الحساب الرئيسي الذي تُنشأ تحته الحسابات الفرعية للعملاء الجدد.</p></div>

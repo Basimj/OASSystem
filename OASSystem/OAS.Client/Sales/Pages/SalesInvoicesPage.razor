@@ -7,13 +7,6 @@
 <div class="oas-sales-invoices-page">
     @if (CheckoutOrderId.HasValue)
     {
-        @* Checkout is embedded on the invoice route, so users need not create a
-           second document or leave invoice workspace to complete an optical sale. *@
-        <div class="oas-invoice-workflow-banner" dir="rtl" role="status">
-            <strong>متابعة بيع العدسات من واجهة الفاتورة</strong>
-            <span>تم إنشاء طلب عميل تشغيلي. أتمم السداد والتوفر من هنا؛ سيُنشئ النظام الفاتورة وأمر المعمل تلقائيًا عند تحقق الشروط.</span>
-            <a href="@($"/sales/order-tracking?orderId={CheckoutOrderId.Value:D}")">متابعة الطلب والمخزون</a>
-        </div>
         <SalesCheckoutPage OrderId="@CheckoutOrderId" InvoiceWorkspace="true" />
     }
     else

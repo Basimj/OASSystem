@@ -108,6 +108,9 @@ public sealed class UiSalesLineModel
     public string? VA { get; set; }
     public decimal? FittingHeight { get; set; }
     // القياسات الفعلية للـSKU المختار. لا تستخدم كمدى للتحقق من الوصفة.
+    public string InvoiceProductId { get; set; } = string.Empty;
+    public string InvoiceResolvedVariantId { get; set; } = string.Empty;
+    public string? InvoiceLensStatus { get; set; }
     public decimal? LensSPH { get; set; }
     public decimal? LensCYL { get; set; }
     public decimal? LensADD { get; set; }
@@ -148,7 +151,10 @@ public sealed class UiCustomerOrderFormModel
     public decimal TaxAmount { get; set; }
     public decimal TotalAmount { get; set; }
     public decimal HeaderDiscountAmount { get; set; }
+    public decimal? HeaderDiscountInput { get; set; }
     public bool HeaderDiscountApproved { get; set; }
+    public string HeaderDiscountType { get; set; } = "None";
+    public decimal? HeaderDiscountValue { get; set; }
     public string? Notes { get; set; }
     public string RowVersion { get; set; } = string.Empty;
     public List<UiSalesLineModel> Lines { get; set; } = [];
@@ -179,6 +185,7 @@ public sealed class UiSalesInvoiceFormModel
     public string? CurrencyDisplay { get; set; }
     public string CurrencyCode { get; set; } = string.Empty;
     public byte CurrencyDecimalPlaces { get; set; } = 2;
+    public byte BaseCurrencyDecimalPlaces { get; set; } = 2;
     public decimal ExchangeRate { get; set; } = 1m;
     public string TaxCalculationMode { get; set; } = "Exclusive";
     public string PaymentTermType { get; set; } = "Immediate";
@@ -188,6 +195,10 @@ public sealed class UiSalesInvoiceFormModel
     public decimal DiscountAmount { get; set; }
     public decimal TaxAmount { get; set; }
     public decimal TotalAmount { get; set; }
+    public decimal HeaderDiscountAmount { get; set; }
+    public string HeaderDiscountType { get; set; } = "None";
+    public decimal? HeaderDiscountValue { get; set; }
+    public decimal? HeaderDiscountInput { get; set; }
     public decimal PaidAmount { get; set; }
     public decimal ReturnedAmount { get; set; }
     public decimal OutstandingAmount { get; set; }

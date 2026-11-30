@@ -20,7 +20,7 @@
                 <div class="ui-sales-payment-line">
                     <UiSelect Label="الطريقة" ErrorText="@(line.ValidationField == "method" ? line.ValidationError : null)" Value="@line.PaymentMethod" ValueChanged="v => MethodChangedAsync(line, v)" Options="@PaymentMethodOptions" Disabled="@Disabled" />
                     <UiLookup Label="العملة" UsePopover="true" ErrorText="@(line.ValidationField == "currency" ? line.ValidationError : null)" Value="@line.CurrencyId" SelectedItem="@SelectedCurrency(line)" SearchAsync="SearchCurrenciesAsync" ValueChanged="v => CurrencyChangedAsync(line, v)" Disabled="@Disabled" />
-                    <div class="ui-sales-payment-line__amount @(line.ValidationField == "amount" ? "has-error" : "")"><span>المبلغ</span><UiAccountingMoneyInput Value="@line.Amount" ValueChanged="v => AmountChangedAsync(line, v)" Currency="@CurrencyLabel(line)" Disabled="@Disabled" />@if (line.ValidationField == "amount" && !string.IsNullOrWhiteSpace(line.ValidationError)) { <small class="oas-checkout-field-error" role="alert">@line.ValidationError</small> }</div>
+                    <div class="ui-sales-payment-line__amount @(line.ValidationField == "amount" ? "has-error" : "")"><span>المبلغ</span>@if (InvoiceAllocation) { <input class="form-control" type="text" inputmode="decimal" data-invoice-select="true" value="@line.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture)" disabled="@Disabled" @onchange="e => InvoiceAmountChangedAsync(line,e)" /> } else { <UiAccountingMoneyInput Value="@line.Amount" ValueChanged="v => AmountChangedAsync(line, v)" Currency="@CurrencyLabel(line)" Disabled="@Disabled" /> } @if (InvoiceAllocation && PaymentRateText?.Invoke(line) is string rate) { <small dir="ltr">@rate</small> }@if (line.ValidationField == "amount" && !string.IsNullOrWhiteSpace(line.ValidationError)) { <small class="oas-checkout-field-error" role="alert">@line.ValidationError</small> }</div>
                     @if (line.PaymentMethod == "Cash")
                     {
                         <UiLookup Label="الصندوق" UsePopover="true" ErrorText="@(line.ValidationField == "cash" ? line.ValidationError : null)" Value="@line.CashAccountId" SelectedItem="@SelectedCash(line)" SearchAsync="(q,ct) => SearchCashAsync(line,q,ct)" ValueChanged="v => CashChangedAsync(line, v)" Disabled="@Disabled" />
@@ -60,6 +60,15 @@
 @code {
     [Parameter] public List<UiCheckoutPaymentLineModel> Lines { get; set; } = [];
     [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool InvoiceAllocation { get; set; }
+    [Parameter] public Func<UiCheckoutPaymentLineModel, string?, Task>? OnCurrencyChange { get; set; }
+    [Parameter] public Func<UiCheckoutPaymentLineModel, string?>? PaymentRateText { get; set; }
+    private async Task InvoiceAmountChangedAsync(UiCheckoutPaymentLineModel line, ChangeEventArgs e)
+    {
+        if (!OpticalInputNumberParser.TryParseDecimal(e.Value?.ToString(), out var amount) || amount is null || amount <= 0m)
+        { line.IsConfirmed = false; line.ValidationField = "amount"; line.ValidationError = "أدخل مبلغًا صالحًا أكبر من صفر."; await OnChanged.InvokeAsync(); return; }
+        await AmountChangedAsync(line, amount.Value);
+    }
     [Parameter] public bool RequireExplicitConfirmation { get; set; } = true;
     [Parameter] public Func<string,CancellationToken,Task<IReadOnlyList<UiLookupItem>>>? SearchCurrenciesAsync { get; set; }
     [Parameter] public Func<UiCheckoutPaymentLineModel,string,CancellationToken,Task<IReadOnlyList<UiLookupItem>>>? SearchCashAccountsAsync { get; set; }
@@ -92,7 +101,7 @@
     private async Task MethodChangedAsync(UiCheckoutPaymentLineModel line,string? value){ line.IsConfirmed=false; line.PaymentMethod=value??"Cash"; line.CashAccountId=string.Empty; line.CashAccountDisplay=null; line.BankAccountId=string.Empty; line.BankAccountDisplay=null; line.SettlementAccountId=string.Empty; line.SettlementAccountDisplay=null; await OnChanged.InvokeAsync(); }
     private async Task AmountChangedAsync(UiCheckoutPaymentLineModel line,decimal value){ line.IsConfirmed=false; line.Amount=value; line.ValidationError=value <= 0m ? "يجب أن يكون المبلغ أكبر من صفر." : null;line.ValidationField=value <= 0m ? "amount" : null; await OnChanged.InvokeAsync(); }
     private async Task TextChangedAsync(UiCheckoutPaymentLineModel line,string? value){ line.IsConfirmed=false; line.ReferenceNumber=value; await OnChanged.InvokeAsync(); }
-    private async Task CurrencyChangedAsync(UiCheckoutPaymentLineModel line,string? value){line.IsConfirmed=false; line.CurrencyId=value??string.Empty;line.CurrencyDisplay=null;line.CashAccountId=string.Empty;line.CashAccountDisplay=null;line.BankAccountId=string.Empty;line.BankAccountDisplay=null;await OnChanged.InvokeAsync();}
+    private async Task CurrencyChangedAsync(UiCheckoutPaymentLineModel line,string? value){if (OnCurrencyChange is not null) { await OnCurrencyChange(line,value); await OnChanged.InvokeAsync(); return; } line.IsConfirmed=false; line.CurrencyId=value??string.Empty;line.CurrencyDisplay=null;line.CashAccountId=string.Empty;line.CashAccountDisplay=null;line.BankAccountId=string.Empty;line.BankAccountDisplay=null;await OnChanged.InvokeAsync();}
     private async Task CashChangedAsync(UiCheckoutPaymentLineModel line,string? value){line.IsConfirmed=false; line.CashAccountId=value??string.Empty;line.CashAccountDisplay=null;await OnChanged.InvokeAsync();}
     private async Task BankChangedAsync(UiCheckoutPaymentLineModel line,string? value){line.IsConfirmed=false; line.BankAccountId=value??string.Empty;line.BankAccountDisplay=null;await OnChanged.InvokeAsync();}
     private async Task SettlementChangedAsync(UiCheckoutPaymentLineModel line,string? value){line.IsConfirmed=false; line.SettlementAccountId=value??string.Empty;line.SettlementAccountDisplay=null;await OnChanged.InvokeAsync();}

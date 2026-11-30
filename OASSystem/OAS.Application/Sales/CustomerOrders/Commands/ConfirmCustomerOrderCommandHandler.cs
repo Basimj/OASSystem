@@ -1,19 +1,26 @@
 using MediatR;
+using OAS.Application.Abstractions.Persistence;
 using OAS.Application.Common.Exceptions;
+using OAS.Application.Sales.Abstractions;
+using OAS.Application.Sales.Common;
+using OAS.Application.Sales.Services;
 using OAS.Contracts.Sales.CustomerOrders;
+using OAS.Domain.Sales.Entities;
 
 namespace OAS.Application.Sales.CustomerOrders.Commands;
 
-/// <summary>
-/// Compatibility endpoint only. Customer-order confirmation is owned by Sales Checkout so that
-/// availability, reservation, shortage procurement, payment-plan and idempotency rules execute atomically.
-/// Existing orders that were confirmed by older versions are still supported by the Checkout orchestrator.
-/// </summary>
-public sealed class ConfirmCustomerOrderCommandHandler
+public sealed class ConfirmCustomerOrderCommandHandler(ICustomerOrderAggregateRepository orders,
+    ICustomerOrderConfirmationService confirmation, IUnitOfWork unitOfWork, SalesDtoAssembler assembler)
     : IRequestHandler<ConfirmCustomerOrderCommand, CustomerOrderDto>
 {
-    public Task<CustomerOrderDto> Handle(ConfirmCustomerOrderCommand request, CancellationToken ct) =>
-        throw new ConflictException(
-            "sales_order_confirmation_requires_checkout",
-            "تم نقل تأكيد طلب العميل إلى بيع جديد / Checkout. افتح الطلب من شاشة إتمام البيع لتنفيذ الحجز والتوريد والفوترة والتحصيل بصورة صحيحة.");
+    public async Task<CustomerOrderDto> Handle(ConfirmCustomerOrderCommand request, CancellationToken ct)
+    {
+        var order = await orders.GetAggregateAsync(request.OrderId, true, ct)
+            ?? throw new NotFoundException(nameof(CustomerOrder), request.OrderId);
+        SalesConcurrency.Ensure(request.Request.RowVersion, order.RowVersion, "طلب العميل");
+        await confirmation.ConfirmAsync(order, cancellationToken: ct);
+        orders.Update(order);
+        await unitOfWork.SaveChangesAsync(ct);
+        return await assembler.OrderAsync(order, ct);
+    }
 }

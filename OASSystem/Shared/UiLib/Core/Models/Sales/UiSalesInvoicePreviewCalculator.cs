@@ -6,10 +6,10 @@ namespace OAS.UiLib.Core.Models.Sales;
 /// </summary>
 public static class UiSalesInvoicePreviewCalculator
 {
-    public static bool TryRecalculate(UiSalesInvoiceFormModel invoice)
+    public static bool TryRecalculate(UiSalesInvoiceFormModel invoice, bool allowDraftUpdate = false)
     {
         ArgumentNullException.ThrowIfNull(invoice);
-        if (invoice.Id.HasValue || invoice.CurrencyDecimalPlaces > 6)
+        if ((invoice.Id.HasValue && (!allowDraftUpdate || invoice.Status != "Draft")) || invoice.CurrencyDecimalPlaces > 6)
             return false; // do not overwrite persisted amounts/approved header discounts
 
         var decimals = (int)invoice.CurrencyDecimalPlaces;
@@ -38,6 +38,29 @@ public static class UiSalesInvoicePreviewCalculator
             var final = inclusive ? afterDiscount : Round(net + tax, decimals);
             calculated.Add((line, gross, discount, net, tax, final));
         }
+
+        var eligibleTotal = calculated.Sum(x => x.Gross - x.Discount);
+        var headerDiscount = invoice.HeaderDiscountInput ?? (invoice.HeaderDiscountType == "Percentage"
+            ? Round(eligibleTotal * (invoice.HeaderDiscountValue ?? 0m) / 100m, decimals) : invoice.HeaderDiscountValue ?? invoice.HeaderDiscountAmount);
+        if (headerDiscount < 0m || headerDiscount > eligibleTotal) return false;
+        headerDiscount = Round(headerDiscount, decimals);
+        if (headerDiscount > 0m && eligibleTotal > 0m)
+        {
+            var last = calculated.FindLastIndex(x => x.Gross - x.Discount > 0m);
+            var allocated = 0m;
+            for (var i = 0; i < calculated.Count; i++)
+            {
+                var entry = calculated[i]; var eligible = entry.Gross - entry.Discount;
+                if (eligible == 0m) continue;
+                var allocation = i == last ? Round(headerDiscount - allocated, decimals) : Round(headerDiscount * eligible / eligibleTotal, decimals);
+                if (allocation < 0m || allocation > eligible) return false;
+                allocated += allocation;
+                var after = Round(eligible - allocation, decimals); var rate = entry.Line.TaxRate ?? 0m;
+                var tax = inclusive ? (rate == 0m ? 0m : Round(after - after / (1m + rate / 100m), decimals)) : Round(after * rate / 100m, decimals);
+                calculated[i] = (entry.Line, entry.Gross, entry.Discount, inclusive ? Round(after - tax, decimals) : after, tax, inclusive ? after : Round(after + tax, decimals));
+            }
+        }
+        invoice.HeaderDiscountAmount = headerDiscount;
 
         // Publish only after every line passed validation, keeping the last valid
         // preview visible while the editor shows an inline invalid-input error.

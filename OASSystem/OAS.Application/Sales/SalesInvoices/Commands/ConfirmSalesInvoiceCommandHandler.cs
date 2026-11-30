@@ -35,11 +35,8 @@ public sealed class ConfirmSalesInvoiceCommandHandler(
                 orders.Update(order);
                 await unitOfWork.SaveChangesAsync(ct);
             }
-            // No phantom confirmation when materials are missing. Shortage-demand and
-            // reservations were persisted, but invoice remains Draft and has no entry/payment.
-            if (order.Status is CustomerOrderStatus.AwaitingStock or CustomerOrderStatus.PartiallyAvailable)
-                return await assembler.InvoiceAsync(invoice, ct);
-            if (order.Status is not (CustomerOrderStatus.Confirmed or CustomerOrderStatus.ReadyForProduction or CustomerOrderStatus.ReadyForDelivery))
+            // Operational availability is independent of financial confirmation.
+            if (order.Status is not (CustomerOrderStatus.Confirmed or CustomerOrderStatus.AwaitingStock or CustomerOrderStatus.PartiallyAvailable or CustomerOrderStatus.ReadyForProduction or CustomerOrderStatus.ReadyForDelivery))
                 throw new ConflictException("sales_order_not_ready_for_invoice", "طلب العميل غير جاهز لتأكيد الفاتورة.");
         }
         await confirmation.ConfirmAsync(invoice, ct);

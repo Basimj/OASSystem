@@ -55,8 +55,8 @@ public sealed class SalesLookupsController(ISender sender) : ControllerBase
         [FromQuery] Guid? categoryId,
         [FromQuery] string? search,
         [FromQuery] int take = 20,
-        CancellationToken cancellationToken = default)
-        => Ok(await sender.Send(new SearchSalesProductVariantsQuery(productTypeId, categoryId, search, take), cancellationToken));
+        CancellationToken cancellationToken = default, [FromQuery] bool productsOnly = false)
+        => Ok(await sender.Send(new SearchSalesProductVariantsQuery(productTypeId, categoryId, search, take, productsOnly), cancellationToken));
 
     [HttpGet("warehouses")]
     public async Task<ActionResult<IReadOnlyList<SalesWarehouseLookupDto>>> Warehouses(

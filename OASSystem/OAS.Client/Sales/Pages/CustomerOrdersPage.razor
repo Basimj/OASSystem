@@ -2,7 +2,9 @@
 @attribute [Authorize]
 @using OAS.Client.Sales.Workspace
 
-<SalesWorkspaceHost Section="SalesEntityType.CustomerOrders" RequestedOrderId="@OrderId" CreateNew="@Create" />
+<div class="oas-customer-orders-page">
+    <SalesWorkspaceHost Section="SalesEntityType.CustomerOrders" RequestedOrderId="@OrderId" CreateNew="@Create" />
+</div>
 
 @code {
     [Parameter, SupplyParameterFromQuery(Name = "create")] public bool Create { get; set; }

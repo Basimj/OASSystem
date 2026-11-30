@@ -342,7 +342,7 @@ public sealed class SearchSalesProductVariantsQueryHandler(
         }
 
         HashSet<Guid>? filteredProductIds = null;
-        if (allowedCategoryIds is not null)
+        if (!request.ProductsOnly && allowedCategoryIds is not null)
         {
             var filteredProducts = await products.ListAsync(
                 new Specification<Product>()
@@ -354,7 +354,7 @@ public sealed class SearchSalesProductVariantsQueryHandler(
         }
 
         var matchingProductIds = new HashSet<Guid>();
-        if (!string.IsNullOrWhiteSpace(search))
+        if (!request.ProductsOnly && !string.IsNullOrWhiteSpace(search))
         {
             var productSpec = new Specification<Product>();
             if (allowedCategoryIds is not null)
@@ -416,7 +416,43 @@ public sealed class SearchSalesProductVariantsQueryHandler(
                 OAS.Contracts.Common.Pagination.SortDirection.Ascending)
             .ApplyPaging(0, SalesLookupLimit.Normalize(request.Take));
 
-        var rows = await variants.ListAsync(spec, ct);
+        IReadOnlyList<ProductVariant> rows;
+        if (request.ProductsOnly)
+        {
+            // Page product identities, not SKU identities. The reference SKU is private metadata.
+            var productSpec = new Specification<Product>();
+            if (allowedCategoryIds is not null)
+                productSpec.Where(x => x.IsActive && allowedCategoryIds.Contains(x.CategoryId) &&
+                    (string.IsNullOrEmpty(search) || x.ProductCode.Contains(search) || x.Name.Contains(search)));
+            else productSpec.Where(x => x.IsActive &&
+                    (string.IsNullOrEmpty(search) || x.ProductCode.Contains(search) || x.Name.Contains(search)));
+            productSpec.AddSort(nameof(Product.Name), OAS.Contracts.Common.Pagination.SortDirection.Ascending)
+                .AddSort(nameof(Product.ProductCode), OAS.Contracts.Common.Pagination.SortDirection.Ascending);
+            var seeds = new List<ProductVariant>();
+            var limit = SalesLookupLimit.Normalize(request.Take);
+            const int batchSize = 50;
+            for (var skip = 0; seeds.Count < limit; skip += batchSize)
+            {
+                var productRows = await products.ListAsync(productSpec.ApplyPaging(skip, batchSize), ct);
+                foreach (var productRow in productRows)
+                {
+                    var candidateSpec = new Specification<ProductVariant>().Where(x => x.ProductId == productRow.Id && x.IsActive)
+                        .AddSort(nameof(ProductVariant.SKU), OAS.Contracts.Common.Pagination.SortDirection.Ascending);
+                    var candidates = await variants.ListAsync(candidateSpec, ct);
+                    var ids = candidates.Select(x => x.Id).ToArray();
+                    if (ids.Length == 0) continue;
+                    var activeLensIds = (await lensDetails.ListAsync(new Specification<LensDetails>()
+                        .Where(x => ids.Contains(x.ProductVariantId) && x.IsActive), ct)).Select(x => x.ProductVariantId).ToHashSet();
+                    var seed = candidates.FirstOrDefault(x => activeLensIds.Contains(x.Id));
+                    if (seed is null) continue;
+                    seeds.Add(seed);
+                    if (seeds.Count >= limit) break;
+                }
+                if (productRows.Count < batchSize) break;
+            }
+            rows = seeds;
+        }
+        else rows = await variants.ListAsync(spec, ct);
         var result = new List<SalesProductVariantLookupDto>(rows.Count);
 
         foreach (var variant in rows)

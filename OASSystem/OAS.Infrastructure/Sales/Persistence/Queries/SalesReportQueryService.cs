@@ -10,6 +10,7 @@ using OAS.Domain.Entities.Inventory;
 using OAS.Domain.Features.Employees.Entities;
 using OAS.Domain.Identity.Entities;
 using OAS.Domain.Sales.Entities;
+using OAS.Domain.Sales;
 using OAS.Domain.Sales.Enums;
 using OAS.Infrastructure.Persistence;
 
@@ -110,19 +111,26 @@ public sealed class SalesReportQueryService(OasDbContext db) : ISalesReportQuery
         var optionOperators = await Keys(x => x.Operator, new[] { filter.Operator });
         // Use stable semantic posting roles, not descriptions or the current stock disposition.
         var journalIds = all.Where(x => x.Journal.HasValue).Select(x => x.Journal!.Value).Distinct().ToArray();
+        var saleIds = all.Where(x => x.Kind == 1).Select(x => x.DocId).Distinct().ToArray();
         var ledger = await (from l in db.Set<JournalEntryLine>().AsNoTracking()
                             join j in db.Set<JournalEntry>().AsNoTracking() on l.JournalEntryId equals j.Id
-                            where journalIds.Contains(j.Id) && (j.Status == JournalEntryStatus.Posted || j.Status == JournalEntryStatus.Reversed)
+                            where (journalIds.Contains(j.Id) || (j.SourceModule == SalesSourceReferences.Module &&
+                                j.SourceDocumentType == SalesSourceReferences.SalesInvoiceFulfillment && j.SourceDocumentId.HasValue &&
+                                saleIds.Contains(j.SourceDocumentId.Value) && j.PostingDate <= filter.ToDate)) &&
+                                (j.Status == JournalEntryStatus.Posted || j.Status == JournalEntryStatus.Reversed)
                             && (l.PostingRole == AccountingPostingRoles.SalesRevenue || l.PostingRole == AccountingPostingRoles.SalesTax || l.PostingRole == AccountingPostingRoles.SalesCOGS)
-                            select new { l.JournalEntryId, l.SourceDocumentLineId, l.PostingRole, l.DebitAmount, l.CreditAmount, l.WarehouseId, j.Status }).ToListAsync(ct);
+                            select new { l.JournalEntryId, l.SourceDocumentLineId, l.PostingRole, l.DebitAmount, l.CreditAmount, l.WarehouseId, j.Status, j.SourceDocumentType, j.SourceDocumentId }).ToListAsync(ct);
         var byJournal = ledger.ToLookup(x => x.JournalEntryId);
+        var fulfillmentLedger = ledger.Where(x => x.SourceDocumentType == SalesSourceReferences.SalesInvoiceFulfillment && x.SourceDocumentId.HasValue)
+            .ToLookup(x => x.SourceDocumentId!.Value);
         int fallback = 0, differences = 0, reversedJournals = 0;
         foreach (var group in all.GroupBy(x => (x.Kind, x.DocId)))
         {
             ct.ThrowIfCancellationRequested();
             var lines = group.OrderBy(x => x.Number).ThenBy(x => x.Id).ToArray();
             var first = lines[0];
-            var entries = byJournal[first.Journal.GetValueOrDefault()].ToArray();
+            var entries = byJournal[first.Journal.GetValueOrDefault()]
+                .Concat(first.Kind == 1 ? fulfillmentLedger[first.DocId] : []).ToArray();
             var revenues = entries.Where(x => x.PostingRole == AccountingPostingRoles.SalesRevenue).ToArray();
             var sign = first.Kind == 1 ? 1m : -1m;
             var known = revenues.Length > 0;

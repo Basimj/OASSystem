@@ -1,8 +1,9 @@
 /* Sales invoices approved UI, using same workspace tabs as customer orders.
    Scope all changes so accounting, prescriptions and customer orders retain their styles. */
 .oas-shell .oas-main-inner .oas-invoice-screen {
-  --inv-blue: #008eee;
-  --inv-yellow: #f9ff26;
+  --inv-blue: #06458f;
+  --inv-action: #0759b8;
+  --inv-yellow: transparent;
   --inv-ink: var(--oas-color-text, #143352);
   --inv-muted: var(--oas-color-text-muted, #506981);
   --inv-surface: var(--oas-color-surface, #fff);
@@ -13,7 +14,7 @@
   min-width:0;
   padding:3px 8px 12px;
 }
-.oas-invoice-page-heading {display:flex;flex-direction:column;gap:8px;padding:9px 10px 0;border-bottom:3px solid var(--inv-blue);direction:rtl}
+.oas-invoice-page-heading {display:flex;flex-direction:column;gap:8px;padding:9px 10px 0;border-bottom:0;direction:rtl}
 .oas-invoice-page-heading__top {display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:nowrap;min-width:0}
 .oas-invoice-page-heading__title {display:flex;align-items:center;gap:10px;justify-content:flex-start;flex:0 0 auto}
 .oas-invoice-page-heading__title>i {color:var(--inv-blue);font-size:24px}
@@ -22,9 +23,9 @@
 .oas-invoice-page-heading__title span i {font-size:9px;margin-inline:4px}
 .oas-invoice-page-heading__tabs {flex:1 1 auto;max-width:100%;overflow-x:auto;scrollbar-width:thin;direction:rtl}
 .oas-invoice-page-heading__tabs .ui-application-tabs {display:flex;justify-content:flex-start;flex-wrap:nowrap;gap:5px;border:0;box-shadow:none;background:transparent;min-height:40px;direction:rtl;width:max-content;min-width:100%}
-.oas-invoice-page-heading__tabs .ui-application-tab {min-width:132px;max-width:218px;min-height:40px;background:var(--inv-surface);border:1px solid var(--inv-border);border-bottom:0;border-radius:9px 9px 0 0}
-.oas-invoice-page-heading__tabs .ui-application-tab--active {background:var(--inv-blue)!important;border-color:var(--inv-blue)!important;box-shadow:inset 0 -3px 0 var(--inv-yellow)!important}
-.oas-invoice-page-heading__tabs .ui-application-tab__select {font-size:12px;font-weight:850;color:var(--inv-ink);min-height:39px;padding-inline:11px}
+.oas-invoice-page-heading__tabs .ui-application-tab {min-width:132px;max-width:218px;min-height:32px;background:var(--inv-surface);border:1px solid var(--inv-border);border-radius:7px}
+.oas-invoice-page-heading__tabs .ui-application-tab--active {background:var(--inv-blue)!important;border-color:var(--inv-blue)!important;box-shadow:none!important}
+.oas-invoice-page-heading__tabs .ui-application-tab__select {font-size:12px;font-weight:850;color:var(--inv-ink);min-height:32px;padding-inline:11px}
 .oas-invoice-page-heading__tabs .ui-application-tab--active .ui-application-tab__select,
 .oas-invoice-page-heading__tabs .ui-application-tab--active .ui-application-tab__select i,
 .oas-invoice-page-heading__tabs .ui-application-tab--active .ui-application-tab__close {color:#fff!important;text-shadow:none!important}
@@ -92,7 +93,7 @@
 .oas-invoice-screen .ui-sales-editor__title h2 {font-size:18px;font-weight:850}
 .oas-invoice-screen .ui-sales-editor__content {padding:10px 12px}
 .oas-invoice-screen .ui-sales-editor__footer-actions {background:var(--inv-surface);border-top:1px solid var(--inv-border)}
-.oas-invoice-screen .ui-sales-editor__footer-actions .ui-button:first-child {background:var(--inv-blue)!important;color:#fff!important;box-shadow:inset 0 -3px 0 var(--inv-yellow)!important;text-shadow:none!important}
+.oas-invoice-screen .ui-sales-editor__footer-actions .ui-button:first-child {background:var(--inv-blue)!important;color:#fff!important;box-shadow:none!important;text-shadow:none!important}
 .oas-invoice-screen .oas-invoice-layout {grid-template-columns:minmax(235px,285px) minmax(0,1fr);gap:10px}
 .oas-invoice-screen .oas-invoice-walkin-options {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;padding:8px 10px;border:1px solid var(--inv-border);border-radius:10px;background:color-mix(in srgb,var(--inv-surface) 90%,#edf7ff)}
 .oas-invoice-screen .oas-invoice-walkin-options__label {font-size:12px;font-weight:850;color:var(--inv-muted);margin-inline-end:2px}
@@ -168,3 +169,572 @@
 .oas-invoice-workflow-banner span { flex: 1 1 350px; font-size: 13px; }
 .oas-invoice-workflow-banner a { color: var(--inv-blue, currentColor); font-weight: 750; }
 .oas-invoice-preview-note { display: block; padding: 6px 4px 0; font-size: 12px; color: var(--inv-muted, inherit); }
+
+/* Invoice only: compact work area, independent toolbar/tabs and bounded line grid. */
+.oas-invoice-page-heading {flex:none;padding:2px 0;gap:6px}
+.oas-invoice-page-heading__top {align-items:center;flex-wrap:wrap;gap:7px}
+.oas-invoice-page-heading__title {gap:7px}
+.oas-invoice-page-heading__title h1 {font-size:17px}
+.oas-invoice-page-heading__title>i {font-size:20px}
+.oas-invoice-page-heading__tabs {flex:none;width:100%;overflow-x:auto}
+.oas-invoice-page-heading__tabs .ui-application-tabs {min-height:34px}
+.invoice-main-toolbar {display:flex;align-items:center;justify-content:flex-start;gap:5px;flex-wrap:wrap;min-width:0}
+.oas-invoice-screen .invoice-main-toolbar .ui-button {background:var(--inv-surface)!important;color:var(--inv-blue)!important;border:1px solid var(--inv-border)!important;box-shadow:none!important;min-height:32px;padding-inline:10px;white-space:nowrap}
+.oas-invoice-screen .invoice-main-toolbar > .ui-button:first-child {background:var(--inv-action)!important;color:#fff!important;border-color:var(--inv-action)!important}
+.oas-invoice-screen .invoice-main-toolbar .ui-button:disabled {opacity:.48;cursor:not-allowed}
+.invoice-toolbar-menu {position:relative;z-index:20}
+.invoice-toolbar-menu>summary {list-style:none;cursor:pointer;border:1px solid var(--inv-border);background:var(--inv-surface);color:var(--inv-blue);padding:7px 11px;border-radius:6px;white-space:nowrap}
+.invoice-toolbar-menu>summary::-webkit-details-marker {display:none}
+.invoice-toolbar-menu-content {position:absolute;inset-inline-end:0;top:calc(100% + 4px);width:200px;display:grid;gap:4px;padding:6px;border:1px solid var(--inv-border);background:var(--inv-surface);border-radius:7px;box-shadow:0 4px 12px #0002}
+.oas-shell .oas-main-inner .oas-invoice-screen .ui-sales-workspace {padding:3px 0;min-height:0;gap:0}
+.oas-invoice-screen .invoice-grid th {background:#06458f!important;color:#fff!important}
+.oas-invoice-screen .invoice-grid .ui-lookup__selected-icon,.oas-invoice-screen .invoice-grid .ui-lookup__popover-trigger>i.fa-magnifying-glass {display:none}
+.oas-invoice-screen .invoice-grid .ui-lookup__popover-trigger {min-height:30px;padding:3px 4px;gap:3px;box-shadow:none}
+.oas-invoice-screen .invoice-grid .ui-lookup__popover-trigger>i {font-size:9px}
+.oas-invoice-screen .invoice-grid-toolbar .ui-button,.oas-invoice-screen .invoice-payment-plan .ui-button {background:var(--inv-action)!important;color:#fff!important;border-color:var(--inv-action)!important;box-shadow:none!important}
+.oas-invoice-screen .invoice-summary>div:not(.invoice-discount):not(.invoice-paid):not(.invoice-due) {background:var(--inv-blue)!important;color:#fff!important}
+.oas-invoice-screen .invoice-modal>header {background:var(--inv-blue)!important;color:#fff!important}
+.oas-shell.oas-theme-dark .oas-main-inner .oas-invoice-screen .invoice-main-toolbar .ui-button:not(:first-child),.oas-shell.oas-theme-dark .oas-main-inner .oas-invoice-screen .invoice-toolbar-menu>summary {color:var(--inv-ink)!important}
+@media (min-width: 900px) and (min-height: 470px) {
+  .oas-shell .oas-main-inner:has(.oas-sales-invoices-page .oas-invoice-screen) {overflow:hidden}
+  .oas-sales-invoices-page:has(.oas-invoice-screen) {height:100%;min-height:0;display:flex;flex-direction:column}
+  .oas-shell .oas-main-inner .oas-invoice-screen {box-sizing:border-box;display:flex;flex-direction:column;flex:1;min-height:0;height:100%;padding:3px 6px 4px;gap:5px;background:var(--inv-surface)}
+  .oas-invoice-screen .ui-sales-workspace,.oas-invoice-screen .ui-sales-workspace__body,.oas-invoice-screen .oas-invoice-editor-shell,.oas-invoice-screen .ui-sales-editor,.oas-invoice-screen .ui-sales-editor__content,.oas-invoice-screen .invoice-entry {display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
+  .oas-invoice-screen .ui-sales-editor {gap:0}
+  .oas-invoice-screen .ui-sales-editor__content {padding:0;gap:0}
+  .oas-invoice-screen .invoice-grid-wrap {flex:1;min-height:0;display:flex;flex-direction:column}
+  .oas-invoice-screen .invoice-grid-scroll {flex:1;min-height:0;max-height:none;overflow:auto}
+  .oas-invoice-screen .invoice-summary {position:static;flex:none;padding:0;grid-template-columns:repeat(7,minmax(0,1fr))}
+}
+
+/* Reference-style invoice only. Do not apply these tokens to the application shell,
+   navigation, customer orders, or any shared input component outside this screen. */
+.oas-shell .oas-main-inner .oas-invoice-screen {
+    --inv-ref-blue: #0759c4;
+    --inv-ref-navy: #033676;
+    --inv-ref-primary: linear-gradient(180deg,#076ce1 0%,#0752b4 55%,#03377b 100%);
+    --inv-ref-table: linear-gradient(180deg,#084d9e,#03366f);
+    --inv-ref-neutral: linear-gradient(180deg,#fff,#e8eff9);
+    --inv-ref-input: linear-gradient(180deg,#fff,#f5f8fc);
+    --inv-ref-panel: #f3f7fd;
+    --inv-ref-section: #eaf1fc;
+    --inv-ref-border: #c3d4eb;
+    --inv-ref-text: #12233e;
+    --inv-ref-ink: #0b2149;
+    --inv-ref-accent: #064ba8;
+    --inv-ref-shadow: 0 2px 4px #12396520;
+    --inv-ref-raised: 0 3px 7px #163b6926;
+    --inv-ref-positive: #087722;
+    --inv-ref-negative: #c31d28;
+    --inv-ref-status-bg: #daf2dd;
+    --inv-ref-status-warn-bg: #ffebd2;
+    --inv-ref-status-warn: #9e4807;
+    color:var(--inv-ref-text);
+}
+.oas-shell.oas-theme-dark .oas-main-inner .oas-invoice-screen {
+    --inv-ref-neutral: linear-gradient(180deg,#33445b,#253448);
+    --inv-ref-input: linear-gradient(180deg,#27374c,#203044);
+    --inv-ref-panel: #26364a;
+    --inv-ref-section: #2c3e55;
+    --inv-ref-border: #506882;
+    --inv-ref-text: #e4edf8;
+    --inv-ref-ink: #edf4ff;
+    --inv-ref-accent: #9bc8ff;
+    --inv-ref-positive: #8ce1a2;
+    --inv-ref-negative: #ff9ca4;
+    --inv-ref-status-bg: #254a35;
+    --inv-ref-status-warn-bg: #503a22;
+    --inv-ref-status-warn: #ffd29d;
+}
+.oas-shell .oas-main-inner .oas-invoice-screen .oas-invoice-page-heading {padding:3px 0 5px;gap:8px}
+.oas-shell .oas-main-inner .oas-invoice-screen .oas-invoice-page-heading__top {align-items:center;gap:8px;justify-content:space-between}
+.oas-shell .oas-main-inner .oas-invoice-screen .oas-invoice-page-heading__title h1 {font-size:21px;font-weight:850;color:var(--inv-ref-ink)}
+.oas-shell .oas-main-inner .oas-invoice-screen .oas-invoice-page-heading__title>i {font-size:23px;color:var(--inv-ref-accent)}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-main-toolbar {gap:6px}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-main-toolbar .ui-button,
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-toolbar-menu>summary {
+    background:var(--inv-ref-neutral)!important;color:var(--inv-ref-ink)!important;
+    border:1px solid var(--inv-ref-border)!important;box-shadow:var(--inv-ref-shadow)!important;
+    min-height:37px;padding:5px 11px;border-radius:8px;font-size:13px!important;font-weight:750;
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-main-toolbar .ui-button__icon {font-size:15px;color:var(--inv-ref-accent)}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-main-toolbar .fa-xmark {color:#dc2632}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-main-toolbar > .ui-button:first-child,
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid-toolbar .ui-button,
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-payment-plan .ui-button,
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-modal footer .ui-button:first-child {
+    background:var(--inv-ref-primary)!important;color:#fff!important;border:1px solid #0754ad!important;
+    box-shadow:var(--inv-ref-raised)!important;font-weight:750;border-radius:8px;
+}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-main-toolbar > .ui-button:first-child {min-width:94px}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-main-toolbar > .ui-button:first-child .ui-button__icon {color:#fff;font-size:17px}
+.oas-shell .oas-main-inner .oas-invoice-screen :is(.invoice-main-toolbar,.invoice-modal) .ui-button:disabled {opacity:.52;box-shadow:none!important;cursor:not-allowed}
+.oas-shell .oas-main-inner .oas-invoice-screen :is(.invoice-main-toolbar,.invoice-grid-toolbar,.invoice-payment-plan,.invoice-modal) .ui-button:not(:disabled):hover {filter:brightness(.97)}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-toolbar-menu-content {background:var(--inv-surface);border-color:var(--inv-ref-border)}
+.oas-shell .oas-main-inner .oas-invoice-screen .oas-invoice-page-heading__tabs {padding:2px 0 5px}
+.oas-shell .oas-main-inner .oas-invoice-screen .oas-invoice-page-heading__tabs .ui-application-tabs {min-height:36px;gap:8px;align-items:center}
+.oas-shell .oas-main-inner .oas-invoice-screen .oas-invoice-page-heading__tabs .ui-application-tab {
+    min-width:157px;max-width:235px;min-height:35px;border-radius:8px;
+    background:var(--inv-ref-neutral);border:1px solid var(--inv-ref-border);box-shadow:var(--inv-ref-shadow);
+}
+.oas-shell .oas-main-inner .oas-invoice-screen .oas-invoice-page-heading__tabs .ui-application-tab--active {
+    background:var(--inv-ref-primary)!important;border-color:#0754ad!important;box-shadow:var(--inv-ref-raised)!important;
+}
+.oas-shell .oas-main-inner .oas-invoice-screen .oas-invoice-page-heading__tabs .ui-application-tab__select {font-size:13px!important;min-height:35px;font-weight:800;color:var(--inv-ref-ink)}
+.oas-shell .oas-main-inner .oas-invoice-screen .oas-invoice-page-heading__tabs .ui-application-tab__close {font-size:13px;color:var(--inv-ref-ink)}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-entry {gap:8px;color:var(--inv-ref-text)}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-header-fields {
+    background:var(--inv-ref-panel);border-color:var(--inv-ref-border);border-radius:10px;
+    padding:8px;gap:7px;box-shadow:var(--inv-ref-shadow);
+    grid-template-columns:minmax(0,1.42fr) minmax(0,.95fr) minmax(0,.75fr) minmax(0,1.15fr) minmax(0,1.65fr) minmax(0,1fr);
+}
+.oas-invoice-screen .invoice-head-field {min-width:0;--invoice-label-icon:""}
+.oas-invoice-screen .invoice-head-customer {--invoice-label-icon:"\f007"}
+.oas-invoice-screen .invoice-head-date {--invoice-label-icon:"\f073"}
+.oas-invoice-screen .invoice-head-currency {--invoice-label-icon:"\f51e"}
+.oas-invoice-screen .invoice-head-description {--invoice-label-icon:"\f15c"}
+.oas-invoice-screen .invoice-header-discount {--invoice-label-icon:"\f02b"}
+.oas-invoice-screen .invoice-payment-plan {--invoice-label-icon:"\f09d"}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-header-fields :is(.ui-lookup__label,.ui-text-label,.invoice-discount-input>span:first-child),
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-simple-payment :is(.ui-lookup__label,label) {
+    font-size:13px!important;font-weight:750;color:var(--inv-ref-ink);line-height:1.35;
+}
+.oas-invoice-screen .invoice-header-fields :is(.ui-lookup__label,.ui-text-label,.invoice-discount-input>span:first-child)::before {
+    content:var(--invoice-label-icon);font-family:"Font Awesome 6 Free","Font Awesome 5 Free";font-weight:900;
+    color:var(--inv-ref-accent);font-size:14px;margin-inline-end:5px;
+}
+.oas-shell .oas-main-inner .oas-invoice-screen :is(.invoice-header-fields,.invoice-simple-payment) :is(.ui-lookup__control,.ui-lookup__popover-trigger,.ui-select__control,.ui-input-date__control,.ui-input-text__control,.invoice-discount-input>input,.invoice-simple-payment label>input) {
+    background:var(--inv-ref-input);border:1px solid var(--inv-ref-border);border-radius:7px;
+    color:var(--inv-ref-text);min-height:35px;height:35px;box-shadow:var(--inv-ref-shadow);font-size:12px!important;font-weight:650;
+}
+.oas-shell .oas-main-inner .oas-invoice-screen :is(.invoice-header-fields,.invoice-simple-payment) .ui-lookup__input {background:transparent;color:var(--inv-ref-text);font-size:12px!important;font-weight:650}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-header-fields :is(.ui-input-text,.ui-input-date) {background:transparent}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-header-fields :is(input[readonly],select:disabled,.ui-lookup__input:disabled) {opacity:1;color:var(--inv-ref-text);-webkit-text-fill-color:var(--inv-ref-text)}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-header-readonly {border:1px solid var(--inv-ref-border);background:var(--inv-ref-input);border-radius:7px;font-weight:700}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-payment-plan .ui-button {min-height:35px;padding-inline:8px;font-size:12px!important}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-payment-plan .ui-select {min-width:0;flex:1}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid-wrap {border-color:var(--inv-ref-border);border-radius:11px;background:var(--inv-surface)}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid-toolbar {padding:7px 9px;justify-content:flex-end}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid-toolbar .ui-button {min-height:35px;padding-inline:15px;min-width:120px;font-size:13px!important}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid {font-size:13px;min-width:820px}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid th {background:var(--inv-ref-table)!important;color:#fff!important;font-size:13px!important;font-weight:750;height:37px;border-inline-end:1px solid #ffffff25}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid td {height:42px;border-color:var(--inv-ref-border);font-size:12px;font-weight:600;color:var(--inv-ref-text)}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid-empty td {height:32px}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid :is(input,select,.ui-lookup__popover-trigger) {
+    background:var(--inv-ref-input);border:1px solid var(--inv-ref-border);color:var(--inv-ref-text);
+    box-shadow:0 1px 3px #17365d15;border-radius:6px;font-size:12px!important;font-weight:650;
+}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid .ui-lookup__popover-value {font-size:12px;font-weight:650}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid .ui-lookup__popover-trigger:disabled {opacity:.65}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid .invoice-measure-field>span:first-child {font-size:9px;font-weight:650;line-height:10px;color:var(--inv-ref-accent)}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid .invoice-readonly-measure {font-size:12px;font-weight:750;line-height:24px;color:var(--inv-ref-text)}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid .invoice-grid-readonly {font-size:12px;font-weight:650;color:var(--inv-ref-text)}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid .invoice-eye {font-size:11px!important}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid td.invoice-grid-total {background:color-mix(in srgb,var(--inv-surface) 86%,#80b9fc);color:var(--inv-ref-accent);font-size:14px;font-weight:850}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid tr:not(.invoice-grid-empty):is(:focus-within,:hover) td {background:color-mix(in srgb,var(--inv-surface) 80%,#9bcaff)}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid .invoice-grid-delete {font-size:15px;color:#dc2532;padding:3px}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid .invoice-grid-delete:hover {background:#dc253215;border-radius:4px}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid :is(input,select,.ui-lookup__popover-trigger)[aria-invalid="true"],
+.oas-shell .oas-main-inner .oas-invoice-screen :is(.invoice-header-fields,.invoice-simple-payment) [aria-invalid="true"] {border-color:#d21d32!important;box-shadow:0 0 0 1px #d21d3220}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-entry :is(input,select,button):focus-visible {outline:2px solid var(--inv-ref-accent);outline-offset:1px}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-summary {gap:6px;background:transparent;padding-block:3px}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-summary>div {border:1px solid #ffffffc9;border-radius:10px;box-shadow:var(--inv-ref-raised);padding:9px 5px;min-height:68px;justify-content:center;gap:4px;color:#fff}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-summary>div:not(.invoice-discount):not(.invoice-paid):not(.invoice-due) {background:var(--inv-ref-primary)!important}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-summary .invoice-discount {background:linear-gradient(180deg,#ff8619,#cc5000)}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-summary .invoice-paid {background:linear-gradient(180deg,#37ad2d,#087419)}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-summary .invoice-due {background:linear-gradient(180deg,#e9353d,#ab131c)}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-summary>div>span {font-weight:750;font-size:13px;justify-content:center;gap:6px}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-summary>div>span i {font-size:17px}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-summary strong {font-size:clamp(13px,1.3vw,20px);font-weight:850;line-height:1.2;direction:ltr;unicode-bidi:isolate;max-width:100%;text-overflow:clip;white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+
+/* Payment allocation: the same original controls and events in three visual sections. */
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-modal-backdrop {background:rgba(20,39,73,.34)}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-modal {
+    width:min(660px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border-radius:13px;
+    border:1px solid var(--inv-ref-border);background:var(--inv-surface);box-shadow:0 12px 36px #132f5b40;
+    color:var(--inv-ref-text);
+}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-modal>header {
+    background:var(--inv-ref-primary)!important;color:#fff!important;padding:11px 16px;min-height:44px;
+}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-modal>header strong {display:flex;align-items:center;gap:12px;font-size:18px;font-weight:800}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-modal>header strong i {font-size:21px}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-modal>header button {font-size:20px;line-height:1;padding:4px 6px}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-modal-body {padding:12px 14px 14px;gap:10px}
+.oas-invoice-screen .invoice-payment-section {background:var(--inv-ref-section);border:1px solid var(--inv-ref-border);border-radius:10px;padding:6px 0 0;min-width:0}
+.oas-invoice-screen .invoice-payment-section h3 {display:flex;align-items:center;gap:7px;margin:0;padding:0 10px 6px;color:var(--inv-ref-ink);font-size:14px;font-weight:800;line-height:1.3}
+.oas-invoice-screen .invoice-payment-section h3 i {color:var(--inv-ref-accent);font-size:17px}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-payment-details {display:grid;gap:0;background:var(--inv-ref-panel);padding:10px 4px;border:0;border-top:1px solid var(--inv-ref-border);border-radius:9px}
+.oas-invoice-screen .invoice-payment-overview {grid-template-columns:repeat(4,minmax(0,1fr))}
+.oas-invoice-screen .invoice-payment-result {grid-template-columns:repeat(3,minmax(0,1fr))}
+.oas-invoice-screen .invoice-payment-details>div {min-width:0;padding:0 6px;gap:5px;align-content:center;justify-items:center;overflow-wrap:anywhere}
+.oas-invoice-screen .invoice-payment-details>div+div {border-inline-start:1px solid var(--inv-ref-border)}
+.oas-invoice-screen .invoice-payment-details span {font-size:12px;font-weight:650;color:var(--inv-ref-text)}
+.oas-invoice-screen .invoice-payment-details span i {color:var(--inv-ref-accent);font-size:13px}
+.oas-invoice-screen .invoice-payment-details b {font-size:13px;font-weight:750}
+.oas-invoice-screen .invoice-payment-details .invoice-payment-reference {font-size:15px;color:var(--inv-ref-accent);direction:ltr;unicode-bidi:isolate}
+.oas-invoice-screen .invoice-payment-status {display:inline-block;width:fit-content;background:var(--inv-ref-status-warn-bg);color:var(--inv-ref-status-warn);padding:3px 9px;border-radius:20px;font-size:12px!important;line-height:1.25}
+.oas-invoice-screen .invoice-payment-status:is([data-status="Confirmed"],[data-status="Posted"],[data-plan="FullNow"]) {background:var(--inv-ref-status-bg);color:var(--inv-ref-positive)}
+.oas-invoice-screen .invoice-payment-status[data-status="Cancelled"] {background:var(--inv-ref-panel);color:var(--inv-ref-negative)}
+.oas-invoice-screen .invoice-payment-section-content {border-top:1px solid var(--inv-ref-border);background:var(--inv-ref-panel);border-radius:9px;padding:10px;display:grid;gap:8px;min-width:0}
+.oas-invoice-screen .invoice-simple-payment {gap:9px}
+.oas-invoice-screen .invoice-simple-payment .ui-lookup__selected-icon {display:none}
+.oas-invoice-screen .invoice-advanced-payment {color:var(--inv-ref-accent);font-size:12px;font-weight:650;padding:2px 0}
+.oas-invoice-screen .invoice-fx-rate {color:var(--inv-ref-accent);font-weight:650;font-size:12px}
+.oas-invoice-screen .invoice-payment-result .invoice-payment-positive,.oas-invoice-screen .invoice-payment-result .invoice-payment-negative {font-size:17px;font-weight:850;direction:ltr;unicode-bidi:isolate}
+.oas-invoice-screen .invoice-payment-positive {color:var(--inv-ref-positive)}
+.oas-invoice-screen .invoice-payment-negative {color:var(--inv-ref-negative)}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-modal footer .ui-button {font-size:14px!important;font-weight:750;min-height:37px;min-width:110px;border-radius:8px}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-modal footer .ui-button:first-child {min-width:135px}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-modal footer .ui-button:last-child {background:var(--inv-ref-neutral)!important;color:var(--inv-ref-ink)!important;border:1px solid var(--inv-ref-border)!important;box-shadow:var(--inv-ref-shadow)}
+/* Responsive fallbacks: keep the fixed payment overlay relative to the viewport. */
+@media (max-width: 1150px) {
+    .oas-shell .oas-main-inner .oas-invoice-screen .invoice-header-fields {grid-template-columns:repeat(3,minmax(0,1fr))}
+    .oas-shell .oas-main-inner .oas-invoice-screen .invoice-main-toolbar .ui-button {padding-inline:7px}
+    .oas-shell .oas-main-inner .oas-invoice-screen .invoice-summary {grid-template-columns:repeat(4,minmax(0,1fr))}
+    .oas-shell .oas-main-inner .oas-invoice-screen .invoice-summary>div {min-height:57px}
+}
+@media (max-width: 650px) {
+    .oas-shell .oas-main-inner .oas-invoice-screen .invoice-header-fields,
+    .oas-shell .oas-main-inner .oas-invoice-screen .invoice-summary {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .oas-shell .oas-main-inner .oas-invoice-screen .oas-invoice-page-heading__title h1 {font-size:18px}
+}
+@media(max-width: 600px) {
+    .oas-shell .oas-main-inner .oas-invoice-screen .invoice-payment-overview {grid-template-columns:repeat(2,minmax(0,1fr));row-gap:10px}
+    .oas-invoice-screen .invoice-payment-overview>div:nth-child(3) {border-inline-start:0}
+    .oas-shell .oas-main-inner .oas-invoice-screen .invoice-payment-result {grid-template-columns:repeat(3,minmax(0,1fr))}
+    .oas-shell .oas-main-inner .oas-invoice-screen .invoice-payment-result b {font-size:13px}
+    .oas-shell .oas-main-inner .oas-invoice-screen .invoice-simple-payment {grid-template-columns:1fr}
+}
+
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-header-fields .ui-lookup__control .ui-lookup__input {border:0;box-shadow:none;min-height:0;height:32px}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-simple-payment .ui-lookup:first-child .ui-lookup__label::before,
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-simple-payment .ui-lookup:nth-child(2) .ui-lookup__label::before {font-family:"Font Awesome 6 Free","Font Awesome 5 Free";font-weight:900;color:var(--inv-ref-accent);margin-inline-end:5px;font-size:14px}
+.oas-invoice-screen .invoice-simple-payment .ui-lookup:first-child .ui-lookup__label::before {content:"\f555"}
+.oas-invoice-screen .invoice-simple-payment .ui-lookup:nth-child(2) .ui-lookup__label::before {content:"\f51e"}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-grid td.invoice-grid-total {font-variant-numeric:tabular-nums}
+@media (max-width:1150px) and (min-width:900px) {
+    .oas-shell .oas-main-inner .oas-invoice-screen .invoice-summary>div {min-height:52px;padding:5px 4px}
+    .oas-shell .oas-main-inner .oas-invoice-screen .invoice-summary strong {font-size:14px}
+}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-simple-payment .ui-lookup__label {
+    display:flex;flex-direction:row;align-items:center;gap:4px;
+}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-simple-payment .ui-lookup__label::before {margin-inline-end:0;line-height:1}
+/* Preserve the active tab contrast even when the theme colors its inner buttons. */
+.oas-shell .oas-main-inner .oas-invoice-screen .oas-invoice-page-heading__tabs .ui-application-tab :is(.ui-application-tab__select,.ui-application-tab__close) {
+    background:transparent!important;border:0;box-shadow:none!important;
+}
+.oas-shell .oas-main-inner .oas-invoice-screen .oas-invoice-page-heading__tabs .ui-application-tab--active :is(.ui-application-tab__select,.ui-application-tab__close) {color:#fff!important}
+
+/* Invoice-only selection windows and extra fields. Native popovers retain their
+   DOM ancestry even in the browser top layer, so other ERP screens are unaffected. */
+.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover:popover-open {
+    display:flex;flex-direction:column;gap:6px;
+    position:fixed;inset:0;margin:auto;transform:none;
+    width:min(450px,calc(100vw - 24px));height:fit-content;max-height:min(66dvh,490px);
+    padding:0 9px 7px;box-sizing:border-box;
+    background:var(--inv-surface);color:var(--inv-ref-ink);
+    border:1px solid var(--inv-ref-border);border-radius:10px;overflow:hidden;
+    box-shadow:0 16px 42px #102f5c47;
+}
+.oas-invoice-screen .ui-lookup__popover::backdrop {background:rgba(20,39,73,.34)}
+.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover-header {
+    flex:none;min-height:38px;margin:0 -9px;padding:5px 10px;
+    background:var(--inv-ref-primary)!important;color:white!important;
+    box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;
+}
+.oas-invoice-screen .ui-lookup__popover-header strong {font-size:14px;font-weight:800;line-height:1.35;color:#fff}
+.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover-close {
+    background:transparent!important;border:0!important;box-shadow:none!important;color:#fff!important;
+    display:grid;place-items:center;width:26px;height:26px;padding:0;font-size:22px;line-height:1;border-radius:6px;
+}
+.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover-close:hover {background:#ffffff24!important}
+.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover-search {
+    min-height:32px;height:32px;flex:none;padding:4px 9px 4px 30px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%230759c4' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m16 16 5 5'/%3E%3C/svg%3E") no-repeat left 8px center,var(--inv-ref-input);
+    border:1px solid var(--inv-ref-border);border-radius:8px;color:var(--inv-ref-text);
+    font-size:12px;font-weight:650;box-shadow:var(--inv-ref-shadow);outline:none;
+}
+.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover-search:focus {border-color:var(--inv-ref-accent);box-shadow:0 0 0 2px #076ce12b;outline:none}
+.oas-invoice-screen .ui-lookup__popover-options {flex:1 1 auto;min-height:0;max-height:min(46dvh,340px);gap:3px;padding:2px;scrollbar-gutter:stable}
+.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover .ui-lookup__item {
+    flex:none;min-height:32px;display:flex;align-items:center;gap:6px;
+    border:1px solid var(--inv-ref-border)!important;border-radius:6px;padding:3px 7px;
+    background:var(--inv-ref-neutral)!important;color:var(--inv-ref-ink)!important;
+    box-shadow:var(--inv-ref-shadow);text-align:start;white-space:normal;
+}
+.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover .ui-lookup__item:not(:disabled):is(:hover,:focus-visible) {
+    background:var(--inv-ref-section)!important;border-color:var(--inv-ref-accent)!important;
+    outline:none;box-shadow:0 0 0 1px var(--inv-ref-accent);
+}
+.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover .ui-lookup__item>i {
+    flex:none;width:24px;height:24px;display:grid;place-items:center;
+    border-radius:5px;background:var(--inv-ref-section);color:var(--inv-ref-accent);font-size:14px;
+}
+.oas-invoice-screen .ui-lookup__popover .ui-lookup__item-text {flex:1;min-width:0;gap:1px}
+.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover .ui-lookup__item-text strong {font-size:12px;font-weight:750;line-height:1.3;color:var(--inv-ref-ink);white-space:normal;overflow-wrap:anywhere}
+.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover .ui-lookup__item-text small {font-size:10.5px;line-height:1.3;color:var(--inv-ref-text);white-space:normal;overflow-wrap:anywhere}
+.oas-invoice-screen .ui-lookup__popover-footer {flex:none;min-height:27px;background:var(--inv-ref-section);color:var(--inv-ref-ink);padding:3px 7px;border-radius:6px;font-size:11px;font-weight:700}
+.oas-invoice-screen .ui-lookup__popover-clear,.oas-invoice-screen .ui-lookup__more {color:var(--inv-ref-accent);font-weight:700}
+.oas-invoice-screen .ui-lookup__popover .ui-lookup__empty {font-size:12px;padding:9px}
+.oas-invoice-screen :is(.invoice-header-fields,.invoice-extra-fields) .ui-lookup__selected-icon {display:none}
+.oas-invoice-screen :is(.invoice-header-fields,.invoice-extra-fields) .ui-lookup__popover-value {font-size:12px;font-weight:650}
+
+/* Keep the compact list scrollable and the search/footer always visible. */
+.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover .ui-lookup__more {min-height:30px;padding:4px 7px;font-size:11px}
+.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover .ui-lookup__popover-clear {padding:3px 4px}
+/* Extra fields match the main invoice header, without enlarging the rest of the form. */
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-extra-fields {
+    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;
+    align-items:end;padding:9px;background:var(--inv-ref-panel);
+    border:1px solid var(--inv-ref-border);border-radius:9px;box-shadow:var(--inv-ref-shadow);flex:none;
+}
+.oas-invoice-screen .invoice-extra-field {min-width:0}
+.oas-invoice-screen .invoice-extra-posting {--invoice-extra-icon:"\f073"}
+.oas-invoice-screen .invoice-extra-required {--invoice-extra-icon:"\f0d1"}
+.oas-invoice-screen .invoice-extra-tax {--invoice-extra-icon:"\f295"}
+.oas-invoice-screen .invoice-extra-employee {--invoice-extra-icon:"\f007"}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-extra-fields :is(.ui-lookup__label,.ui-text-label) {
+    display:flex;align-items:center;gap:5px;color:var(--inv-ref-ink);font-size:13px!important;font-weight:750;line-height:1.35;
+}
+.oas-invoice-screen .invoice-extra-field :is(.ui-lookup__label,.ui-text-label)::before {
+    content:var(--invoice-extra-icon);font-family:"Font Awesome 6 Free","Font Awesome 5 Free";
+    font-weight:900;font-size:14px;color:var(--inv-ref-accent);
+}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-extra-fields :is(.ui-input-date__control,.ui-select__control,.ui-lookup__popover-trigger,.ui-lookup__control) {
+    width:100%;min-width:0;height:35px;min-height:35px;background:var(--inv-ref-input);
+    border:1px solid var(--inv-ref-border);border-radius:7px;color:var(--inv-ref-text);
+    box-shadow:var(--inv-ref-shadow);font-size:12px!important;font-weight:650;
+}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-extra-fields :is(input[readonly],select:disabled,.ui-lookup__popover-trigger:disabled) {opacity:1;color:var(--inv-ref-text);-webkit-text-fill-color:var(--inv-ref-text)}
+.oas-invoice-screen .invoice-extra-order-link {grid-column:1/-1;color:var(--inv-ref-accent);font-size:12px;font-weight:700;text-decoration:none}
+.oas-invoice-screen .invoice-extra-order-link:hover {text-decoration:underline}
+/* The action list uses compact menu rows, not stacked oversized tool buttons. */
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-toolbar-menu-content {
+    width:220px;padding:6px;gap:3px;border-radius:9px;box-shadow:var(--inv-ref-raised);background:var(--inv-ref-panel);
+}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-toolbar-menu-content .ui-button {
+    width:100%;justify-content:flex-start;gap:8px;min-height:34px;text-align:start;
+    background:var(--inv-ref-neutral)!important;color:var(--inv-ref-ink)!important;border:1px solid var(--inv-ref-border)!important;box-shadow:none!important;
+}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-toolbar-menu-content .ui-button:not(:disabled):hover {background:var(--inv-ref-section)!important;border-color:var(--inv-ref-accent)!important}
+/* The persisted allocation viewer is hosted outside the editor; provide its own
+   layout rather than relying on the editor's isolated stylesheet. */
+.oas-invoice-screen .invoice-allocation-history-backdrop {position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:12px;box-sizing:border-box}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-allocation-history {width:min(790px,calc(100vw - 24px));overflow:auto;max-height:calc(100dvh - 24px);box-sizing:border-box}
+.oas-invoice-screen .invoice-allocation-history>header {display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:1}
+.oas-invoice-screen .invoice-allocation-history>header button {background:transparent;border:0;cursor:pointer;color:#fff}
+.oas-invoice-screen .invoice-allocation-history .invoice-modal-body {display:grid;gap:10px}
+.oas-invoice-screen .invoice-allocation-history .invoice-payment-details>div {display:grid;text-align:center}
+.oas-invoice-screen .invoice-allocation-history footer {display:flex;justify-content:flex-end}
+.oas-invoice-screen .invoice-allocation-message {padding:14px;text-align:center;color:var(--inv-ref-text);font-size:13px}
+.oas-invoice-screen .invoice-allocation-message.invoice-error {color:var(--inv-ref-negative)}
+.oas-invoice-screen .invoice-allocation-table-scroll {overflow:auto;max-height:34dvh;border:1px solid var(--inv-ref-border);border-radius:7px}
+.oas-invoice-screen .invoice-allocation-table {width:100%;border-collapse:collapse;min-width:480px;font-size:12px;text-align:center;color:var(--inv-ref-text)}
+.oas-invoice-screen .invoice-allocation-table th {position:sticky;top:0;background:var(--inv-ref-table);color:#fff;padding:9px 6px;font-weight:700}
+.oas-invoice-screen .invoice-allocation-table td {padding:8px 6px;border-bottom:1px solid var(--inv-ref-border);background:var(--inv-ref-panel);font-variant-numeric:tabular-nums}
+@media(max-width:650px) {
+    .oas-shell .oas-main-inner .oas-invoice-screen .invoice-extra-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .oas-invoice-screen .ui-lookup__popover-options {max-height:46dvh}
+}
+
+/* Quick customer entry: scoped to the customer popover in the invoice only. */
+.oas-invoice-screen .invoice-head-customer .ui-lookup__search-row {display:flex;align-items:center;gap:6px;flex:none;min-width:0}
+.oas-invoice-screen .invoice-head-customer .ui-lookup__search-row .ui-lookup__popover-search {flex:1;min-width:0;width:0}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-head-customer :is(.ui-lookup__create-button,.invoice-quick-primary,.invoice-quick-secondary) {
+    display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:32px;padding:4px 10px;
+    font:inherit;font-size:12px;font-weight:750;white-space:nowrap;cursor:pointer;border-radius:7px;
+    border:1px solid var(--inv-ref-border);box-shadow:var(--inv-ref-shadow);
+}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-head-customer :is(.ui-lookup__create-button,.invoice-quick-primary) {background:var(--inv-ref-primary)!important;color:#fff!important;border-color:transparent}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-head-customer .invoice-quick-secondary {background:var(--inv-ref-neutral)!important;color:var(--inv-ref-ink)!important}
+.oas-invoice-screen .invoice-head-customer .invoice-quick-customer {display:flex;flex-direction:column;gap:6px;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:1px 2px 3px;font-size:12px}
+.oas-invoice-screen .invoice-head-customer .invoice-quick-customer-back {display:flex;justify-content:flex-end;flex:none}
+.oas-invoice-screen .invoice-head-customer .invoice-quick-form {display:flex;flex-direction:column;gap:8px;margin:0;min-width:0}
+.oas-invoice-screen .invoice-head-customer .invoice-quick-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 10px;padding:9px;border:1px solid var(--inv-ref-border);border-radius:8px;background:var(--inv-ref-panel)}
+.oas-invoice-screen .invoice-head-customer .invoice-quick-wide {grid-column:1/-1}
+.oas-invoice-screen .invoice-head-customer .invoice-quick-field {display:flex;flex-direction:column;gap:3px;min-width:0;color:var(--inv-ref-ink);font-weight:650;font-size:12px}
+.oas-invoice-screen .invoice-head-customer :is(.invoice-quick-field span,.invoice-quick-credit-toggle) {display:flex;align-items:center;gap:5px}
+.oas-invoice-screen .invoice-head-customer :is(.invoice-quick-field,.invoice-quick-credit-toggle) i {color:var(--inv-ref-accent);font-size:13px}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-head-customer .invoice-quick-field :is(input,select) {box-sizing:border-box;width:100%;min-width:0;height:32px;min-height:32px;padding:3px 7px;font:inherit;background:var(--inv-ref-input);color:var(--inv-ref-text);border:1px solid var(--inv-ref-border);border-radius:6px;box-shadow:var(--inv-ref-shadow)}
+.oas-invoice-screen .invoice-head-customer .invoice-quick-field :is(input,select):focus {outline:2px solid var(--inv-ref-accent);outline-offset:-1px}
+.oas-invoice-screen .invoice-head-customer .invoice-quick-field input[aria-invalid="true"] {border-color:var(--inv-ref-negative)}
+.oas-invoice-screen .invoice-head-customer :is(.invoice-quick-required,.invoice-quick-error) {color:var(--inv-ref-negative);font-size:11px}
+.oas-invoice-screen .invoice-head-customer .invoice-quick-credit {padding:7px;background:var(--inv-ref-section);border:1px solid var(--inv-ref-border);border-radius:7px;display:grid;gap:7px}
+.oas-invoice-screen .invoice-head-customer .invoice-quick-credit-toggle {font-weight:750;color:var(--inv-ref-ink);cursor:pointer}
+.oas-invoice-screen .invoice-head-customer .invoice-quick-credit-toggle input {width:15px;height:15px;accent-color:#0752b4}
+.oas-invoice-screen .invoice-head-customer .invoice-quick-credit-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.oas-invoice-screen .invoice-head-customer .invoice-quick-actions {display:flex;gap:6px;justify-content:flex-start;padding:2px 0 0}
+.oas-invoice-screen .invoice-head-customer :is(.invoice-quick-primary,.invoice-quick-secondary):disabled {opacity:.55;cursor:not-allowed}
+.oas-shell .oas-main-inner .oas-invoice-screen .invoice-head-customer .ui-lookup__popover:has(.invoice-quick-customer):popover-open {max-height:min(85dvh,510px)}
+
+/* Customer orders share the invoice entry design without changing the invoice itself. */
+.oas-shell .oas-main-inner .oas-order-unified .order-header-fields {grid-template-columns: 1.25fr .9fr .9fr 1.15fr .65fr 1.15fr;}
+.oas-shell .oas-main-inner .oas-order-unified .order-extra-fields {grid-template-columns:repeat(2,minmax(0,1fr));}
+.oas-shell .oas-main-inner .oas-order-unified .order-checkout-modal {width:min(680px,95vw);max-height:88vh;overflow:auto;}
+.oas-order-unified .order-checkout-modal .invoice-payment-overview {grid-template-columns:repeat(3,minmax(0,1fr));}
+.oas-order-unified .order-checkout-modal .ui-sales-payment-line {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:8px;border:1px solid var(--inv-ref-border);border-radius:7px;}
+.oas-order-unified .order-checkout-modal .ui-sales-payment-lines__header span {display:none;}
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-table thead th {background:var(--inv-ref-primary);color:white;}
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-metric {color:white;background:var(--inv-ref-primary);border:1px solid #fff;box-shadow:var(--inv-ref-raised);}
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-metric--stock {background:linear-gradient(180deg,#ff8619,#cc5000);}
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-metric--ready {background:linear-gradient(180deg,#37ad2d,#087419);}
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-metric :is(strong,b,small,i) {color:white;}
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-metric small {display:none;}
+@media(max-width:850px){.oas-shell .oas-main-inner .oas-order-unified .order-header-fields{grid-template-columns:repeat(3,minmax(0,1fr));}}
+
+.oas-order-unified:has(.oas-order-dashboard) .ui-sales-workspace__body {overflow:auto;min-height:0;}
+
+
+/* Customer-order workspace: invoice styles are isolated to its Razor component.
+   Provide the missing layout declarations here, scoped to orders only. */
+.oas-customer-orders-page {width:100%;min-width:0;}
+.oas-shell .oas-main-inner .oas-order-unified .order-header-fields {
+    display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.9fr) minmax(0,.9fr) minmax(0,1.15fr) minmax(0,.7fr) minmax(0,1.1fr);
+    align-items:end;flex:none;border:1px solid var(--inv-ref-border);box-sizing:border-box;
+}
+.oas-order-unified .order-header-fields>* {min-width:0;}
+.oas-order-unified .order-header-fields .invoice-extra-required {--invoice-label-icon:"\f0d1";}
+.oas-order-unified .order-header-fields .invoice-header-discount {display:flex;align-items:end;gap:4px;min-width:0;}
+.oas-order-unified .invoice-discount-input {display:flex;flex-direction:column;flex:1;min-width:0;gap:4px;margin:0;}
+.oas-order-unified .invoice-discount-input>input {width:100%;min-width:0;box-sizing:border-box;padding:4px 8px;}
+.oas-order-unified .invoice-header-discount>button {height:34px;flex:0 0 24px;border:0;background:transparent;color:var(--inv-ref-accent);cursor:pointer;padding:0;}
+.oas-order-unified .invoice-header-readonly {display:flex;align-items:center;min-height:35px;padding-inline:8px;}
+.oas-order-unified .order-extra-fields .invoice-extra-field:nth-child(2) {--invoice-extra-icon:"\f46c";}
+.oas-order-unified .invoice-error {color:var(--inv-ref-negative);font-size:12px;margin:0;flex:none;}
+.oas-shell .oas-main-inner .oas-order-unified .order-summary {
+    display:grid;grid-template-columns:repeat(7,minmax(0,1fr));flex:none;position:static;z-index:1;align-items:stretch;
+}
+.oas-shell .oas-main-inner .oas-order-unified .order-summary>div {
+    display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-width:0;box-sizing:border-box;
+}
+.oas-order-unified .order-summary>div>span {display:flex;align-items:center;justify-content:center;white-space:nowrap;}
+.oas-order-unified .order-entry {display:flex;flex-direction:column;min-width:0;}
+.oas-shell .oas-main-inner .oas-order-unified .ui-sales-editor {gap:0!important;}
+.oas-shell .oas-main-inner .oas-order-unified .ui-sales-workspace {padding:0;min-height:0;}
+.oas-shell .oas-main-inner .oas-order-unified .ui-sales-editor__content {padding:0;gap:0;}
+.oas-shell .oas-main-inner .oas-order-unified .invoice-main-toolbar > .order-list-refresh {
+    background:var(--inv-ref-primary)!important;color:#fff!important;border:1px solid #0754ad!important;
+    box-shadow:var(--inv-ref-raised)!important;min-width:94px;
+}
+.oas-shell .oas-main-inner .oas-order-unified .invoice-main-toolbar > .order-list-refresh :is(i,span) {color:#fff!important;-webkit-text-fill-color:#fff!important;}
+.oas-shell .oas-main-inner .oas-order-unified .order-list-filter[aria-expanded="true"] {background:var(--inv-ref-section)!important;border-color:var(--inv-ref-accent)!important;}
+.oas-order-unified .order-toolbar-search {width:clamp(200px,26vw,360px);min-width:0;}
+.oas-shell .oas-main-inner .oas-order-unified .order-toolbar-search .ui-search-input {
+    display:flex;align-items:center;width:100%;height:37px;box-sizing:border-box;gap:8px;padding:0 10px;
+    border:1px solid var(--inv-ref-border);border-radius:8px;background:var(--inv-ref-input);box-shadow:var(--inv-ref-shadow);color:var(--inv-ref-accent);
+}
+.oas-shell .oas-main-inner .oas-order-unified .order-toolbar-search .ui-search-input input {
+    flex:1;min-width:0;width:100%;height:32px;min-height:0;border:0!important;box-shadow:none!important;background:transparent!important;color:var(--inv-ref-text);font-size:12px!important;padding:0;
+}
+.oas-order-unified .order-toolbar-search .ui-search-input>i {font-size:14px;}
+.oas-order-unified .order-toolbar-search .ui-search-input:focus-within {outline:2px solid var(--inv-ref-accent);outline-offset:1px;}
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-filters--compact {
+    display:block;background:var(--inv-ref-panel);border:1px solid var(--inv-ref-border);border-radius:9px;padding:8px;box-shadow:var(--inv-ref-shadow);
+}
+.oas-order-unified .oas-order-filters__grid {display:grid;grid-template-columns:1.25fr 1fr 1fr auto;gap:8px;align-items:end;}
+.oas-order-unified .oas-order-filters__grid label {min-width:0;gap:4px;color:var(--inv-ref-ink);font-size:12px;font-weight:750;}
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-filters__grid :is(input,select) {height:34px;background:var(--inv-ref-input);border:1px solid var(--inv-ref-border);border-radius:7px;color:var(--inv-ref-text);box-shadow:var(--inv-ref-shadow);}
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-clear {height:34px;background:var(--inv-ref-neutral);border:1px solid var(--inv-ref-border);border-radius:7px;color:var(--inv-ref-ink);font-weight:750;box-shadow:var(--inv-ref-shadow);padding:0 10px;white-space:nowrap;}
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-metrics {gap:6px;flex:none;}
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-metric {height:59px;box-sizing:border-box;padding:5px 10px;padding-inline-start:44px;border-radius:9px;gap:2px;}
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-metric__icon {width:30px;height:30px;inset-inline-start:8px;top:50%;transform:translateY(-50%);font-size:15px;border-radius:7px;background:#ffffff24;}
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-metric>strong {font-size:12px;line-height:1.2;}
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-metric>b {font-size:19px;line-height:1.1;}
+.oas-order-unified .oas-order-table-card {padding:7px 8px;}
+.oas-order-unified .oas-order-table-card__head {margin-bottom:6px;}
+.oas-order-unified .oas-order-table-card__head h2 {font-size:14px;}
+.oas-order-unified .oas-order-table th {position:sticky;top:0;z-index:2;padding:7px 5px;}
+.oas-order-unified .oas-order-table td {padding:4px 5px;height:34px;}
+.oas-order-unified .oas-order-pagination {padding-top:6px;}
+@media (min-width:900px) and (min-height:470px) {
+    .oas-shell .oas-main-inner:has(.oas-customer-orders-page) {overflow:hidden;}
+    .oas-customer-orders-page {height:100%;min-height:0;display:flex;flex-direction:column;}
+    .oas-order-unified>.oas-invoice-page-heading {flex:none;}
+    .oas-shell .oas-main-inner .oas-order-unified .ui-sales-workspace__body {overflow:auto;}
+    .oas-order-unified .order-entry>.invoice-grid-wrap {flex:1 1 115px;min-height:115px;}
+    .oas-order-unified .order-entry>.invoice-grid-wrap>.invoice-grid-scroll {min-height:0;overflow:auto;}
+    .oas-order-unified .oas-order-dashboard {flex:1;min-height:0;gap:7px;}
+    .oas-order-unified .oas-order-table-card {display:flex;flex-direction:column;flex:1 1 150px;min-height:150px;}
+    .oas-order-unified .oas-order-table-scroll {flex:1;min-height:0;overflow:auto;}
+    .oas-order-unified .oas-order-pagination {flex:none;}
+}
+@media (max-width:899px) {
+    .oas-shell .oas-main-inner .oas-order-unified .order-header-fields {grid-template-columns:repeat(3,minmax(0,1fr));}
+    .oas-shell .oas-main-inner .oas-order-unified .order-summary {grid-template-columns:repeat(4,minmax(0,1fr));}
+}
+@media (max-width:650px) {
+    .oas-shell .oas-main-inner .oas-order-unified .order-header-fields,.oas-shell .oas-main-inner .oas-order-unified .order-summary {grid-template-columns:repeat(2,minmax(0,1fr));}
+    .oas-order-unified .oas-order-filters__grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+    .oas-order-unified .order-toolbar-search {width:100%;}
+}
+
+/* Keep field captions and their containers on the same panel background.
+   Applies to both invoices and the unified customer-order editor.
+   Do not recolor inputs or nested lookup dialogs. */
+.oas-shell .oas-main-inner .oas-invoice-screen :is(.invoice-header-fields,.invoice-extra-fields) > :is(.invoice-head-field,.invoice-extra-field,.invoice-header-discount,.invoice-payment-plan),
+.oas-shell .oas-main-inner .oas-invoice-screen :is(.invoice-header-fields,.invoice-extra-fields) > :is(.invoice-head-field,.invoice-extra-field,.invoice-header-discount,.invoice-payment-plan) > :is(.ui-input-date,.ui-input-text,.ui-select,.ui-lookup,.invoice-discount-input),
+.oas-shell .oas-main-inner .oas-invoice-screen :is(.invoice-header-fields,.invoice-extra-fields) > * > :is(.ui-input-date,.ui-input-text,.ui-select,.ui-lookup) > :is(.ui-text-label,.ui-lookup__label,.ui-input-text__field),
+.oas-shell .oas-main-inner .oas-invoice-screen :is(.invoice-header-fields,.invoice-extra-fields) > .invoice-header-discount > .invoice-discount-input > span:first-child {
+    background: transparent !important;
+}
+
+/* Order-list filters deliberately reuse the exact extra-field components and skin. */
+.oas-shell .oas-main-inner .oas-order-unified .invoice-extra-fields.order-list-filters {
+    grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr) auto;
+    gap:8px;align-items:end;
+}
+.oas-order-unified .order-filter-status {--invoice-extra-icon:"\f0ae";}
+.oas-shell .oas-main-inner .oas-order-unified .order-list-filters .order-filter-reset .oas-order-clear {
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    height:35px;min-height:35px;box-sizing:border-box;padding:0 12px;
+    font-size:12px;cursor:pointer;
+}
+.oas-order-unified .order-list-filters .oas-order-clear i {color:var(--inv-ref-accent);}
+@media(max-width:650px) {
+    .oas-shell .oas-main-inner .oas-order-unified .invoice-extra-fields.order-list-filters {
+        grid-template-columns:repeat(2,minmax(0,1fr));
+    }
+}
+@media(max-width:390px) {
+    .oas-shell .oas-main-inner .oas-order-unified .invoice-extra-fields.order-list-filters {
+        grid-template-columns:minmax(0,1fr);
+    }
+}
+
+/* Customer-order list controls: reuse the existing invoice/order blue identity.
+   Keep compact neutral row buttons; use the primary gradient for active pages and hover. */
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-dashboard :is(.oas-order-code,.oas-order-view,.oas-order-pagination nav button) {
+    color:var(--inv-ref-accent);
+    background:var(--inv-ref-neutral);
+    border-color:var(--inv-ref-border);
+    box-shadow:var(--inv-ref-shadow);
+}
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-dashboard :is(.oas-order-code,.oas-order-view) i {
+    color:inherit;
+}
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-dashboard :is(.oas-order-code,.oas-order-view,.oas-order-pagination nav button):not(:disabled):hover,
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-dashboard .oas-order-pagination nav button.is-current {
+    background:var(--inv-ref-primary);
+    color:#fff;
+    border-color:#0754ad;
+}
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-dashboard :is(.oas-order-code,.oas-order-view,.oas-order-pagination nav button,.oas-order-pagination select):focus-visible {
+    outline:2px solid var(--inv-ref-accent);
+    outline-offset:2px;
+}
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-dashboard .oas-order-pagination select {
+    background:var(--inv-ref-input);
+    border-color:var(--inv-ref-border);
+    color:var(--inv-ref-accent);
+}
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-dashboard .oas-order-pagination nav button:disabled {
+    opacity:.45;
+    cursor:default;
+    box-shadow:none;
+}
+.oas-shell .oas-main-inner .oas-order-unified .oas-order-dashboard .oas-order-table-card__head h2 i {
+    color:var(--inv-ref-accent);
+}

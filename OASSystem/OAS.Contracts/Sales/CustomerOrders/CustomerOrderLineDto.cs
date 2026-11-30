@@ -47,5 +47,7 @@ public sealed record CustomerOrderLineDto(
     decimal? LensCYL = null,
     decimal? LensADD = null)
 {
+    public Guid? ProductId { get; init; }
+    public string? ProductDefinitionName { get; init; }
     public decimal HeaderDiscountAllocated { get; init; }
 }

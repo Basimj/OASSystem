@@ -11,4 +11,6 @@ public interface ISalesInvoicePostingWorkflow
     Task<SalesInvoicePostingOutcome> PostAsync(
         SalesInvoice invoice,
         CancellationToken cancellationToken = default);
+
+    Task CompleteDeferredInventoryAsync(SalesInvoice invoice, CancellationToken cancellationToken = default, string? receiptPostedBy = null);
 }

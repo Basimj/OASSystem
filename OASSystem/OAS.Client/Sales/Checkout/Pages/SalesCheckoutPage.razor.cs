@@ -30,6 +30,57 @@ public partial class SalesCheckoutPage : ComponentBase
 
     [Parameter, SupplyParameterFromQuery(Name = "orderId")] public Guid? OrderId { get; set; }
     [Parameter] public bool InvoiceWorkspace { get; set; }
+    [Parameter] public bool OrderDialog { get; set; }
+    [Parameter] public EventCallback OnDialogClose { get; set; }
+    [Parameter] public EventCallback OnDialogCompleted { get; set; }
+    private static readonly IReadOnlyList<UiSelectOption> OrderPaymentOptions = [new("FullNow", "دفع كامل الآن"), new("PartialNow", "دفع جزئي الآن"), new("AccountCredit", "آجل")];
+    private readonly Dictionary<Guid, OAS.Contracts.Sales.Lookups.SalesCurrencyLookupDto> _orderRates = [];
+    private async Task CloseOrderDialogAsync()
+    { if (!State.IsBusy && await ConfirmDiscardAsync()) await OnDialogClose.InvokeAsync(); }
+    private async Task OrderDialogPaymentChangedAsync()
+    {
+        if (_model is null) return;
+        foreach (var line in _model.PaymentLines)
+            line.IsConfirmed = !(line.ValidationField == "amount" && line.ValidationError is not null) && TryBuildPayments([line], out _, out _);
+        await ModelChangedAsync();
+    }
+    private async Task LoadOrderRatesAsync()
+    {
+        var rows = await Sales.SearchCurrenciesAsync(DateOnly.FromDateTime(DateTime.UtcNow), null, 100);
+        foreach (var row in rows) _orderRates[row.Id] = row;
+    }
+    private decimal? OrderRate(string? currency)
+    {
+        if (!Guid.TryParse(currency, out var id)) return null;
+        if (_model?.CurrencyId == currency && State.Context?.Order.ExchangeRate > 0m) return State.Context.Order.ExchangeRate;
+        return _orderRates.TryGetValue(id, out var row) && row.HasEffectiveExchangeRate && row.EffectiveExchangeRate > 0m ? row.EffectiveExchangeRate : null;
+    }
+    private string? OrderPaymentRateText(UiCheckoutPaymentLineModel line) => OrderRate(line.CurrencyId) is decimal rate ? $"FX {rate:0.######}" : null;
+    private async Task SelectOrderDefaultCashAsync(UiCheckoutPaymentLineModel line)
+    {
+        if (line.PaymentMethod != "Cash" || !Guid.TryParse(line.CurrencyId, out var id)) return;
+        var rows = await Sales.SearchCashAccountsAsync(id, null, 100);
+        var cash = rows.FirstOrDefault(x => x.IsActive && x.IsDefault);
+        if (cash is not null) { line.CashAccountId = cash.Id.ToString(); line.CashAccountDisplay = cash.Name; }
+    }
+    private async Task OrderPaymentCurrencyChangedAsync(UiCheckoutPaymentLineModel line, string? value)
+    {
+        if (value == line.CurrencyId) return;
+        try
+        {
+            await LoadOrderRatesAsync();
+            var oldRate = OrderRate(line.CurrencyId); var newRate = OrderRate(value);
+            if (oldRate is null || newRate is null || !Guid.TryParse(value, out var id) || !_orderRates.TryGetValue(id, out var currency))
+            { State.Error = "لا يوجد سعر صرف صالح للعملة المختارة."; return; }
+            line.Amount = InvoicePaymentMath.Convert(line.Amount, oldRate.Value, newRate.Value, currency.DecimalPlaces);
+            line.CurrencyId = id.ToString(); line.CurrencyDisplay = $"{currency.Code} - {currency.NameAr}";
+            line.CashAccountId = line.BankAccountId = line.SettlementAccountId = string.Empty;
+            line.CashAccountDisplay = line.BankAccountDisplay = line.SettlementAccountDisplay = null;
+            line.IsConfirmed = false; line.ValidationField = null; line.ValidationError = null; State.Error = null;
+            await SelectOrderDefaultCashAsync(line);
+        }
+        catch (ApiClientException ex) { ApiFeedback.Show(ex.Error); }
+    }
 
     private string CheckoutRoute(Guid? orderId = null) => InvoiceWorkspace
         ? orderId.HasValue ? $"/sales/invoices?checkoutOrderId={orderId.Value:D}" : "/sales/invoices"
@@ -59,6 +110,11 @@ public partial class SalesCheckoutPage : ComponentBase
 
     protected override async Task OnParametersSetAsync()
     {
+        if (!OrderDialog)
+        {
+            Navigation.NavigateTo(OrderId.HasValue ? $"/sales/customer-orders?orderId={OrderId.Value:D}" : "/sales/customer-orders", replace: true);
+            return;
+        }
         if (!OrderId.HasValue || OrderId == _loadedOrderId) return;
         var cached = _orderTabs.FirstOrDefault(x => x.OrderId == OrderId.Value);
         if (cached is not null)
@@ -204,7 +260,14 @@ public partial class SalesCheckoutPage : ComponentBase
                 _selection.OrderId = _model.OrderId.ToString("D");
                 _selection.OrderDisplay = $"{_model.OrderCode} - {_model.CustomerName}";
                 if (!_model.InvoiceId.HasValue) EnsureInitialPaymentLine();
-                await UpdatePreviewAsync();
+                if (OrderDialog && !_model.InvoiceId.HasValue)
+                {
+                    await LoadOrderRatesAsync();
+                    foreach (var line in _model.PaymentLines) await SelectOrderDefaultCashAsync(line);
+                    await OrderDialogPaymentChangedAsync();
+                    _paymentChanges = false;
+                }
+                else await UpdatePreviewAsync();
             }
         }
         catch (ApiClientException ex) { ApiFeedback.Show(ex.Error); }
@@ -226,16 +289,30 @@ public partial class SalesCheckoutPage : ComponentBase
             return;
         _model.PaymentPlan = value;
         if (value == "AccountCredit") _model.PaymentLines.Clear();
-        else EnsureInitialPaymentLine();
+        else
+        {
+            EnsureInitialPaymentLine();
+            if (OrderDialog && _model.PaymentLines.Count == 1)
+            {
+                var line = _model.PaymentLines[0];
+                if (value == "FullNow" && OrderRate(_model.CurrencyId) is decimal from && OrderRate(line.CurrencyId) is decimal to && Guid.TryParse(line.CurrencyId,out var cid) && _orderRates.TryGetValue(cid,out var rateRow))
+                    line.Amount = InvoicePaymentMath.Convert(_model.OutstandingAmount,from,to,rateRow.DecimalPlaces);
+                else if (value == "PartialNow") line.Amount = 0m;
+                line.ValidationField = null; line.ValidationError = null;
+                if (string.IsNullOrWhiteSpace(line.CashAccountId)) await SelectOrderDefaultCashAsync(line);
+            }
+        }
         _paymentChanges = true;
-        await UpdatePreviewAsync();
+        if (OrderDialog) await OrderDialogPaymentChangedAsync(); else await UpdatePreviewAsync();
     }
 
     private async Task AddPaymentLineAsync()
     {
         if (_model is null) return;
         // An added row is explicitly user-entered and must have a positive amount before checkout.
-        _model.PaymentLines.Add(NewPaymentLine());
+        var line = NewPaymentLine();
+        _model.PaymentLines.Add(line);
+        if (OrderDialog) await SelectOrderDefaultCashAsync(line);
         _paymentChanges = true;
         await UpdatePreviewAsync();
     }
@@ -329,6 +406,7 @@ public partial class SalesCheckoutPage : ComponentBase
         State.Success = null;
         try
         {
+            if (OrderDialog) await OrderDialogPaymentChangedAsync();
             if (!Enum.TryParse<SalesPaymentPlan>(_model.PaymentPlan, out var paymentPlan))
             {
                 Snackbar.Error("خطة السداد غير صحيحة.");
@@ -391,6 +469,7 @@ public partial class SalesCheckoutPage : ComponentBase
                 session.IdempotencyKey = Guid.NewGuid().ToString("N");
                 session.HasChanges = false;
             }
+            if (OrderDialog && result is not null && result.SalesInvoiceId.HasValue) await OnDialogCompleted.InvokeAsync();
             if (result is not null)
                 Snackbar.Success(string.IsNullOrWhiteSpace(result.InvoiceCode)
                     ? $"تم تنفيذ العملية للطلب {result.OrderCode}."
@@ -588,8 +667,9 @@ public partial class SalesCheckoutPage : ComponentBase
     private async Task<IReadOnlyList<UiLookupItem>> SearchCurrenciesAsync(string search, CancellationToken ct)
     {
         if (_model is null) return [];
-        var rows = await Sales.SearchCurrenciesAsync(DateOnly.FromDateTime(DateTime.Today), search, 20, ct);
-        return rows.Where(x => x.IsActive).Select(x => new UiLookupItem(x.Id.ToString("D"), $"{x.Code} - {x.NameAr}", x.Symbol, "fa-solid fa-coins")).ToArray();
+        var rows = await Sales.SearchCurrenciesAsync(DateOnly.FromDateTime(DateTime.UtcNow), search, 20, ct);
+        foreach (var row in rows) _orderRates[row.Id] = row;
+        return rows.Where(x => x.IsActive && x.HasEffectiveExchangeRate).Select(x => new UiLookupItem(x.Id.ToString("D"), $"{x.Code} - {x.NameAr}", x.Symbol, "fa-solid fa-coins")).ToArray();
     }
 
     private async Task<IReadOnlyList<UiLookupItem>> SearchCashAccountsAsync(UiCheckoutPaymentLineModel line, string search, CancellationToken ct)

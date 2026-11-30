@@ -1,72 +1,68 @@
 @namespace OAS.UiLib.Components.Sales.Orders
 @using OAS.UiLib.Core.Models.Sales
 
-<div class="oas-order-form" dir="rtl">
-<UiSalesFormSection Title="بيانات الطلب" IconCss="fa-solid fa-clipboard-list">
-    <div class="ui-sales-form-grid oas-order-form__fields">
-        <UiInputText Label="كود الطلب" Value="@Model.OrderCode" ReadOnly="true" />
-        <UiLookup Label="العميل" Value="@Model.CustomerId" ValueChanged="CustomerChanged" SelectedItem="@CustomerItem"
-                  SearchAsync="SearchCustomersAsync" UsePopover="true" Placeholder="ابحث عن العميل..." Required="true" Disabled="@ReadOnly" ErrorText="@CustomerError" />
-        <UiLookup Label="إصدار الوصفة" Value="@Model.PrescriptionRevisionId" ValueChanged="PrescriptionChanged" SelectedItem="@PrescriptionItem"
-                  SearchAsync="SearchPrescriptionsAsync" UsePopover="true" Placeholder="اختياري" Disabled="@ReadOnly" />
-        <UiInputDate Label="تاريخ الطلب" Value="@Model.OrderDate" ValueChanged="OrderDateChanged" Required="true" ReadOnly="@ReadOnly" ErrorText="@OrderDateError" />
-        <UiInputDate Label="التاريخ المطلوب" Value="@Model.RequiredDate" ValueChanged="RequiredDateChanged" ReadOnly="@ReadOnly" ErrorText="@RequiredDateError" />
-        <UiLookup Label="العملة" Value="@Model.CurrencyId" ValueChanged="CurrencyChanged" SelectedItem="@CurrencyItem"
-                  SearchAsync="SearchCurrenciesAsync" UsePopover="true" Placeholder="اختر العملة..." Required="true" Disabled="@ReadOnly" ErrorText="@CurrencyError" />
-        <UiSelect Label="طريقة الضريبة" Value="@Model.TaxCalculationMode" ValueChanged="TaxModeChanged" Disabled="@ReadOnly" Options="@TaxOptions" />
-        <UiInputText Label="خطة السداد" Value="تُحدد عند إتمام البيع" ReadOnly="true" />
-        <UiInputText Label="ملاحظات" Value="@Model.Notes" ValueChanged="NotesChanged" ReadOnly="@ReadOnly" />
+<div class="invoice-entry order-entry" dir="rtl">
+    <div class="invoice-header-fields order-header-fields">
+        <div class="invoice-head-field invoice-head-customer"><UiLookup Label="العميل" Value="@Model.CustomerId" ValueChanged="CustomerChanged" SelectedItem="@CustomerItem" SearchAsync="SearchCustomersAsync" UsePopover="true" PopoverTitle="اختيار العميل" CreateContent="CustomerCreateContent" CreateTitle="إضافة عميل" Required="true" Disabled="@ReadOnly" ErrorText="@CustomerError" MinimumSearchLength="0" /></div>
+        <div class="invoice-head-field invoice-head-date"><UiInputDate Label="تاريخ الطلب" Value="@Model.OrderDate" ValueChanged="OrderDateChanged" Required="true" ReadOnly="@ReadOnly" ErrorText="@OrderDateError" /></div>
+        <div class="invoice-head-field invoice-extra-required"><UiInputDate Label="موعد التسليم" Value="@Model.RequiredDate" ValueChanged="RequiredDateChanged" ReadOnly="@ReadOnly" ErrorText="@RequiredDateError" /></div>
+        <div class="invoice-head-field invoice-head-currency"><UiLookup Label="العملة" Value="@Model.CurrencyId" ValueChanged="CurrencyChanged" SelectedItem="@CurrencyItem" SearchAsync="SearchCurrenciesAsync" UsePopover="true" PopoverTitle="اختيار العملة" Required="true" Disabled="@ReadOnly" ErrorText="@CurrencyError" MinimumSearchLength="0" /></div>
+        <div class="invoice-header-discount"><label class="invoice-discount-input"><span>الخصم</span>@if (ReadOnly) { <span class="invoice-header-readonly">@Money(Model.HeaderDiscountAmount)</span> } else { <input type="text" inputmode="decimal" data-invoice-select="true" value="@((Model.HeaderDiscountInput ?? Model.HeaderDiscountAmount).ToString(System.Globalization.CultureInfo.InvariantCulture))" @onchange="OrderDiscountChangedAsync" aria-invalid="@(!_previewValid)" /> }</label>@if (Model.Id.HasValue && Model.Status == "Draft") { <button type="button" aria-label="الخصم العام" @onclick="() => _discountOpen = !_discountOpen"><i class="fa-solid fa-tag"></i></button> }</div>
+        <div class="invoice-head-field invoice-head-description"><UiInputText Label="البيان" Value="@Model.Notes" ValueChanged="NotesChanged" ReadOnly="@ReadOnly" /></div>
     </div>
-</UiSalesFormSection>
-
-<UiSalesFormSection Title="بنود الطلب" Description="محرر واسع للبند: نوع المنتج ثم التصنيف ثم المنتج/الصنف والمخزن، مع بيانات الوصفة عند الحاجة." IconCss="fa-solid fa-list">
-    @if (LinesError is not null) { <p class="oas-order-field-error" role="alert">@LinesError</p> }
-    <UiSalesLinesEditor @ref="_salesLinesEditor" CompactMode="true" Model="@Model.Lines" ReadOnly="@ReadOnly" SearchProductTypesAsync="SearchProductTypesAsync" SearchCategoriesAsync="SearchCategoriesAsync" SearchProductsAsync="SearchProductsAsync"
+    @if (_discountOpen) { @HeaderDiscountContent }
+    @if (!_previewValid) { <div class="invoice-error" role="alert">راجع قيم البنود والخصم العام.</div> }
+    @if (_extraOpen)
+    {
+        <div class="invoice-extra-fields order-extra-fields">
+            <div class="invoice-extra-field invoice-extra-tax"><UiSelect Label="طريقة الضريبة" Value="@Model.TaxCalculationMode" ValueChanged="TaxModeChanged" Disabled="@ReadOnly" Options="@TaxOptions" /></div>
+            <div class="invoice-extra-field"><UiLookup Label="إصدار الوصفة" Value="@Model.PrescriptionRevisionId" ValueChanged="PrescriptionChanged" SelectedItem="@PrescriptionItem" SearchAsync="SearchPrescriptionsAsync" UsePopover="true" PopoverTitle="اختيار الوصفة" Disabled="@ReadOnly" /></div>
+        </div>
+    }
+    @if (LinesError is not null) { <p class="invoice-error" role="alert">@LinesError</p> }
+    <UiSalesLinesEditor @ref="_salesLinesEditor" InvoiceGrid="true" Model="@Model.Lines" ReadOnly="@ReadOnly" SearchProductTypesAsync="SearchProductTypesAsync" SearchCategoriesAsync="SearchCategoriesAsync" SearchProductsAsync="SearchProductsAsync"
                         SearchWarehousesAsync="SearchWarehousesAsync" SearchPrescriptionRevisionsAsync="SearchPrescriptionRevisionsAsync"
                         HeaderPrescriptionRevisionId="@Model.PrescriptionRevisionId" HeaderPrescriptionRevisionDisplay="@Model.PrescriptionDisplay"
-                        OnProductTypeSelected="OnProductTypeSelected" OnCategorySelected="OnCategorySelected" OnProductSelected="OnProductSelected" OnWarehouseSelected="OnWarehouseSelected" OnChanged="OnChanged" />
-</UiSalesFormSection>
-
-<div class="oas-order-form__bottom-panels">
-    <section class="oas-order-optical-panel" aria-label="ملخص قياسات العدسات">
-        <h3><i class="fa-solid fa-glasses" aria-hidden="true"></i> قياسات العدسات المرتبطة بالطلب</h3>
-        @if (!Model.Lines.Any(x => x.LineType == "Lens"))
-        {
-            <p class="oas-order-optical-panel__hint">عند إضافة بند عدسة ستظهر قياساته هنا؛ ويمكن تعديل المصدر والقياسات من محرر البند.</p>
-        }
-        else
-        {
-            <div class="oas-order-optical-table-wrap">
-                <table>
-                    <thead><tr><th>العين</th><th>المصدر</th><th>SPH</th><th>CYL</th><th>Axis</th><th>ADD</th></tr></thead>
-                    <tbody>
-                    @foreach (var line in Model.Lines.Where(x => x.LineType == "Lens"))
-                    {
-                        <tr @key="line"><td>@EyeLabel(line.PrescriptionEye)</td><td>@MeasurementSource(line)</td>
-                            <td>@MeasurementValue(line.SPH, line)</td><td>@MeasurementValue(line.CYL, line)</td>
-                            <td>@MeasurementAxis(line)</td><td>@MeasurementValue(line.ADD, line)</td></tr>
-                    }
-                    </tbody>
-                </table>
-            </div>
-        }
-    </section>
-    <aside class="oas-order-form__state-panel">
-        <h3><i class="fa-solid fa-wave-square" aria-hidden="true"></i> الحالة والمتابعة</h3>
-        <div><span>حالة الطلب</span><b>@OrderStatusText(Model.Status)</b></div>
-        <div><span>إصدار الوصفة</span><b>@(string.IsNullOrWhiteSpace(Model.PrescriptionDisplay) ? "غير محدد" : Model.PrescriptionDisplay)</b></div>
-        <div><span>التوفر / المخزون</span><b>يُفحص عند إتمام البيع</b></div>
-        <div><span>خطة السداد</span><b>تُحدد عند إتمام البيع</b></div>
-    </aside>
-</div>
-<section class="oas-order-form__totals" aria-label="ملخص الطلب المالي">
-    <h3><i class="fa-solid fa-calculator" aria-hidden="true"></i> ملخص الطلب</h3>
-    <UiSalesTotalsPanel CurrencyCode="@Model.CurrencyCode" Subtotal="@Model.Subtotal" DiscountAmount="@Model.DiscountAmount" TaxAmount="@Model.TaxAmount" TotalAmount="@Model.TotalAmount" />
-</section>
+                        OnProductTypeSelected="OnProductTypeSelected" OnCategorySelected="OnCategorySelected" OnProductSelected="OnProductSelected" OnWarehouseSelected="OnWarehouseSelected" OnInvoiceEyeChanged="OnInvoiceEyeChanged" OnInvoiceLensChanged="OnInvoiceLensChanged" OnChanged="ChangedAsync" />
+    <div class="invoice-summary order-summary">
+        <div><span><i class="fa-solid fa-layer-group"></i> عدد البنود</span><strong>@Model.Lines.Count</strong></div>
+        <div><span><i class="fa-solid fa-calculator"></i> الإجمالي</span><strong>@Money(Model.Subtotal)</strong></div>
+        <div class="invoice-discount"><span><i class="fa-solid fa-tag"></i> الخصم</span><strong>@Money(Model.DiscountAmount + Model.HeaderDiscountAmount)</strong></div>
+        <div><span><i class="fa-solid fa-percent"></i> الضريبة</span><strong>@Money(Model.TaxAmount)</strong></div>
+        <div><span><i class="fa-solid fa-coins"></i> الصافي</span><strong>@Money(Model.TotalAmount)</strong></div>
+        <div class="invoice-paid"><span><i class="fa-solid fa-wallet"></i> المدفوع</span><strong>@(PaidAmount.HasValue ? Money(PaidAmount.Value) : "—")</strong></div>
+        <div class="invoice-due"><span><i class="fa-solid fa-clock"></i> المتبقي</span><strong>@(PaidAmount.HasValue ? Money(Math.Max(0m, OutstandingAmount ?? (Model.TotalAmount - PaidAmount.Value))) : "—")</strong></div>
+    </div>
 </div>
 
 @code {
     private UiSalesLinesEditor? _salesLinesEditor;
+    private bool _extraOpen, _discountOpen;
+    private bool _previewValid = true, _invalidDiscount;
+    private async Task OrderDiscountChangedAsync(ChangeEventArgs args)
+    {
+        _invalidDiscount = !OpticalInputNumberParser.TryParseDecimal(args.Value?.ToString(), out var amount) || amount is null || amount < 0m;
+        if (!_invalidDiscount) Model.HeaderDiscountInput = amount;
+        await ChangedAsync();
+    }
+    [Parameter] public RenderFragment<UiLookupCreateContext>? CustomerCreateContent { get; set; }
+    [Parameter] public RenderFragment? HeaderDiscountContent { get; set; }
+    [Parameter] public EventCallback<UiSalesLineModel> OnInvoiceEyeChanged { get; set; }
+    [Parameter] public EventCallback<UiSalesLineModel> OnInvoiceLensChanged { get; set; }
+    [Parameter] public decimal? PaidAmount { get; set; }
+    [Parameter] public decimal? OutstandingAmount { get; set; }
+    public void ToggleExtraFields() { _extraOpen = !_extraOpen; StateHasChanged(); }
+    private string Money(decimal value) => $"{value:N2} {Model.CurrencyCode}";
+    private async Task ChangedAsync()
+    {
+        var preview = new UiSalesInvoiceFormModel { Lines = Model.Lines, CurrencyDecimalPlaces = Model.CurrencyDecimalPlaces,
+            TaxCalculationMode = Model.TaxCalculationMode, HeaderDiscountAmount = Model.HeaderDiscountAmount,
+            HeaderDiscountType = Model.HeaderDiscountType, HeaderDiscountValue = Model.HeaderDiscountValue, HeaderDiscountInput = Model.HeaderDiscountInput };
+        _previewValid = !_invalidDiscount && (ReadOnly || UiSalesInvoicePreviewCalculator.TryRecalculate(preview));
+        if (!ReadOnly && _previewValid)
+        { Model.Subtotal = preview.Subtotal; Model.DiscountAmount = preview.DiscountAmount; Model.TaxAmount = preview.TaxAmount; Model.TotalAmount = preview.TotalAmount; Model.HeaderDiscountAmount = preview.HeaderDiscountAmount; }
+        await OnChanged.InvokeAsync();
+    }
     public void ShowOpticalValidationIssues(IReadOnlyList<(int LineNumber, string Message)> issues)
     {
         _salesLinesEditor?.ShowOpticalValidationIssues(issues);
@@ -88,7 +84,7 @@
         var opticalIsValid = _salesLinesEditor?.ValidateOpticalInputs() ?? true;
         StateHasChanged();
         return CustomerError is null && CurrencyError is null && OrderDateError is null
-            && RequiredDateError is null && LinesError is null && pricingIsValid && opticalIsValid && !HasInputErrors;
+            && RequiredDateError is null && LinesError is null && _previewValid && pricingIsValid && opticalIsValid && !HasInputErrors;
     }
     private static string EyeLabel(string? eye) => eye switch { "RightOD" => "اليمنى OD", "LeftOS" => "اليسرى OS", _ => "غير محددة" };
     private static string MeasurementSource(UiSalesLineModel line) => line.OpticalMeasurementSource == "Manual" ? "يدوي" : "وصفة محفوظة";
@@ -115,11 +111,11 @@
     private UiLookupItem? CustomerItem => string.IsNullOrWhiteSpace(Model.CustomerId) ? null : new(Model.CustomerId, Model.CustomerDisplay ?? Model.CustomerId);
     private UiLookupItem? PrescriptionItem => string.IsNullOrWhiteSpace(Model.PrescriptionRevisionId) ? null : new(Model.PrescriptionRevisionId, Model.PrescriptionDisplay ?? Model.PrescriptionRevisionId);
     private UiLookupItem? CurrencyItem => string.IsNullOrWhiteSpace(Model.CurrencyId) ? null : new(Model.CurrencyId, Model.CurrencyDisplay ?? Model.CurrencyCode ?? Model.CurrencyId);
-    private async Task CustomerChanged(string? v) { Model.CustomerId = v ?? string.Empty; await OnSelectionChanged.InvokeAsync(new("Customer", v)); await OnChanged.InvokeAsync(); }
-    private async Task PrescriptionChanged(string? v) { Model.PrescriptionRevisionId = v ?? string.Empty; await OnSelectionChanged.InvokeAsync(new("PrescriptionRevision", v)); await OnChanged.InvokeAsync(); }
-    private async Task CurrencyChanged(string? v) { Model.CurrencyId = v ?? string.Empty; await OnSelectionChanged.InvokeAsync(new("Currency", v)); await OnChanged.InvokeAsync(); }
-    private async Task OrderDateChanged(DateOnly? v) { Model.OrderDate = v; await OnChanged.InvokeAsync(); }
-    private async Task RequiredDateChanged(DateOnly? v) { Model.RequiredDate = v; await OnChanged.InvokeAsync(); }
-    private async Task TaxModeChanged(string? v) { Model.TaxCalculationMode = v ?? "Exclusive"; await OnChanged.InvokeAsync(); }
-    private async Task NotesChanged(string? v) { Model.Notes = v; await OnChanged.InvokeAsync(); }
+    private async Task CustomerChanged(string? v) { Model.CustomerId = v ?? string.Empty; await OnSelectionChanged.InvokeAsync(new("Customer", v)); await ChangedAsync(); }
+    private async Task PrescriptionChanged(string? v) { Model.PrescriptionRevisionId = v ?? string.Empty; await OnSelectionChanged.InvokeAsync(new("PrescriptionRevision", v)); await ChangedAsync(); }
+    private async Task CurrencyChanged(string? v) { Model.CurrencyId = v ?? string.Empty; await OnSelectionChanged.InvokeAsync(new("Currency", v)); await ChangedAsync(); }
+    private async Task OrderDateChanged(DateOnly? v) { Model.OrderDate = v; await ChangedAsync(); }
+    private async Task RequiredDateChanged(DateOnly? v) { Model.RequiredDate = v; await ChangedAsync(); }
+    private async Task TaxModeChanged(string? v) { Model.TaxCalculationMode = v ?? "Exclusive"; await ChangedAsync(); }
+    private async Task NotesChanged(string? v) { Model.Notes = v; await ChangedAsync(); }
 }

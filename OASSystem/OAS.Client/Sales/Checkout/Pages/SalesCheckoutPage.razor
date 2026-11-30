@@ -3,31 +3,49 @@
 @namespace OAS.Client.Sales.Checkout.Pages
 @using OAS.UiLib.Components.Sales.Checkout
 
-<UiSalesCheckoutSurface Selection="@_selection"
-                        Model="@_model"
-                        OrderTabs="@CheckoutOrderTabs"
-                        OnNewCheckoutTab="ShowNewCheckoutTabAsync"
-                        OnSelectOrderTab="SelectCheckoutTabAsync"
-                        OnCloseOrderTab="CloseCheckoutTabAsync"
-                        OnCollectInvoice="CollectInvoiceAsync"
-                        IsBusy="@State.IsBusy"
-                        ErrorText="@State.Error"
-                        SuccessText="@State.Success"
-                        SearchOrdersAsync="SearchOrdersAsync"
-                        SearchSuppliersAsync="SearchSuppliersAsync"
-                        SearchCurrenciesAsync="SearchCurrenciesAsync"
-                        SearchCashAccountsAsync="SearchCashAccountsAsync"
-                        SearchBankAccountsAsync="SearchBankAccountsAsync"
-                        SearchSettlementAccountsAsync="SearchSettlementAccountsAsync"
-                        OnOpenOrderEditor="OpenOrderEditorAsync"
-                        OnBackToOrders="BackToOrdersAsync"
-                        OnViewInvoice="ViewInvoiceAsync"
-                        OnCancel="CancelCheckoutAsync"
-                        OnOrderChanged="OrderChangedAsync"
-                        OnPaymentPlanChanged="PaymentPlanChangedAsync"
-                        OnRefresh="RefreshAsync"
-                        OnCheckout="CheckoutAsync"
-                        OnAddPaymentLine="AddPaymentLineAsync"
-                        OnConfirmPaymentLine="ConfirmPaymentLineAsync"
-                        OnRemovePaymentLine="RemovePaymentLineAsync"
-                        OnChanged="ModelChangedAsync" />
+@using OAS.UiLib.Core.Models.Sales
+@if (OrderDialog)
+{
+    <div class="invoice-modal-backdrop order-checkout-backdrop">
+        <section class="invoice-modal order-checkout-modal" dir="rtl" role="dialog" aria-modal="true" aria-label="إتمام البيع">
+            <header><strong><i class="fa-solid fa-wallet"></i> إتمام البيع</strong><button type="button" disabled="@State.IsBusy" aria-label="إغلاق" @onclick="CloseOrderDialogAsync"><i class="fa-solid fa-xmark"></i></button></header>
+            <div class="invoice-modal-body">
+                @if (State.IsBusy && _model is null) { <div>جارٍ التحميل...</div> }
+                @if (!string.IsNullOrWhiteSpace(State.Error)) { <div class="invoice-error" role="alert">@State.Error</div> }
+                @if (_model is { } model)
+                {
+                    <section class="invoice-payment-section">
+                        <h3><i class="fa-solid fa-clipboard-list"></i> تفاصيل الطلب</h3>
+                        <div class="invoice-payment-details invoice-payment-overview"><div><span>رقم الطلب</span><b>@model.OrderCode</b></div><div><span>العميل</span><b>@model.CustomerName</b></div><div><span>الصافي</span><b>@model.TotalAmount.ToString("N2") @model.CurrencyCode</b></div></div>
+                    </section>
+                    @if (model.InvoiceId.HasValue)
+                    {
+                        <div class="invoice-payment-section"><h3>الفاتورة المرتبطة</h3><div class="invoice-payment-section-content">@model.InvoiceCode <UiButton Text="عرض الفاتورة" OnClick="@(_ => ViewInvoiceAsync())" /></div></div>
+                    }
+                    else
+                    {
+                        <div class="invoice-payment-section"><h3><i class="fa-solid fa-credit-card"></i> خطة السداد</h3>
+                            <div class="invoice-payment-section-content"><UiSelect Value="@model.PaymentPlan" ValueChanged="PaymentPlanChangedAsync" Options="@OrderPaymentOptions" Disabled="@(State.IsBusy || model.PaymentPlanLocked)" /></div>
+                        </div>
+                        @if (model.PaymentPlan != "AccountCredit" && model.OutstandingAmount > 0.0001m)
+                        {
+                            <section class="invoice-payment-section"><h3><i class="fa-solid fa-wallet"></i> بيانات الدفع</h3>
+                                <div class="invoice-payment-section-content">
+                                    <UiSalesPaymentLinesEditor Lines="@model.PaymentLines" InvoiceAllocation="true" RequireExplicitConfirmation="false" OnCurrencyChange="OrderPaymentCurrencyChangedAsync" PaymentRateText="OrderPaymentRateText" SearchCurrenciesAsync="SearchCurrenciesAsync" SearchCashAccountsAsync="SearchCashAccountsAsync" SearchBankAccountsAsync="SearchBankAccountsAsync" SearchSettlementAccountsAsync="SearchSettlementAccountsAsync" OnAdd="AddPaymentLineAsync" OnRemove="RemovePaymentLineAsync" OnChanged="OrderDialogPaymentChangedAsync" Disabled="@State.IsBusy" />
+                                </div>
+                            </section>
+                        }
+                    }
+                    <section class="invoice-payment-section"><h3><i class="fa-solid fa-coins"></i> ملخص السداد</h3>
+                        <div class="invoice-payment-details invoice-payment-result"><div><span>المدفوع سابقًا</span><b>@((model.PreviouslyPaidAmount + model.ExistingAdvance).ToString("N2")) @model.CurrencyCode</b></div><div><span>الدفعة الجديدة</span><b class="invoice-payment-positive">@(model.PreviewPaidNow?.ToString("N2") ?? "—") @model.CurrencyCode</b></div><div><span>المتبقي</span><b class="invoice-payment-negative">@(model.PreviewRemaining?.ToString("N2") ?? model.OutstandingAmount.ToString("N2")) @model.CurrencyCode</b></div></div>
+                    </section>
+                    @if (!string.IsNullOrWhiteSpace(model.PreviewMessage)) { <div class="invoice-error" role="alert">@model.PreviewMessage</div> }
+                }
+                <footer>
+                    @if (_model is { InvoiceId: null }) { <UiButton Text="اعتماد وإصدار الفاتورة" IconCssClass="fa-solid fa-check" Disabled="@State.IsBusy" OnClick="@(_ => CheckoutAsync())" /> }
+                    <UiButton Text="إغلاق" IconCssClass="fa-solid fa-xmark" Disabled="@State.IsBusy" OnClick="@(_ => CloseOrderDialogAsync())" />
+                </footer>
+            </div>
+        </section>
+    </div>
+}

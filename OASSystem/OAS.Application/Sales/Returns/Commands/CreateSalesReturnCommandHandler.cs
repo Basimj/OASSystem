@@ -8,6 +8,10 @@ using OAS.Application.Sales.Abstractions;
 using OAS.Application.Sales.Authorization;
 using OAS.Contracts.Sales.Returns;
 using OAS.Domain.Entities.Inventory;
+using OAS.Domain.Accounting;
+using OAS.Domain.Accounting.Entities;
+using OAS.Domain.Accounting.Enums;
+using OAS.Domain.Sales;
 using OAS.Domain.Exceptions;
 using OAS.Domain.Sales.Entities;
 using OAS.Domain.Sales.Enums;
@@ -23,7 +27,10 @@ public sealed class CreateSalesReturnCommandHandler(
     IReadRepository<OpticalJob, Guid> opticalJobs,
     ISequenceNumberGenerator sequences,
     IPermissionChecker permissions,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser,
+    IReadRepository<JournalEntry, Guid> journals,
+    IReadRepository<JournalEntryLine, Guid> journalLines,
+    IReadRepository<CustomerOrder, Guid> orders)
     : IRequestHandler<CreateSalesReturnCommand, Guid>
 {
     public async Task<Guid> Handle(CreateSalesReturnCommand request, CancellationToken ct)
@@ -44,6 +51,21 @@ public sealed class CreateSalesReturnCommandHandler(
         if (request.Request.PostingDate < invoice.PostingDate)
             throw new ConflictException("sales_return_posting_date_invalid", "تاريخ ترحيل المرتجع لا يمكن أن يسبق تاريخ ترحيل الفاتورة الأصلية.");
 
+        var deferred = invoice.Lines.Any(x => x.IsActive && x.RequiresInventory && !x.TotalCostSnapshot.HasValue);
+        IReadOnlyList<JournalEntryLine> deferredCosts = [];
+        if (deferred)
+        {
+            var fulfillment = (await journals.ListAsync(new Specification<JournalEntry>().Where(x =>
+                x.SourceModule == SalesSourceReferences.Module && x.SourceDocumentType == SalesSourceReferences.SalesInvoiceFulfillment &&
+                x.SourceDocumentId == invoice.Id && x.Status == JournalEntryStatus.Posted), ct)).SingleOrDefault();
+            var order = invoice.CustomerOrderId.HasValue ? await orders.GetByIdAsync(invoice.CustomerOrderId.Value, ct) : null;
+            if (fulfillment is null || order?.Status != CustomerOrderStatus.Completed)
+                throw new ConflictException("sales_return_not_delivered", "لا يمكن إنشاء مرتجع مخزني قبل اكتمال التوريد والتسليم؛ استخدم إجراء تصحيح مالي مستقل.");
+            deferredCosts = await journalLines.ListAsync(new Specification<JournalEntryLine>().Where(x =>
+                x.JournalEntryId == fulfillment.Id && x.PostingRole == AccountingPostingRoles.SalesCOGS), ct);
+            if (request.Request.PostingDate < fulfillment.PostingDate)
+                throw new ConflictException("sales_return_before_fulfillment", "تاريخ المرتجع لا يمكن أن يسبق حركة تنفيذ الفاتورة.");
+        }
         var policyReferenceDate = await ResolvePolicyReferenceDateAsync(invoice, ct);
         if (request.Request.ReturnDate < policyReferenceDate)
             throw new ConflictException("sales_return_before_delivery", "تاريخ المرتجع لا يمكن أن يسبق تاريخ التسليم/المرجع التشغيلي للفواتير المباشرة.");
@@ -154,7 +176,9 @@ public sealed class CreateSalesReturnCommandHandler(
             }
 
             var unitCost = source.RequiresInventory
-                ? source.UnitCostSnapshot ?? throw new ConflictException("sales_return_cost_snapshot_missing", "تكلفة سطر الفاتورة الأصلية غير محفوظة ولا يمكن إنشاء المرتجع.")
+                ? source.UnitCostSnapshot ?? (deferredCosts.SingleOrDefault(x => x.SourceDocumentLineId == source.Id) is { } cost
+                    ? cost.DebitAmount / source.Quantity
+                    : throw new ConflictException("sales_return_cost_snapshot_missing", "تكلفة سطر الفاتورة الأصلية غير محفوظة ولا يمكن إنشاء المرتجع."))
                 : (decimal?)null;
             decimal? totalCost = unitCost.HasValue ? Math.Round(unitCost.Value * requested.Quantity, 4) : null;
 

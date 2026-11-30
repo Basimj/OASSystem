@@ -19,6 +19,7 @@ public partial class SalesWorkspaceHost
         if (Workspace.FindTab(tabId) is not null)
             return;
 
+        if (Section == SalesEntityType.SalesInvoices) return;
         Workspace.OpenOrActivateListTab(Section);
         await LoadListAsync(Section);
     }

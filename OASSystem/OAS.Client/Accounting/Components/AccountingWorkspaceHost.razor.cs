@@ -6,6 +6,7 @@ using OAS.Client.Accounting.Workspace;
 using OAS.Client.Common.Feedback.Services;
 using OAS.Client.Printing.Services;
 using OAS.Client.Purchasing.Services;
+using OAS.Client.Sales.Services;
 using OAS.Contracts.Purchasing.Enums;
 using OAS.UiLib.Core.Models.Purchasing;
 using OAS.Client.Services.Http;
@@ -49,6 +50,7 @@ namespace OAS.Client.Accounting.Components;
 public partial class AccountingWorkspaceHost : IDisposable
 {
     [Inject] private IAccountingWorkspaceState Workspace { get; set; } = default!;
+    [Inject] private ISalesClientService SalesService { get; set; } = default!;
     [Inject] private IPurchasingClientService PurchasingService { get; set; } = default!;
     [Inject] private IAccountingClientService AccountingService { get; set; } = default!;
     [Inject] private OasApiClient VoucherFundsApi { get; set; } = default!;
@@ -62,6 +64,8 @@ public partial class AccountingWorkspaceHost : IDisposable
     [Parameter] public string? InitialJournalStatus { get; set; }
     [Parameter] public Guid? InitialPurchaseInvoiceId { get; set; }
     private Guid? _openedFromPurchaseInvoiceId;
+    [Parameter] public Guid? InitialSalesInvoiceId { get; set; }
+    private Guid? _openedFromSalesInvoiceId;
 
     private const int PageSize = 25;
     private bool _isLoading;
@@ -538,6 +542,54 @@ public partial class AccountingWorkspaceHost : IDisposable
             _openedFromPurchaseInvoiceId = InitialPurchaseInvoiceId;
             await OpenPaymentVoucherFromInvoiceAsync(InitialPurchaseInvoiceId.Value);
         }
+        if (Section.Value == AccountingEntityType.ReceiptVouchers && InitialSalesInvoiceId.HasValue &&
+            _openedFromSalesInvoiceId != InitialSalesInvoiceId)
+        {
+            _openedFromSalesInvoiceId = InitialSalesInvoiceId;
+            await OpenReceiptVoucherFromInvoiceAsync(InitialSalesInvoiceId.Value);
+        }
+    }
+
+    private async Task OpenReceiptVoucherFromInvoiceAsync(Guid invoiceId)
+    {
+        try
+        {
+            var invoice = await SalesService.GetSalesInvoiceByIdAsync(invoiceId);
+            if (invoice is null || invoice.Status != OAS.Contracts.Sales.Enums.SalesInvoiceStatus.Posted)
+            {
+                Snackbar.Warning("يجب ترحيل الفاتورة قبل إعداد سند القبض.");
+                return;
+            }
+            var balance = await SalesService.GetSalesInvoicePaymentSummaryAsync(invoiceId);
+            if (balance is null || balance.OutstandingAmount <= 0m)
+            {
+                Snackbar.Info("لا يوجد مبلغ متبقٍ على الفاتورة.");
+                return;
+            }
+            await OpenNewRecord(AccountingEntityType.ReceiptVouchers);
+            if (Workspace.ActiveTab?.Model is not ReceiptVoucherEditor.FormModel model) return;
+            model.Description = $"سداد فاتورة المبيعات {invoice.InvoiceCode}";
+            model.Lines.Clear();
+            model.Lines.Add(new UiVoucherSettlementLinesEditor.EditableSettlementLine
+            {
+                PartyType = UiSettlementPartyKind.Customer,
+                CustomerId = invoice.CustomerId,
+                PartyName = invoice.CustomerName,
+                PartyLookupItem = new UiLookupItem(invoice.CustomerId.ToString("D"), invoice.CustomerName ?? "العميل", invoice.CustomerCode),
+                CurrencyId = invoice.CurrencyId,
+                CurrencyCodeSnapshot = invoice.CurrencyCodeSnapshot,
+                CurrencyLookupItem = new UiLookupItem(invoice.CurrencyId.ToString("D"), invoice.CurrencyCodeSnapshot),
+                Amount = balance.OutstandingAmount,
+                ReferenceType = "SalesInvoice",
+                ReferenceId = invoice.Id,
+                ReferenceNumber = invoice.InvoiceCode,
+                Description = $"سداد فاتورة {invoice.InvoiceCode}"
+            });
+            Workspace.NotifyStateChanged();
+            Snackbar.Info("احفظ ورحّل سند القبض ثم خصصه للفاتورة من تخصيص الدفعات.");
+        }
+        catch (ApiClientException ex) { ShowAccountingError(ex.Error); }
+        catch (Exception) { ApiFeedback.ShowUnexpected(); }
     }
 
     private async Task OpenPaymentVoucherFromInvoiceAsync(Guid invoiceId)

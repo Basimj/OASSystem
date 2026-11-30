@@ -5,6 +5,7 @@ using OAS.Application.Common.Exceptions;
 using OAS.Application.Sales.Abstractions;
 using OAS.Application.Sales.Authorization;
 using OAS.Application.Sales.Services;
+using OAS.Application.Sales.Common;
 using OAS.Contracts.Purchasing.CustomerDemand;
 using OAS.Contracts.Sales.Checkout;
 using OAS.Contracts.Sales.Common;
@@ -59,40 +60,12 @@ public sealed class SalesCheckoutOrchestrator(
         var requestedPlan = (SalesPaymentPlan)(byte)request.PaymentPlan;
         var wasDraft = order.Status == CustomerOrderStatus.Draft;
 
-        if (!wasDraft)
-        {
-            if (order.PaymentPlan != requestedPlan)
-                throw new ConflictException("sales_checkout_payment_plan_locked", "لا يمكن تغيير خطة السداد بعد تأكيد طلب العميل.");
-            if (order.Status == CustomerOrderStatus.Cancelled)
-                throw new ConflictException("sales_checkout_order_cancelled", "طلب العميل ملغى ولا يمكن إتمام البيع عليه.");
-
-            // A confirmed order created through the legacy Orders screen may not have passed
-            // through Checkout yet. If it already has an invoice, the operation is an
-            // idempotent read. Otherwise, fully-available confirmed orders are allowed to
-            // continue from the invoice/posting step instead of silently returning with no invoice.
-            var existingInvoice = await FindInvoiceAsync(order.Id, cancellationToken);
-            if (existingInvoice is not null || order.Status == CustomerOrderStatus.Completed)
-                return await BuildExistingResultAsync(order, cancellationToken);
-
-            // Shortage/production-in-progress states are completed by the fulfillment/lab
-            // workflows. Re-running Checkout must not collect a second advance or duplicate work.
-            if (order.Status is CustomerOrderStatus.AwaitingStock or CustomerOrderStatus.PartiallyAvailable)
-            {
-                // Re-check reservations on an explicit Checkout retry as well. Stock may have
-                // arrived through a transfer, adjustment, or unrelated receipt rather than the
-                // purchasing receipt that originally created this customer demand.
-                await fulfillment.ReconcileOrdersAsync([order.Id], cancellationToken);
-                return await BuildExistingResultAsync(order, cancellationToken);
-            }
-
-            if (order.Status == CustomerOrderStatus.InProduction)
-                return await BuildExistingResultAsync(order, cancellationToken);
-
-            if (order.Status is not (CustomerOrderStatus.Confirmed
-                or CustomerOrderStatus.ReadyForProduction
-                or CustomerOrderStatus.ReadyForDelivery))
-                return await BuildExistingResultAsync(order, cancellationToken);
-        }
+        if (order.Status == CustomerOrderStatus.Cancelled)
+            throw new ConflictException("sales_checkout_order_cancelled", "طلب العميل ملغى.");
+        if (stagedInvoice is not null) return await BuildExistingResultAsync(order, cancellationToken);
+        if (order.Status == CustomerOrderStatus.Completed)
+            throw new ConflictException("sales_checkout_order_completed", "الطلب مكتمل ولا يمكن إصدار فاتورة جديدة.");
+        SalesConcurrency.Ensure(request.RowVersion, order.RowVersion, "طلب العميل");
 
         var customer = await customers.GetByIdAsync(order.CustomerId, cancellationToken)
             ?? throw new NotFoundException(nameof(Customer), order.CustomerId);
@@ -108,11 +81,13 @@ public sealed class SalesCheckoutOrchestrator(
                 "sales_product_price_required",
                 $"لم يتم تحديد سعر بيع للبند رقم {lineWithoutPrice.LineNumber}. أدخل سعر البيع قبل اختيار الدفع الكامل أو الجزئي.");
 
-        if (wasDraft)
-        {
-            var paymentTermDays = requestedPlan == SalesPaymentPlan.AccountCredit ? customer.PaymentTermDays : 0;
-            order.ChangePaymentPlan(requestedPlan, paymentTermDays);
-        }
+        var previousPayment = await settlement.GetPaymentSummaryAsync(order, null, 0m, cancellationToken);
+        if (!wasDraft && previousPayment.ExistingAdvanceBalance > MoneyTolerance && order.PaymentPlan != requestedPlan)
+            throw new ConflictException("sales_checkout_payment_plan_locked", "لا يمكن تغيير خطة السداد لطلب لديه عربون سابق.");
+        var paymentTermDays = requestedPlan == SalesPaymentPlan.AccountCredit ? customer.PaymentTermDays : 0;
+        if (wasDraft) order.ChangePaymentPlan(requestedPlan, paymentTermDays);
+        else order.SetPaymentPlanBeforeInvoicing(requestedPlan, paymentTermDays);
+        orders.Update(order);
 
         if (requestedPlan == SalesPaymentPlan.AccountCredit)
             await ValidateAccountCreditAsync(customer, order, cancellationToken);
@@ -145,28 +120,7 @@ public sealed class SalesCheckoutOrchestrator(
             confirmation = new CustomerOrderConfirmationResult(currentAvailability, order.Status, demandLines);
         }
 
-        var hasShortage = confirmation.Availability.Lines.Any(x => x.ShortageQuantity > 0m);
-        if (hasShortage)
-        {
-            SalesPaymentCollectionResult? advanceCollection = null;
-            if (request.PaymentLines.Count > 0)
-                advanceCollection = await settlement.CreateAdvanceForOrderAsync(order, request.PaymentLines, cancellationToken);
-
-            await unitOfWork.SaveChangesAsync(cancellationToken);
-            var paidNow = ToOrderCurrency(advanceCollection?.BaseAmount ?? 0m, order);
-            var paymentSummary = await settlement.GetPaymentSummaryAsync(order, null, paidNow, cancellationToken);
-            return await BuildResultAsync(
-                order,
-                null,
-                confirmation.Availability,
-                confirmation.DemandLines,
-                advanceCollection is null ? [] : [advanceCollection.ReceiptVoucherId],
-                advanceCollection?.CustomerAdvanceIds ?? [],
-                null,
-                paymentSummary,
-                cancellationToken);
-        }
-
+        var hasShortage = order.Status is CustomerOrderStatus.AwaitingStock or CustomerOrderStatus.PartiallyAvailable || confirmation.Availability.Lines.Any(x => x.ShortageQuantity > 0m);
         var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
         var invoice = await invoiceFromOrder.CreateAsync(order, today, today, null, $"فاتورة طلب العميل {order.OrderCode}", cancellationToken);
         if (invoice.Status == SalesInvoiceStatus.Draft)
@@ -186,6 +140,7 @@ public sealed class SalesCheckoutOrchestrator(
         if (invoice.Status != SalesInvoiceStatus.Posted)
             throw new ConflictException("sales_checkout_invoice_not_posted", "تعذر ترحيل فاتورة المبيعات لإكمال عملية البيع.");
 
+        hasShortage = invoice.Lines.Any(x => x.IsActive && x.RequiresInventory && !x.TotalCostSnapshot.HasValue);
         await settlement.ApplyAdvancesToInvoiceAsync(order, invoice, cancellationToken);
 
         SalesPaymentCollectionResult? receiptCollection = null;
@@ -193,11 +148,11 @@ public sealed class SalesCheckoutOrchestrator(
             receiptCollection = await settlement.CreateReceiptForInvoiceAsync(invoice, request.PaymentLines, cancellationToken);
 
         Guid? opticalJobId = null;
-        if (order.RequiresProduction)
+        if (!hasShortage && order.RequiresProduction)
         {
             opticalJobId = await opticalProduction.EnsureJobAsync(order, invoice.Id, cancellationToken);
         }
-        else if (order.Status == CustomerOrderStatus.Confirmed)
+        else if (!hasShortage && order.Status == CustomerOrderStatus.Confirmed)
         {
             order.MarkReadyForDelivery();
             orders.Update(order);

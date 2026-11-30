@@ -35,15 +35,33 @@
             <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
         </button>
         <div id="@_popoverId" class="ui-lookup__popover" popover="auto" role="dialog"
-             aria-label="@(string.IsNullOrWhiteSpace(Label) ? "اختيار عنصر" : $"اختيار {Label}")" dir="rtl">
+             aria-label="@(_creating ? CreateTitle : ResolvedPopoverTitle)" dir="rtl">
             <div class="ui-lookup__popover-header">
-                <strong>@(string.IsNullOrWhiteSpace(Label) ? "اختر عنصرًا" : $"اختر {Label}")</strong>
+                <strong>@(_creating ? CreateTitle : ResolvedPopoverTitle)</strong>
                 <button type="button" class="ui-lookup__popover-close" popovertarget="@_popoverId"
                         popovertargetaction="hide" aria-label="إغلاق القائمة">×</button>
             </div>
-            <input type="search" class="ui-lookup__popover-search" value="@_query" autofocus
-                   placeholder="@Placeholder" aria-label="البحث في @Label" autocomplete="off"
-                   @oninput="HandlePopoverInputAsync" />
+            @if (_creating && CreateContent is not null)
+            {
+                @CreateContent(new UiLookupCreateContext(CompleteCreateAsync, ReturnToSearchAsync))
+            }
+            else
+            {
+            @if (CreateContent is not null)
+            {
+                <div class="ui-lookup__search-row">
+                    <input type="search" class="ui-lookup__popover-search" value="@_query" autofocus
+                           placeholder="@Placeholder" aria-label="البحث في @Label" autocomplete="off"
+                           @oninput="HandlePopoverInputAsync" />
+                    <button type="button" class="ui-lookup__create-button" @onclick="BeginCreate"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> جديد</button>
+                </div>
+            }
+            else
+            {
+                <input type="search" class="ui-lookup__popover-search" value="@_query" autofocus
+                       placeholder="@Placeholder" aria-label="البحث في @Label" autocomplete="off"
+                       @oninput="HandlePopoverInputAsync" />
+            }
             <div class="ui-lookup__popover-options" tabindex="0" role="group" aria-label="خيارات @Label"
                  @onwheel:stopPropagation="true" @ontouchmove:stopPropagation="true">
                 @if (_loading)
@@ -89,6 +107,7 @@
                             class="ui-lookup__popover-clear" @onclick="ClearAsync">مسح الاختيار</button>
                 }
             </div>
+            }
         </div>
     }
     else
@@ -201,6 +220,35 @@
     [Parameter] public int DebounceMilliseconds { get; set; } = 250;
     [Parameter] public int MinimumSearchLength { get; set; } = 0;
     [Parameter] public bool UsePopover { get; set; }
+    [Parameter] public string? PopoverTitle { get; set; }
+    [Parameter] public RenderFragment<UiLookupCreateContext>? CreateContent { get; set; }
+    [Parameter] public string CreateTitle { get; set; } = "إضافة عنصر";
+    private bool _creating;
+
+    private void BeginCreate()
+    {
+        if (Disabled || CreateContent is null) return;
+        Interlocked.Increment(ref _searchVersion);
+        _searchCts?.Cancel();
+        _creating = true;
+    }
+
+    private Task ReturnToSearchAsync()
+    {
+        _creating = false;
+        return QueueSearchAsync(_query);
+    }
+
+    private async Task CompleteCreateAsync(UiLookupItem item)
+    {
+        if (_disposed || Disabled) return;
+        _creating = false;
+        await SelectAsync(item);
+        if (!_disposed) await InvokeAsync(StateHasChanged);
+    }
+    private string ResolvedPopoverTitle => string.IsNullOrWhiteSpace(PopoverTitle)
+        ? (string.IsNullOrWhiteSpace(Label) ? "اختر عنصرًا" : $"اختر {Label}")
+        : PopoverTitle;
     [Parameter] public int PageSize { get; set; } = 30;
     [Parameter] public Func<string, int, CancellationToken, Task<IReadOnlyList<UiLookupItem>>>? SearchPageAsync { get; set; }
 
@@ -246,6 +294,7 @@
 
     private Task OpenPopoverAsync()
     {
+        _creating = false;
         // Always start with all available items rather than searching with a selected item's name.
         _query = string.Empty;
         return QueueSearchAsync(string.Empty);

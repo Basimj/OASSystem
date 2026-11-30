@@ -31,7 +31,7 @@ public sealed class CustomerOrderFulfillmentService(
 
     public async Task ReconcileOrdersAsync(
         IReadOnlyCollection<Guid> customerOrderIds,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, string? receiptPostedBy = null)
     {
         foreach (var orderId in customerOrderIds.Where(x => x != Guid.Empty).Distinct())
         {
@@ -39,6 +39,9 @@ public sealed class CustomerOrderFulfillmentService(
                 ?? throw new NotFoundException("CustomerOrder", orderId);
 
             if (order.Status is CustomerOrderStatus.Draft or CustomerOrderStatus.Cancelled or CustomerOrderStatus.Completed or CustomerOrderStatus.InProduction or CustomerOrderStatus.ReadyForDelivery)
+                continue;
+
+            if (_completeCommercialWorkflow && await invoiceFromOrder.HasFulfilledInvoiceAsync(order.Id, cancellationToken))
                 continue;
 
             var status = await stock.ReserveForOrderAsync(order, cancellationToken);
@@ -57,7 +60,8 @@ public sealed class CustomerOrderFulfillmentService(
 
             // A manually staged invoice must remain under its own Confirm/Post buttons,
             // even after a new purchase receipt makes the order ready. Never auto-post it.
-            if (await invoiceFromOrder.HasUnpostedInvoiceAsync(order.Id, cancellationToken))
+            if (await invoiceFromOrder.HasUnpostedInvoiceAsync(order.Id, cancellationToken) ||
+                !await invoiceFromOrder.HasPostedInvoiceAsync(order.Id, cancellationToken))
                 continue;
 
             // Once all materials are available, finalize the commercial document exactly once.
@@ -81,6 +85,11 @@ public sealed class CustomerOrderFulfillmentService(
             if (invoice.Status == SalesInvoiceStatus.Confirmed)
             {
                 await invoicePosting.PostAsync(invoice, cancellationToken);
+            }
+            else if (invoice.Status == SalesInvoiceStatus.Posted)
+            {
+                // Financial posting already completed. Issue real stock and book its cost separately.
+                await invoicePosting.CompleteDeferredInventoryAsync(invoice, cancellationToken, receiptPostedBy);
             }
 
             if (invoice.Status != SalesInvoiceStatus.Posted)

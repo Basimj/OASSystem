@@ -52,6 +52,12 @@ public sealed class SalesReturnAccountingPostingService(
 
         var sourceLines = await journalLines.ListAsync(new Specification<JournalEntryLine>()
             .Where(x => x.JournalEntryId == invoice.JournalEntryId.Value), cancellationToken);
+        var fulfillmentIds = (await journals.ListAsync(new Specification<JournalEntry>().Where(x =>
+            x.SourceModule == SalesSourceReferences.Module && x.SourceDocumentType == SalesSourceReferences.SalesInvoiceFulfillment &&
+            x.SourceDocumentId == invoice.Id && x.Status == JournalEntryStatus.Posted), cancellationToken)).Select(x => x.Id).ToArray();
+        if (fulfillmentIds.Length > 0)
+            sourceLines = sourceLines.Concat(await journalLines.ListAsync(new Specification<JournalEntryLine>().Where(x =>
+                fulfillmentIds.Contains(x.JournalEntryId)), cancellationToken)).ToArray();
         if (sourceLines.Count == 0)
             throw new ConflictException("sales_return_source_journal_lines_missing", "لا توجد أسطر قيد للفاتورة الأصلية.");
 

@@ -44,6 +44,32 @@ public sealed class SalesInvoiceDomainTests
     }
 
     [Test]
+    public void LinkedInvoice_CanPostFinanciallyBeforeStock_AndCannotChangeAfterPosting()
+    {
+        var invoice = CreateOrderInvoice(Guid.NewGuid());
+        var line = CreateInventoryLine(invoice.Id, 1, 2m, 75m);
+        invoice.AddLine(line);
+        invoice.Confirm(DateTimeOffset.UtcNow, "tester");
+        invoice.SetJournalEntry(Guid.NewGuid());
+        invoice.Post(DateTimeOffset.UtcNow, "tester", deferInventory: true);
+        Assert.That(invoice.Status, Is.EqualTo(SalesInvoiceStatus.Posted));
+        Assert.That(line.TotalCostSnapshot, Is.Null);
+        Assert.That(invoice.TotalAmount, Is.EqualTo(150m));
+        Assert.Throws<DomainException>(() => invoice.SetLineCostSnapshot(line.Id, 40m, 80m));
+        Assert.Throws<DomainException>(() => invoice.UpdateLinePricing(line.Id, 2m, 75m, 60m, SalesDiscountType.None, null, null));
+    }
+
+    [Test]
+    public void DirectInvoice_CannotUseDeferredInventoryWithoutAnOrder()
+    {
+        var invoice = CreateInvoice();
+        invoice.AddLine(CreateInventoryLine(invoice.Id, 1, 1m, 75m));
+        invoice.Confirm(DateTimeOffset.UtcNow, "tester");
+        invoice.SetJournalEntry(Guid.NewGuid());
+        Assert.Throws<DomainException>(() => invoice.Post(DateTimeOffset.UtcNow, "tester", deferInventory: true));
+    }
+
+    [Test]
     public void ConfirmedInvoice_CannotChangeFinancialHeader()
     {
         var invoice = CreateInvoice();

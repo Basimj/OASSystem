@@ -211,6 +211,20 @@
             document.addEventListener('scroll', reposition, true);
         })();
     </script>
+    <script>
+        (() => {
+            const matches = el => el instanceof HTMLInputElement && el.matches('input[data-invoice-select]') && !el.disabled && !el.readOnly;
+            document.addEventListener('focusin', e => {
+                if (matches(e.target)) e.target.select();
+            });
+            document.addEventListener('mousedown', e => {
+                if (e.button !== 0 || !matches(e.target)) return;
+                e.preventDefault();
+                e.target.focus();
+                e.target.select();
+            });
+        })();
+    </script>
     <script src="_framework/blazor.web.js" autostart="false"></script>
     <script>
         (async () => {
