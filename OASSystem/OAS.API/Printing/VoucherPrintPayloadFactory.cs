@@ -549,7 +549,7 @@ public sealed class VoucherPrintPayloadFactory(
 
     private object Company() => new
     {
-        Name = configuration["Application:Name"] ?? "OAS SYSTEM",
+        Name = configuration["Application:Name"] ?? "SORA ERP",
         Address = configuration["Application:Address"] ?? string.Empty,
         Phone = configuration["Application:Phone"] ?? string.Empty,
         CommercialRegistration = configuration["Application:CommercialRegistration"] ?? string.Empty,

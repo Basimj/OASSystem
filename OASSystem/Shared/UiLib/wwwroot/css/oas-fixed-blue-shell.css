@@ -272,3 +272,28 @@
     --oas-sidebar-wave-top-height:22px;
     --oas-sidebar-wave-bottom-height:88px;
 }
+
+
+/* SORA ERP — approved symbol and high-contrast horizontal wordmark. */
+.oas-shell.oas-fixed-blue .oas-sidebar-toolbar .oas-sidebar-brand--sora {
+    direction:ltr; justify-content:center; gap:7px;
+}
+.oas-shell.oas-fixed-blue .oas-sidebar-toolbar .oas-sidebar-brand--sora .oas-sidebar-brand__logo {
+    width:43px; height:48px; flex:0 0 43px; object-fit:contain;
+    background:transparent; border:0; box-shadow:none; border-radius:0;
+}
+.oas-shell.oas-fixed-blue .oas-sidebar-toolbar .oas-sidebar-brand--sora .oas-sidebar-brand__name {
+    flex:0 1 auto; font-family:Arial,sans-serif; font-size:clamp(15px,calc(20px * var(--oas-ui-font-scale,1)),22px);
+    font-weight:900; letter-spacing:-.65px; text-align:left; white-space:nowrap;
+    color:var(--oas-brand-on) !important;
+}
+.oas-shell.oas-fixed-blue .oas-sidebar-brand--sora .oas-sidebar-brand__erp {
+    color:color-mix(in srgb,var(--oas-brand-light) 68%,white) !important;
+}
+.oas-shell.oas-fixed-blue[data-sidebar-collapsed="true"] .oas-sidebar-toolbar .oas-sidebar-brand--sora .oas-sidebar-brand__name {display:none;}
+.oas-shell.oas-fixed-blue[data-sidebar-collapsed="true"] .oas-sidebar-toolbar .oas-sidebar-brand--sora .oas-sidebar-brand__logo {
+    width:31px;height:34px;flex-basis:31px;
+}
+.sora-login-brand {min-width:0;display:grid;align-items:stretch;}
+.sora-login-brand .ui-picture-box {background:#fff;}
+.sora-login-brand .ui-picture-box img {object-fit:contain;max-height:320px;padding:18px;box-sizing:border-box;}

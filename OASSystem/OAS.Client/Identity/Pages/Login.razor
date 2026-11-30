@@ -11,7 +11,7 @@
 @inject IApiFeedbackService ApiFeedback
 @inject IUiSnackbarService Snackbar
 
-<PageTitle>@L["Login_Title"]</PageTitle>
+<PageTitle>@L["Login_Title"] | SORA ERP</PageTitle>
 
 <UiPage Placement="PagePlacement.Center">
     <UiCard Width="SurfaceWidth.Medium">
@@ -41,7 +41,9 @@
                 </UiStackLayout>
             </UiForm>
 
-            <UiPictureBox Alt="@L["Login_SystemImage"]" FallbackText="OAS" />
+            <div class="sora-login-brand">
+                <UiPictureBox Src="_content/OAS.UiLib/images/branding/sora-logo.png" Alt="SORA ERP" FallbackText="SORA ERP" />
+            </div>
         </UiGrid>
     </UiCard>
 </UiPage>

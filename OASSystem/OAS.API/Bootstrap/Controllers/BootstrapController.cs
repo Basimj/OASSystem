@@ -9,7 +9,7 @@ namespace OAS.API.Bootstrap.Controllers;
 [Route("api/bootstrap")]
 public sealed class BootstrapController(IConfiguration configuration) : ControllerBase
 {
-    private const string FallbackSystemName = "OAS";
+    private const string FallbackSystemName = "SORA ERP";
     private const string FallbackCulture = "ar";
 
     [HttpGet]

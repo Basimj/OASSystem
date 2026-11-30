@@ -4,7 +4,7 @@
 
 @{
     var defaultCulture = Configuration["Localization:DefaultCulture"] ?? "ar";
-    var systemName = Configuration["Application:Name"] ?? "OAS";
+    var systemName = Configuration["Application:Name"] ?? "SORA ERP";
 }
 
 <!DOCTYPE html>
@@ -17,6 +17,7 @@
     <meta http-equiv="Expires" content="0" />
     <base href="/" />
     <title>@systemName</title>
+    <link rel="icon" type="image/x-icon" href="_content/OAS.UiLib/images/branding/sora-favicon.ico" />
     @* Static styles are requested in parallel, in a deterministic cascade order.
        The generated client stylesheet imports UiLib scoped styles automatically. *@
     <link rel="stylesheet" href="@Assets["_content/OAS.UiLib/lib/bootstrap/css/bootstrap.min.css"]" />

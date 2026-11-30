@@ -8,7 +8,7 @@ public partial class OasTopHeader : IDisposable
     private readonly CancellationTokenSource _clockCancellation = new();
     private bool _accountMenuOpen;
 
-    [Parameter] public string SystemName { get; set; } = "OAS System";
+    [Parameter] public string SystemName { get; set; } = "SORA ERP";
     [Parameter] public string? SystemLogoUrl { get; set; }
     [Parameter] public string DatabaseName { get; set; } = "Default";
     [Parameter] public string ConnectionStatus { get; set; } = "متصل";

@@ -53,7 +53,7 @@ public partial class OasMainShell : IAsyncDisposable
     [Parameter, EditorRequired] public IReadOnlyList<UiShellModuleItem> Modules { get; set; } = [];
     [Parameter] public IReadOnlyList<UiShellNavigationGroup> NavigationGroups { get; set; } = [];
     [Parameter] public bool IsAdministrator { get; set; }
-    [Parameter] public string SystemName { get; set; } = "OAS System";
+    [Parameter] public string SystemName { get; set; } = "SORA ERP";
     [Parameter] public string? SystemLogoUrl { get; set; }
     [Parameter] public string DatabaseName { get; set; } = "Default";
     [Parameter] public string ConnectionStatus { get; set; } = "متصل";
