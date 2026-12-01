@@ -158,11 +158,11 @@
             </UiDialog>
         </div>
     }
-    @if (_allocationModel is not null && CanAllocateInvoices)
+    @if (_allocationModel is { } allocationModel && CanAllocateInvoices)
     {
         <div class="rv-entry-backdrop rv-entry-allocation">
             <UiDialog Title="تخصيص سند القبض" Size="UiDialogSize.Large" OnClose="CloseAllocation">
-                <PaymentAllocationEditor @ref="_allocationEditor" Model="@_allocationModel" IsEditable="true" IsNew="true" LockVoucher="true" OnAllocationsChanged="AllocationChangedAsync" OnOpenAllocation="OpenAllocationDetailAsync" OnCancel="CloseAllocation" />
+                <PaymentAllocationEditor @key="allocationModel" @ref="_allocationEditor" Model="@allocationModel" IsEditable="true" IsNew="true" LockVoucher="true" OnAllocationsChanged="AllocationChangedAsync" OnOpenAllocation="OpenAllocationDetailAsync" OnCancel="CloseAllocation" />
             </UiDialog>
         </div>
     }
@@ -203,6 +203,7 @@
     private bool _reviewOpen;
     private PaymentAllocationEditor.FormModel? _allocationModel;
     private PaymentAllocationEditor? _allocationEditor;
+    private bool _allocationChanged;
     private bool CanAllocateInvoices => AllowAllocation && VoucherId.HasValue && Model.Lines.Any(l => l.CustomerId.HasValue) && Model.Status == ReceiptVoucherStatus.Posted && Model.ReversalJournalId is null;
     private (Guid? Id, string Version, ReceiptVoucherStatus Status, bool Allowed) _allocationKey;
     private decimal? _allocatedBase;
@@ -225,7 +226,7 @@
     {
         var key = (VoucherId, Model.RowVersion, Model.Status, AllowAllocation);
         if (key == _allocationKey) return;
-        if (key.Item1 != _allocationKey.Id) { _allocationModel = null; _reviewOpen = false; }
+        if (key.Item1 != _allocationKey.Id) { _allocationModel = null; _allocationEditor = null; _allocationChanged = false; _reviewOpen = false; }
         _allocationKey = key;
         await LoadAllocatedBaseAsync();
     }
@@ -257,23 +258,30 @@
     private void OpenAllocation()
     {
         if (!CanAllocateInvoices) return;
+        _allocationChanged = false;
         _allocationModel = new PaymentAllocationEditor.FormModel { InitialVoucherId = VoucherId, PaymentSourceType = PaymentSourceType.ReceiptVoucher, TargetDocumentType = AllocationTargetDocumentType.SalesInvoice };
     }
-    private void CloseAllocation()
+    private async Task CloseAllocation()
     {
+        if (_allocationModel is null) return;
         if (_allocationEditor?.HasUnfinishedWork == true) { Snackbar.Warning("احفظ التخصيصات المحددة أو ألغها قبل إغلاق النافذة."); return; }
+        var refresh = _allocationChanged;
+        _allocationChanged = false;
         _allocationModel = null; _allocationEditor = null;
+        if (refresh)
+        {
+            // Close the modal before reloading the document and list, only once per session.
+            _allocatedBase = null;
+            await LoadAllocatedBaseAsync();
+            await OnAllocationsChanged.InvokeAsync();
+        }
     }
     private async Task OpenAllocationDetailAsync(Guid id)
     {
-        CloseAllocation();
+        await CloseAllocation();
         if (_allocationModel is null) await OnOpenAllocation.InvokeAsync(id);
     }
-    private async Task AllocationChangedAsync()
-    {
-        await LoadAllocatedBaseAsync();
-        await OnAllocationsChanged.InvokeAsync();
-    }
+    private void AllocationChangedAsync() => _allocationChanged = true;
     [Parameter] public FormModel Model { get; set; } = new();
     [Parameter] public bool IsEditable { get; set; }
     [Parameter] public bool IsNew { get; set; }

@@ -841,6 +841,7 @@ public partial class AccountingWorkspaceHost : IDisposable
 
     private PaymentAllocationEditor.FormModel? _voucherAllocationModel;
     private PaymentAllocationEditor? _voucherAllocationEditor;
+    private bool _voucherAllocationChanged;
 
     private Task OpenAllocationForActiveVoucherAsync()
     {
@@ -853,6 +854,7 @@ public partial class AccountingWorkspaceHost : IDisposable
     {
         if (Section is not (AccountingEntityType.ReceiptVouchers or AccountingEntityType.PaymentVouchers)) return Task.CompletedTask;
         var source = Section == AccountingEntityType.ReceiptVouchers ? PaymentSourceType.ReceiptVoucher : PaymentSourceType.PaymentVoucher;
+        _voucherAllocationChanged = false;
         _voucherAllocationModel = new PaymentAllocationEditor.FormModel
         {
             InitialVoucherId = id,
@@ -862,19 +864,29 @@ public partial class AccountingWorkspaceHost : IDisposable
         return Task.CompletedTask;
     }
 
+    private Task VoucherModalAllocationsChangedAsync()
+    {
+        if (_voucherAllocationModel?.PaymentSourceType != PaymentSourceType.ReceiptVoucher)
+            return RefreshAllocationListAfterChangeAsync();
+        _voucherAllocationChanged = true;
+        return Task.CompletedTask;
+    }
+
     private async Task CloseVoucherAllocationAsync()
     {
+        if (_voucherAllocationModel is null) return;
         if (_voucherAllocationEditor is not null && !await _voucherAllocationEditor.CanCloseAsync()) return;
+        var refresh = _voucherAllocationChanged;
+        _voucherAllocationChanged = false;
         _voucherAllocationModel = null;
         _voucherAllocationEditor = null;
+        if (refresh) await RefreshAllocationListAfterChangeAsync();
     }
 
     private async Task OpenVoucherAllocationHistoryAsync(Guid id)
     {
-        if (_voucherAllocationEditor is not null && !await _voucherAllocationEditor.CanCloseAsync()) return;
-        _voucherAllocationModel = null;
-        _voucherAllocationEditor = null;
-        await OpenExistingAllocationAsync(id);
+        await CloseVoucherAllocationAsync();
+        if (_voucherAllocationModel is null) await OpenExistingAllocationAsync(id);
     }
 
     private Task OpenExistingAllocationAsync(Guid id) =>

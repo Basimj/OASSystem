@@ -17,6 +17,7 @@ public partial class AccountingWorkspaceHost
     private bool _receiptDirectoryFailed;
     private PaymentAllocationEditor.FormModel? _receiptRowAllocation;
     private PaymentAllocationEditor? _receiptRowAllocationEditor;
+    private bool _receiptRowAllocationChanged;
     private bool _receiptFiltersOpen;
     private bool ReceiptDirectoryIsBusy => _receiptDirectoryBusy || _isLoading;
 
@@ -105,20 +106,27 @@ public partial class AccountingWorkspaceHost
         if (voucher is null || voucher.Status != ReceiptVoucherStatus.Posted ||
             !_receiptDirectoryAmounts.TryGetValue(id, out var amount) || amount.IsReversed || !amount.HasPostedJournal ||
             !voucher.Lines.Any(l => l.CustomerId.HasValue)) return Task.CompletedTask;
+        _receiptRowAllocationChanged = false;
         _receiptRowAllocation = new() { InitialVoucherId = id, PaymentSourceType = PaymentSourceType.ReceiptVoucher, TargetDocumentType = AllocationTargetDocumentType.SalesInvoice };
         return Task.CompletedTask;
     }
 
-    private void CloseReceiptRowAllocation()
+    private void MarkReceiptRowAllocationChanged() => _receiptRowAllocationChanged = true;
+
+    private async Task CloseReceiptRowAllocation()
     {
+        if (_receiptRowAllocation is null) return;
         if (_receiptRowAllocationEditor?.HasUnfinishedWork == true) { Snackbar.Warning("احفظ التخصيصات المحددة أو ألغها قبل إغلاق النافذة."); return; }
+        var refresh = _receiptRowAllocationChanged;
+        _receiptRowAllocationChanged = false;
         _receiptRowAllocation = null;
         _receiptRowAllocationEditor = null;
+        if (refresh) await RefreshAllocationListAfterChangeAsync();
     }
 
     private async Task OpenReceiptRowAllocationDetailAsync(Guid id)
     {
-        CloseReceiptRowAllocation();
+        await CloseReceiptRowAllocation();
         if (_receiptRowAllocation is null) await OpenExistingAllocationAsync(id);
     }
 

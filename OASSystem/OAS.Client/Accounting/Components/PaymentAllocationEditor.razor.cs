@@ -49,6 +49,8 @@ public partial class PaymentAllocationEditor
     [Parameter] public EventCallback OnCancel { get; set; }
     private string _compactSearch = "";
     private bool _compactBalanceReady;
+    private bool _compactNeedsRefresh;
+    private readonly Dictionary<Guid, decimal?> _compactTargetRates = new();
     private bool CompactReceipt => LockVoucher && IsNew && IsReceipt;
     private IEnumerable<SourceLine> CompactEligibleLines => EligibleLines;
     private IEnumerable<InvoiceRow> CompactInvoices => _invoiceRows.Where(x => string.IsNullOrWhiteSpace(_compactSearch) || x.Code.Contains(_compactSearch.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -149,9 +151,9 @@ public partial class PaymentAllocationEditor
         public string Currency { get; init; } = "";
         public decimal Rate { get; init; }
         public decimal Total { get; init; }
-        public decimal Paid { get; init; }
-        public decimal Outstanding { get; init; }
-        public decimal MaxSourceAmount { get; init; }
+        public decimal Paid { get; set; }
+        public decimal Outstanding { get; set; }
+        public decimal MaxSourceAmount { get; set; }
         public decimal Amount { get; set; }
         public bool Saved { get; set; }
         public string? RequestKey { get; set; }
@@ -163,6 +165,12 @@ public partial class PaymentAllocationEditor
     private decimal ProgressPercent => SelectedLine is { Available: > 0m } line
         ? Math.Min(100m, Math.Max(0m, 100m * PendingTotal / line.Available)) : 0m;
     private static string Amount(decimal value) => value.ToString(value == Math.Round(value, 2) ? "N2" : "N4");
+    // HTML number values must use ASCII digits and a dot, regardless of the UI culture.
+    private static string InputAmount(decimal value) => value.ToString("0.############################", System.Globalization.CultureInfo.InvariantCulture);
+    private string RemainingInSourceCurrency(InvoiceRow row) => SelectedLine is not { } source ||
+        (source.CurrencyId != row.CurrencyId && row.Rate <= 0m)
+        ? "—" : $"{Amount(row.MaxSourceAmount)} {source.Currency}";
+
 
     protected override async Task OnParametersSetAsync()
     {
@@ -422,6 +430,8 @@ public partial class PaymentAllocationEditor
         }
         _selectedLineId = line.Id;
         _compactBalanceReady = false;
+        _compactTargetRates.Clear();
+        _compactNeedsRefresh = false;
         _compactSearch = "";
         _invoiceRows.Clear();
         _invoiceLookupValue = null;
@@ -476,8 +486,9 @@ public partial class PaymentAllocationEditor
             {
                 var remaining = invoice.PaymentSummary.OutstandingAmount;
                 if (remaining <= 0m) continue;
+                var targetRate = await ResolveInvoicePreviewRateAsync(source, invoice.CurrencyId, invoice.ExchangeRate);
                 AddInvoice(source, invoice.Id, invoice.InvoiceCode, invoice.InvoiceDate,
-                    invoice.CurrencyId, invoice.CurrencyCodeSnapshot, invoice.ExchangeRate,
+                    invoice.CurrencyId, invoice.CurrencyCodeSnapshot, targetRate,
                     invoice.TotalAmount, invoice.PaymentSummary.PaidAmount + invoice.PaymentSummary.ReturnedAmount, remaining);
             }
             if (!page.HasNextPage) return;
@@ -502,8 +513,9 @@ public partial class PaymentAllocationEditor
             {
                 var remaining = invoice.PaymentSummary.OutstandingAmount;
                 if (remaining <= 0m) continue;
+                var targetRate = await ResolveInvoicePreviewRateAsync(source, invoice.CurrencyId, invoice.ExchangeRate);
                 AddInvoice(source, invoice.Id, invoice.InvoiceCode, invoice.InvoiceDate,
-                    invoice.CurrencyId, invoice.CurrencyCodeSnapshot, invoice.ExchangeRate,
+                    invoice.CurrencyId, invoice.CurrencyCodeSnapshot, targetRate,
                     invoice.TotalAmount, invoice.PaymentSummary.PaidAmount + invoice.PaymentSummary.ReturnedAmount, remaining);
             }
             if (page.HasNextPage)
@@ -528,14 +540,33 @@ public partial class PaymentAllocationEditor
         }
     }
 
+    private async Task<decimal> ResolveInvoicePreviewRateAsync(SourceLine source, Guid currencyId, decimal historicalRate)
+    {
+        if (!CompactReceipt || source.CurrencyId == currencyId) return historicalRate;
+        if (!_compactTargetRates.TryGetValue(currencyId, out var rate))
+        {
+            // Match SalesPaymentAllocationTargetValidator: current UTC accounting-date target rate.
+            try
+            {
+                var effective = await Accounting.GetEffectiveExchangeRateAsync(currencyId,
+                    DateOnly.FromDateTime(DateTime.UtcNow), ExchangeRateType.Accounting);
+                rate = effective is { Rate: > 0m } ? effective.Rate : null;
+            }
+            catch (Exception) { rate = null; }
+            _compactTargetRates[currencyId] = rate;
+        }
+        // An unknown rate is never silently substituted with the historical invoice rate.
+        return rate ?? 0m;
+    }
+
+    private static decimal SourceEquivalent(SourceLine source, Guid currencyId, decimal targetRate, decimal outstanding) =>
+        source.CurrencyId == currencyId ? outstanding : source.ExchangeRate > 0m && targetRate > 0m
+            ? Math.Floor(outstanding * targetRate / source.ExchangeRate * 10000m) / 10000m : 0m;
+
     private void AddInvoice(SourceLine source, Guid id, string code, DateOnly date, Guid currencyId,
         string? currency, decimal targetRate, decimal total, decimal paid, decimal outstanding)
     {
-        var max = source.CurrencyId == currencyId
-            ? outstanding
-            : source.ExchangeRate > 0m && targetRate > 0m
-                ? Math.Floor(outstanding * targetRate / source.ExchangeRate * 10000m) / 10000m
-                : 0m;
+        var max = SourceEquivalent(source, currencyId, targetRate, outstanding);
         _invoiceRows.Add(new InvoiceRow
         {
             Id = id, Code = code, Date = date, CurrencyId = currencyId, Currency = currency ?? "—",
@@ -568,7 +599,7 @@ public partial class PaymentAllocationEditor
             return;
         }
         invoice.RequestKey = null;
-        if (!decimal.TryParse(value, System.Globalization.NumberStyles.Number,
+        if (!decimal.TryParse(value, System.Globalization.NumberStyles.AllowDecimalPoint | System.Globalization.NumberStyles.AllowLeadingSign,
                 System.Globalization.CultureInfo.InvariantCulture, out var amount)) amount = 0m;
         invoice.Amount = Math.Max(0m, amount);
         if (invoice.Amount > invoice.MaxSourceAmount)
@@ -618,6 +649,17 @@ public partial class PaymentAllocationEditor
                     {
                         _selectedAllocations.Add(created);
                         source.Applied += created.AllocatedAmount;
+                        if (CompactReceipt)
+                        {
+                            // Use the server-confirmed target amount, not a client FX estimate.
+                            if (created.TargetDocumentAmount is decimal settled && settled > 0m)
+                            {
+                                invoice.Paid += settled;
+                                invoice.Outstanding = Math.Max(0m, invoice.Outstanding - settled);
+                                invoice.MaxSourceAmount = SourceEquivalent(source, invoice.CurrencyId, invoice.Rate, invoice.Outstanding);
+                            }
+                            else _compactNeedsRefresh = true;
+                        }
                     }
                     successCount++;
                 }
@@ -638,8 +680,30 @@ public partial class PaymentAllocationEditor
             await ShowNoticeAsync(UiOperationStatus.Warning, "حفظ جزئي", failureMessage);
         else if (successCount > 0)
         {
-            await SelectLineAsync(source);
-            await ShowNoticeAsync(UiOperationStatus.Success, "تم حفظ التخصيصات", $"حُفظ {successCount} تخصيص بنجاح.");
+            if (CompactReceipt)
+            {
+                // The confirmed POST responses already updated source/history/invoice balances.
+                // Do not reload all invoices or the directory on every successful save.
+                if (_compactNeedsRefresh) _balancesVerified = false;
+                if (_balancesVerified)
+                {
+                    _invoiceRows.RemoveAll(row => row.Saved && row.Outstanding <= 0m);
+                    foreach (var saved in _invoiceRows.Where(row => row.Saved))
+                    {
+                        saved.Saved = false;
+                        saved.Amount = 0m;
+                        saved.RequestKey = null;
+                    }
+                }
+                if (source.Available <= 0m) _showHistory = true;
+                await ShowNoticeAsync(UiOperationStatus.Success, "تم حفظ التخصيصات",
+                    $"حُفظ {successCount} تخصيص بنجاح." + (_balancesVerified ? "" : " حدّث الأرصدة قبل تخصيص مبالغ أخرى."));
+            }
+            else
+            {
+                await SelectLineAsync(source);
+                await ShowNoticeAsync(UiOperationStatus.Success, "تم حفظ التخصيصات", $"حُفظ {successCount} تخصيص بنجاح.");
+            }
         }
     }
 

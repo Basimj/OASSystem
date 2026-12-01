@@ -66,22 +66,23 @@
                 }
                 else
                 {
-                    <table class="oas-allocation__table"><thead><tr><th>اختيار</th><th>رقم الفاتورة</th><th>التاريخ</th><th>العملة</th><th>إجمالي الفاتورة</th><th>المسوّى سابقًا</th><th>المتبقي</th><th>التخصيص (@(SelectedLine?.Currency))</th></tr></thead><tbody>
+                    <table class="oas-allocation__table"><thead><tr><th>اختيار</th><th>رقم الفاتورة</th><th>التاريخ</th><th>العملة</th><th>إجمالي الفاتورة</th><th>المسوّى سابقًا</th><th title="المتبقي بعملة الفاتورة">المتبقي (الفاتورة)</th><th title="المتبقي بعملة السند / الدفعة المختارة">المتبقي (@(SelectedLine?.Currency ?? "السند"))</th><th>التخصيص (@(SelectedLine?.Currency))</th></tr></thead><tbody>
                     @foreach (var invoice in CompactInvoices)
                     {
                         <tr @key="invoice.Id" class="@(invoice.Amount > 0m ? "is-selected" : "")">
-                            <td><input type="checkbox" checked="@(invoice.Amount > 0m)" disabled="@(_busy || _loadingInvoices || invoice.Saved || invoice.RequestKey is not null)" @onchange="e => ToggleInvoice(invoice, e.Value is true)" aria-label="@($"تخصيص الفاتورة {invoice.Code}")" /></td>
-                            <td><strong>@invoice.Code</strong>@if (invoice.Saved) { <small> تم الحفظ</small> }</td><td><bdi>@invoice.Date.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)</bdi></td><td>@invoice.Currency</td><td>@Amount(invoice.Total)</td><td>@Amount(invoice.Paid)</td><td><strong>@Amount(invoice.Outstanding)</strong></td>
-                            <td><input class="oas-allocation__input oas-allocation__amount" type="number" min="0" step="0.0001" value="@invoice.Amount" disabled="@(_busy || _loadingInvoices || invoice.Saved || invoice.RequestKey is not null)" @onchange="e => ChangeInvoiceAmount(invoice, e.Value?.ToString())" title="الحد بعملة الدفعة: @Amount(invoice.MaxSourceAmount)" aria-label="مبلغ التخصيص بعملة الدفعة" /></td>
+                            <td><input type="checkbox" checked="@(invoice.Amount > 0m)" disabled="@(_busy || _loadingInvoices || !_balancesVerified || invoice.MaxSourceAmount <= 0m || invoice.Saved || invoice.RequestKey is not null)" @onchange="e => ToggleInvoice(invoice, e.Value is true)" aria-label="@($"تخصيص الفاتورة {invoice.Code}")" /></td>
+                            <td><strong>@invoice.Code</strong>@if (invoice.Saved) { <small> تم الحفظ</small> }</td><td><bdi>@invoice.Date.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)</bdi></td><td>@invoice.Currency</td><td>@Amount(invoice.Total)</td><td>@Amount(invoice.Paid)</td><td><strong><bdi>@Amount(invoice.Outstanding)</bdi></strong></td>
+                            <td class="ra-source-remaining"><strong><bdi>@RemainingInSourceCurrency(invoice)</bdi></strong></td>
+                            <td><input class="oas-allocation__input oas-allocation__amount" type="number" min="0" step="0.0001" value="@InputAmount(invoice.Amount)" disabled="@(_busy || _loadingInvoices || !_balancesVerified || invoice.MaxSourceAmount <= 0m || invoice.Saved || invoice.RequestKey is not null)" @onchange="e => ChangeInvoiceAmount(invoice, e.Value?.ToString())" title="الحد بعملة الدفعة: @Amount(invoice.MaxSourceAmount)" aria-label="مبلغ التخصيص بعملة الدفعة" /></td>
                         </tr>
                     }
-                    @if (!CompactInvoices.Any()) { <tr><td colspan="8" class="oas-allocation__empty">@(_busy || _loadingInvoices ? "جاري التحميل..." : SelectedLine is null ? "اختر دفعة مؤهلة." : "لا توجد فواتير مستحقة مطابقة.")</td></tr> }
+                    @if (!CompactInvoices.Any()) { <tr><td colspan="9" class="oas-allocation__empty">@(_busy || _loadingInvoices ? "جاري التحميل..." : SelectedLine is null ? "اختر دفعة مؤهلة." : "لا توجد فواتير مستحقة مطابقة.")</td></tr> }
                     </tbody></table>
                 }
             </div>
             @if (!_showHistory && SelectedLine is not null && _invoiceRows.Any(r => r.CurrencyId != SelectedLine.CurrencyId))
             {
-                <small class="ra-note">مبلغ التخصيص بعملة الدفعة؛ يُحسب الحد للفواتير الأخرى بسعر الصرف ويُراجع عند الحفظ.</small>
+                <small class="ra-note">المتبقي بعملة الدفعة تقديري للفواتير بعملة أخرى، بسعر صرف المحاسبة بتاريخ التخصيص؛ يتحقق الخادم عند الحفظ. (—) يعني عدم توفر سعر صرف صالح.</small>
             }
         </section>
         <div class="ra-totals">
@@ -90,7 +91,7 @@
             <div class="@(!_compactBalanceReady || SelectedLine is null ? "" : CompactRemaining < 0m ? "ra-negative" : "ra-positive")"><small>المتبقي من @(_sourceLines.Count > 1 ? "الدفعة" : "السند")</small><strong><bdi>@(SelectedLine is null || !_compactBalanceReady ? "—" : Amount(CompactRemaining)) @(SelectedLine?.Currency)</bdi></strong></div>
         </div>
         <footer class="ra-footer">
-            <button type="button" class="oas-allocation__btn is-primary" disabled="@(!CanApplyCompact)" @onclick="SaveAllocationsAsync"><i class="fa-solid fa-check"></i> @(_confirmSave ? "تأكيد الحفظ" : "تطبيق التخصيص")</button>
+            <button type="button" class="oas-allocation__btn is-primary" disabled="@(!CanApplyCompact)" @onclick="SaveAllocationsAsync"><i class="fa-solid fa-check"></i> @(_busy ? "جاري الحفظ..." : _confirmSave ? "تأكيد الحفظ" : "تطبيق التخصيص")</button>
             <button type="button" class="oas-allocation__btn" disabled="@(_busy || _loadingInvoices || SelectedLine is null)" @onclick="() => _showHistory = !_showHistory">@(_showHistory ? "الفواتير المستحقة" : "عرض التخصيصات الحالية")</button>
             <button type="button" class="oas-allocation__btn" disabled="@(_busy || _loadingInvoices || SelectedLine is null)" @onclick="ReloadSelectedAsync"><i class="fa-solid fa-rotate"></i> تحديث الأرصدة</button>
             <button type="button" class="oas-allocation__btn ra-cancel" disabled="@(_busy || _loadingInvoices)" @onclick="CancelCompactAsync"><i class="fa-solid fa-xmark"></i> إلغاء</button>
@@ -213,7 +214,7 @@ else
                                         <td><input type="checkbox" checked="@(invoice.Amount > 0)" disabled="@(_busy || invoice.Saved || invoice.RequestKey is not null)" @onchange="e => ToggleInvoice(invoice, e.Value is true)" aria-label="@($"تخصيص الفاتورة {invoice.Code}")" /></td>
                                         <td><strong>@invoice.Code</strong>@if (invoice.Saved) { <span class="oas-allocation__tag is-posted">تم الحفظ</span> }</td>
                                         <td>@invoice.Date.ToString("yyyy/MM/dd")</td><td>@invoice.Currency</td><td>@Amount(invoice.Total)</td><td>@Amount(invoice.Paid)</td><td><strong>@Amount(invoice.Outstanding)</strong></td><td>@Amount(invoice.MaxSourceAmount)</td>
-                                        <td><input type="number" min="0" step="0.0001" class="oas-allocation__input oas-allocation__amount" disabled="@(_busy || invoice.Saved || invoice.RequestKey is not null)" title="الحد الأعلى المتاح من هذه الفاتورة بعملة السند: @Amount(invoice.MaxSourceAmount)" value="@invoice.Amount" @onchange="e => ChangeInvoiceAmount(invoice, e.Value?.ToString())" aria-label="مبلغ التخصيص للفاتورة @invoice.Code بعملة سطر السند" /></td>
+                                        <td><input type="number" min="0" step="0.0001" class="oas-allocation__input oas-allocation__amount" disabled="@(_busy || invoice.Saved || invoice.RequestKey is not null)" title="الحد الأعلى المتاح من هذه الفاتورة بعملة السند: @Amount(invoice.MaxSourceAmount)" value="@InputAmount(invoice.Amount)" @onchange="e => ChangeInvoiceAmount(invoice, e.Value?.ToString())" aria-label="مبلغ التخصيص للفاتورة @invoice.Code بعملة سطر السند" /></td>
                                     </tr>
                                 }
                             </tbody>

@@ -1253,11 +1253,11 @@
                                          OnApply="ApplyReceiptAdvancedFiltersAsync" OnPage="GoToReceiptDirectoryPageAsync"
                                          OnPageSize="ChangeReceiptDirectoryPageSizeAsync" OnOpen="OpenCurrentRecordAsync"
                                          OnAllocate="OpenReceiptRowAllocationAsync" />
-                @if (_receiptRowAllocation is not null)
+                @if (_receiptRowAllocation is { } receiptRowAllocation)
                 {
                     <div class="rv-entry-backdrop rv-entry-allocation">
                         <UiDialog Title="تخصيص سند القبض" Size="UiDialogSize.Large" OnClose="CloseReceiptRowAllocation">
-                            <PaymentAllocationEditor @key="_receiptRowAllocation.InitialVoucherId" @ref="_receiptRowAllocationEditor" Model="@_receiptRowAllocation" IsEditable="true" IsNew="true" LockVoucher="true" OnAllocationsChanged="RefreshAllocationListAfterChangeAsync" OnOpenAllocation="OpenReceiptRowAllocationDetailAsync" OnCancel="CloseReceiptRowAllocation" />
+                            <PaymentAllocationEditor @key="receiptRowAllocation" @ref="_receiptRowAllocationEditor" Model="@receiptRowAllocation" IsEditable="true" IsNew="true" LockVoucher="true" OnAllocationsChanged="MarkReceiptRowAllocationChanged" OnOpenAllocation="OpenReceiptRowAllocationDetailAsync" OnCancel="CloseReceiptRowAllocation" />
                         </UiDialog>
                     </div>
                 }
@@ -1457,15 +1457,15 @@
                          OnClear="ClearSpreadsheetFile"
                          OnClose="CloseSpreadsheet" />
 }
-@if (_voucherAllocationModel is not null)
+@if (_voucherAllocationModel is { } voucherAllocationModel)
 {
-    <UiDocumentModal @key="_voucherAllocationModel.InitialVoucherId"
+    <UiDocumentModal @key="voucherAllocationModel"
                      Title='@(Section == AccountingEntityType.ReceiptVouchers ? "تخصيص سند القبض" : "تخصيص سند الصرف")'
                      IconCssClass="fa-solid fa-link" AdditionalCssClass="ui-document-modal--wide" HideFooter="true"
                      OnCancel="CloseVoucherAllocationAsync">
         <PaymentAllocationEditor @ref="_voucherAllocationEditor"
-                                 Model="@_voucherAllocationModel" IsNew="true" IsEditable="true" InVoucherModal="true" LockVoucher="@(Section == AccountingEntityType.ReceiptVouchers)" OnCancel="CloseVoucherAllocationAsync"
-                                 OnClose="CloseVoucherAllocationAsync" OnAllocationsChanged="RefreshAllocationListAfterChangeAsync"
+                                 Model="@voucherAllocationModel" IsNew="true" IsEditable="true" InVoucherModal="true" LockVoucher="@(Section == AccountingEntityType.ReceiptVouchers)" OnCancel="CloseVoucherAllocationAsync"
+                                 OnClose="CloseVoucherAllocationAsync" OnAllocationsChanged="VoucherModalAllocationsChangedAsync"
                                  OnOpenAllocation="OpenVoucherAllocationHistoryAsync" />
     </UiDocumentModal>
 }
