@@ -1,0 +1,13 @@
+@namespace OAS.UiLib.Components.Dialogs
+<section class="ui-document-section">
+    <h3>
+        @if (!string.IsNullOrWhiteSpace(IconCssClass)) { <i class="@IconCssClass" aria-hidden="true"></i> }
+        @Title
+    </h3>
+    <div class="ui-document-section__body">@ChildContent</div>
+</section>
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? IconCssClass { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

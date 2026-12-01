@@ -316,6 +316,15 @@ public partial class AccountingWorkspaceHost : IDisposable
         await LoadEntityListAsync(AccountingEntityType.Journals);
     }
 
+    private readonly Dictionary<AccountingEntityType, string> _voucherAllocationFilters = [];
+    private string CurrentVoucherAllocationFilter => _voucherAllocationFilters.GetValueOrDefault(CurrentListEntity) ?? string.Empty;
+    private async Task SetVoucherAllocationFilter(string value)
+    {
+        _voucherAllocationFilters[CurrentListEntity] = value;
+        _pageByEntity[CurrentListEntity] = 1;
+        await LoadEntityListAsync(CurrentListEntity);
+    }
+
     private string CurrentVoucherStatusFilter => _voucherStatusFilters.GetValueOrDefault(CurrentListEntity) ?? string.Empty;
     private async Task SetVoucherStatusFilter(string value)
     {
@@ -830,28 +839,42 @@ public partial class AccountingWorkspaceHost : IDisposable
         Workspace.NotifyStateChanged();
     }
 
-    private Task OpenNewAllocationForSectionAsync() => OpenNewRecord(AccountingEntityType.PaymentAllocations);
+    private PaymentAllocationEditor.FormModel? _voucherAllocationModel;
+    private PaymentAllocationEditor? _voucherAllocationEditor;
 
-    private async Task OpenAllocationForActiveVoucherAsync()
+    private Task OpenAllocationForActiveVoucherAsync()
     {
         var current = Workspace.ActiveTab;
-        if (current is null || current.EntityId is null || current.IsDirty || !CanAllocateActiveVoucher) return;
-        var sourceType = current.EntityType == AccountingEntityType.ReceiptVouchers
-            ? PaymentSourceType.ReceiptVoucher : PaymentSourceType.PaymentVoucher;
-        if (current.EntityType is not (AccountingEntityType.ReceiptVouchers or AccountingEntityType.PaymentVouchers)) return;
+        return current?.EntityId is Guid id && CanAllocateActiveVoucher
+            ? OpenVoucherAllocationAsync(id) : Task.CompletedTask;
+    }
 
-        var voucherId = current.EntityId.Value;
-        await OpenNewRecord(AccountingEntityType.PaymentAllocations);
-        if (Workspace.ActiveTab is { Model: PaymentAllocationEditor.FormModel allocation } tab)
+    private Task OpenVoucherAllocationAsync(Guid id)
+    {
+        if (Section is not (AccountingEntityType.ReceiptVouchers or AccountingEntityType.PaymentVouchers)) return Task.CompletedTask;
+        var source = Section == AccountingEntityType.ReceiptVouchers ? PaymentSourceType.ReceiptVoucher : PaymentSourceType.PaymentVoucher;
+        _voucherAllocationModel = new PaymentAllocationEditor.FormModel
         {
-            allocation.PaymentSourceType = sourceType;
-            allocation.TargetDocumentType = sourceType == PaymentSourceType.ReceiptVoucher
-                ? AllocationTargetDocumentType.SalesInvoice : AllocationTargetDocumentType.PurchaseInvoice;
-            allocation.InitialVoucherId = voucherId;
-            tab.Title = $"تخصيص {(sourceType == PaymentSourceType.ReceiptVoucher ? "قبض" : "صرف")}";
-            tab.CaptureBaseline(SerializeModel(tab.Model));
-            Workspace.NotifyStateChanged();
-        }
+            InitialVoucherId = id,
+            PaymentSourceType = source,
+            TargetDocumentType = source == PaymentSourceType.ReceiptVoucher ? AllocationTargetDocumentType.SalesInvoice : AllocationTargetDocumentType.PurchaseInvoice
+        };
+        return Task.CompletedTask;
+    }
+
+    private async Task CloseVoucherAllocationAsync()
+    {
+        if (_voucherAllocationEditor is not null && !await _voucherAllocationEditor.CanCloseAsync()) return;
+        _voucherAllocationModel = null;
+        _voucherAllocationEditor = null;
+    }
+
+    private async Task OpenVoucherAllocationHistoryAsync(Guid id)
+    {
+        if (_voucherAllocationEditor is not null && !await _voucherAllocationEditor.CanCloseAsync()) return;
+        _voucherAllocationModel = null;
+        _voucherAllocationEditor = null;
+        await OpenExistingAllocationAsync(id);
     }
 
     private Task OpenExistingAllocationAsync(Guid id) =>
@@ -861,8 +884,9 @@ public partial class AccountingWorkspaceHost : IDisposable
     {
         if (Section is AccountingEntityType.ReceiptVouchers or AccountingEntityType.PaymentVouchers)
         {
-            await LoadPaymentAllocationsForVoucherSectionAsync(Section.Value);
-            if (Section == AccountingEntityType.ReceiptVouchers) await LoadEntityListAsync(Section.Value);
+            try { await LoadEntityListAsync(Section.Value); }
+            catch (ApiClientException ex) { ShowAccountingError(ex.Error); }
+            catch (Exception) { ApiFeedback.ShowUnexpected(); }
         }
         if (Workspace.ActiveTab is { Model: PaymentAllocationEditor.FormModel model } tab &&
             model.DraftAllocatedAmount == 0m)
@@ -1126,6 +1150,7 @@ public partial class AccountingWorkspaceHost : IDisposable
             AccountingEntityType.PostingProfiles => _postingProfileStatusFilter,
             _ => null
         },
+        AllocationStatus = type is AccountingEntityType.ReceiptVouchers or AccountingEntityType.PaymentVouchers ? _voucherAllocationFilters.GetValueOrDefault(type) : null,
         DateFrom = type == AccountingEntityType.Expenses ? _expenseDateFrom : null,
         DateTo = type == AccountingEntityType.Expenses ? _expenseDateTo : null,
         ExpenseTypeId = type == AccountingEntityType.Expenses ? _expenseTypeFilter : null,
@@ -1201,8 +1226,7 @@ public partial class AccountingWorkspaceHost : IDisposable
             foreach (var type in GetSectionEntityTypes(section))
                 await LoadEntityListAsync(type);
 
-            if (section == AccountingEntityType.PaymentVouchers)
-                await LoadPaymentAllocationsForVoucherSectionAsync(section);
+
         }
         catch (ApiClientException ex)
         {
@@ -1266,6 +1290,11 @@ public partial class AccountingWorkspaceHost : IDisposable
                 break;
             case AccountingEntityType.PaymentVouchers:
                 _paymentsPage = await AccountingService.GetPaymentVouchersPageAsync(request);
+                if (request.PageNumber > Math.Max(1, _paymentsPage.TotalPages))
+                {
+                    _pageByEntity[type] = Math.Max(1, _paymentsPage.TotalPages);
+                    _paymentsPage = await AccountingService.GetPaymentVouchersPageAsync(request with { PageNumber = _pageByEntity[type] });
+                }
                 RememberPaymentSourceLookups(_paymentsPage.Items);
                 break;
             case AccountingEntityType.PaymentAllocations:
@@ -3169,8 +3198,7 @@ public partial class AccountingWorkspaceHost : IDisposable
         if (entityType == AccountingEntityType.PaymentAllocations &&
             Section is AccountingEntityType.ReceiptVouchers or AccountingEntityType.PaymentVouchers)
         {
-            await LoadPaymentAllocationsForVoucherSectionAsync(Section.Value);
-            if (Section == AccountingEntityType.ReceiptVouchers) await LoadEntityListAsync(Section.Value);
+            await LoadEntityListAsync(Section.Value);
         }
         else
         {
@@ -5087,7 +5115,7 @@ public partial class AccountingWorkspaceHost : IDisposable
                         ? $"{total.ToString($"N{Math.Clamp((int)(x.BaseCurrencyDecimalPlacesSnapshot ?? 2), 0, 6)}")} {x.BaseCurrencyCodeSnapshot ?? "(العملة الأساسية)"}"
                         : "غير متاح",
                     AccountingArabicPresenter.GetReceiptVoucherStatusText(x.Status),
-                    VoucherState(x.Status.ToString()), x.Status.ToString());
+                    VoucherState(x.Status.ToString()), x.Status.ToString(), x.AllocationStatus, x.CanAllocate, x.IsReversed);
             }).ToArray();
 
         return _paymentsPage.Items.Select(x =>
@@ -5103,7 +5131,7 @@ public partial class AccountingWorkspaceHost : IDisposable
                         ? $"{total.ToString($"N{Math.Clamp((int)(x.BaseCurrencyDecimalPlacesSnapshot ?? 2), 0, 6)}")} {x.BaseCurrencyCodeSnapshot ?? "(العملة الأساسية)"}"
                         : "غير متاح",
                 AccountingArabicPresenter.GetPaymentVoucherStatusText(x.Status),
-                VoucherState(x.Status.ToString()), x.Status.ToString());
+                VoucherState(x.Status.ToString()), x.Status.ToString(), x.AllocationStatus, x.CanAllocate, x.IsReversed);
         }).ToArray();
     }
 

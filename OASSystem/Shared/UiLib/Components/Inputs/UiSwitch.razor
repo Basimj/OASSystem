@@ -1,0 +1,31 @@
+@namespace OAS.UiLib.Components.Inputs
+@using Microsoft.AspNetCore.Components
+
+<div class="ui-switch-field">
+    <label class="ui-switch @(Disabled ? "ui-switch--disabled" : null) @(HasError ? "ui-switch--error" : null)">
+        <input class="ui-switch__input" type="checkbox" role="switch"
+               checked="@Value" disabled="@Disabled" aria-invalid="@(HasError ? "true" : "false")"
+               aria-describedby="@(HasError ? _errorId : null)" @onchange="HandleChangedAsync" />
+        <span class="ui-switch__track" aria-hidden="true"></span>
+        <span class="ui-switch__label">@Label</span>
+    </label>
+    @if (HasError)
+    {
+        <div id="@_errorId" class="ui-switch-field__error" role="alert">@ErrorText</div>
+    }
+</div>
+
+@code {
+    [Parameter] public bool Value { get; set; }
+    [Parameter] public EventCallback<bool> ValueChanged { get; set; }
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? ErrorText { get; set; }
+
+    private readonly string _errorId = $"ui-switch-error-{Guid.NewGuid():N}";
+    private bool HasError => !string.IsNullOrWhiteSpace(ErrorText);
+
+    private Task HandleChangedAsync(ChangeEventArgs args) => Disabled
+        ? Task.CompletedTask
+        : ValueChanged.InvokeAsync(args.Value is bool value && value);
+}

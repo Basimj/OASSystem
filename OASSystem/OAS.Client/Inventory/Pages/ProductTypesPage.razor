@@ -16,7 +16,7 @@
 }
 else
 {
-    <UiInventoryWorkspace Busy="@_loading" EditorTitle="بيانات نوع المنتج" EditorKey="@CatalogEditorKey">
+    <UiInventoryWorkspace Title="أنواع المنتجات" IconCssClass="fa-solid fa-list" Busy="@_loading" EditorTitle="بيانات نوع المنتج" EditorKey="@CatalogEditorKey">
         <Actions>
             <UiInventoryCatalogToolbar Editing="@IsEditing" Saving="@_saving" Loading="@_loading"
                                    SpreadsheetBusy="@(_exporting || _spreadsheetBusy || _spreadsheetImportOpen)"

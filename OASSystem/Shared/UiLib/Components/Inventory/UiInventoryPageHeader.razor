@@ -1,0 +1,19 @@
+@namespace OAS.UiLib.Components.Inventory
+<header class="inv-sales-header" dir="rtl">
+    <div class="inv-sales-header__top">
+        <div class="inv-sales-header__title">
+            <i class="@IconCssClass" aria-hidden="true"></i><h1>@Title</h1>
+        </div>
+        <div class="inv-sales-header__tools">@Actions</div>
+    </div>
+    @if (Tabs is not null)
+    {
+        <div class="inv-sales-header__tabs">@Tabs</div>
+    }
+</header>
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string IconCssClass { get; set; } = "fa-solid fa-boxes-stacked";
+    [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public RenderFragment? Tabs { get; set; }
+}

@@ -9,12 +9,15 @@
 @using OAS.Contracts.Inventory.Warehouses
 
 @using OAS.UiLib.Components.Spreadsheets
+@using OAS.UiLib.Components.Inventory
 <PageTitle>حركات المخزون | OAS</PageTitle>
 
 
-<UiWorkspaceLayout AdditionalCssClass="oas-inventory-workspace" ShowAside="false" ShowFilters="true">
+<UiWorkspaceLayout AdditionalCssClass="oas-inventory-workspace" ShowAside="false" ShowFilters="@_inventoryFiltersOpen">
     <Actions>
-        <UiWorkspaceActionBar>
+        <UiInventoryPageHeader Title="حركات المخزون" IconCssClass="fa-solid fa-list-ol">
+            <Actions>
+            <div class="inv-actions">
             <UiButton Text="تحديث" AdditionalCssClass="inv-refresh" IconCssClass="fa-solid fa-rotate" Variant="ButtonVariant.Secondary"
                       Size="ControlSize.Small" Loading="@_loading" OnClick="RefreshAsync" />
             <UiSpreadsheetActions CanImport="false" Busy="@(_exporting || !string.IsNullOrWhiteSpace(_dateFilterError))" OnExport="ExportAsync" />
@@ -23,10 +26,13 @@
                 <UiButton Text="إلغاء التصفية المرتبطة" IconCssClass="fa-solid fa-filter-circle-xmark" Variant="ButtonVariant.Ghost"
                           Size="ControlSize.Small" OnClick="ClearLinkedFilterAsync" />
             }
-            <UiSearchInput @bind-Value="_search" Placeholder="ابحث برقم الحركة أو المنتج أو رمز الصنف أو الباركود..."
+            <UiButton Text="فلاتر" IconCssClass="fa-solid fa-filter" AdditionalCssClass="inv-filter-toggle" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" aria-expanded="@(_inventoryFiltersOpen ? "true" : "false")" OnClick="ToggleInventoryFilters" />
+                <UiSearchInput @bind-Value="_search" Placeholder="ابحث برقم الحركة أو المنتج أو رمز الصنف أو الباركود..."
                            AriaLabel="البحث في حركات المخزون" ClearText="مسح البحث"
                            DebounceMilliseconds="250" OnSearch="SearchChangedAsync" />
-        </UiWorkspaceActionBar>
+        </div>
+            </Actions>
+        </UiInventoryPageHeader>
     </Actions>
 
     <Filters>
@@ -105,6 +111,9 @@
 </UiWorkspaceLayout>
 
 @code {
+    private bool _inventoryFiltersOpen = false;
+    private void ToggleInventoryFilters() => _inventoryFiltersOpen = !_inventoryFiltersOpen;
+
     [Inject] private IInventoryClientService Inventory { get; set; } = default!;
     [Inject] private InventorySpreadsheetClient SpreadsheetClient { get; set; } = default!;
     [Inject] private BrowserFileDownloadService SpreadsheetDownload { get; set; } = default!;

@@ -81,3 +81,33 @@
 .ra-totals {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;flex:none;}.ra-totals>div {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1px solid var(--ra-line);border-radius:8px;background:color-mix(in srgb,#dceafb 55%,var(--ra-panel));min-height:58px;padding:5px;}.ra-totals strong {font-size:17px;color:var(--ra-blue);}.ra-totals .ra-positive {background:color-mix(in srgb,#d7f5e4 75%,var(--ra-panel));}.ra-positive strong {color:#08763a;}.ra-totals .ra-negative {background:#fee1e4;}.ra-negative strong {color:#aa1521;}
 .ra-footer {display:flex;gap:6px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--ra-line);padding-top:7px;flex:none;}.ra-compact .oas-allocation__btn {min-height:32px;padding:5px 10px;font-size:12px;border-radius:7px;background:linear-gradient(#fff,#e9f1fc);color:var(--ra-blue);border:1px solid var(--ra-line);}.ra-compact .oas-allocation__btn.is-primary {background:var(--oas-brand-gradient,linear-gradient(#076ce1,#03377b));color:#fff;border-color:var(--ra-blue);}.ra-cancel {margin-inline-start:auto;}
 @media(max-width:650px){.ra-metadata{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}.ra-compact{height:auto;max-height:72vh;}.ra-compact .ra-invoices{min-height:140px;}.ra-totals strong{font-size:13px;}.ra-search{width:140px;}}
+
+.oas-allocation--modal {gap:8px;padding:0 0 10px;font-size:12px;min-width:0;--a-bg:var(--doc-surface);--a-fg:var(--doc-text);--a-border:var(--doc-border);--a-soft:var(--doc-panel)}
+.oas-allocation--modal .oas-allocation__metrics {margin:0;gap:0;grid-template-columns:repeat(4,minmax(0,1fr))}
+.oas-allocation--modal .oas-allocation__metrics>div {padding:4px 9px;text-align:center;background:transparent;border-inline-end:1px solid var(--doc-border);border-radius:0}
+.oas-allocation--modal .oas-allocation__metrics>div:last-child {border:0}
+.oas-allocation--modal .oas-allocation__metrics strong {color:var(--doc-ink);font-size:13px}
+.oas-allocation__line-selector {display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-weight:700}
+.oas-allocation__line-selector select {flex:1;min-width:180px}
+.oas-allocation__line-label {font-weight:650;text-align:center;font-size:12px;color:var(--doc-accent)}
+.oas-allocation--modal .oas-allocation__lookup-row {margin:0;max-width:340px;z-index:4}
+.oas-allocation--modal ::deep .ui-lookup__control {min-height:32px}
+.oas-allocation--modal ::deep .ui-lookup__input {height:30px;font-size:12px}
+.oas-allocation--modal .oas-allocation__table-wrap {max-height:30vh;min-height:48px;overflow:auto}
+.oas-allocation--modal .oas-allocation__table {min-width:710px}
+.oas-allocation--modal .oas-allocation__table th {position:sticky;top:0;background:var(--doc-primary);color:white;z-index:1}
+.oas-allocation--modal .oas-allocation__table :is(th,td) {padding:5px 7px;text-align:center;border-inline-start:1px solid var(--doc-border)}
+.oas-allocation--modal .oas-allocation__table tbody tr:nth-child(even) {background:var(--doc-stripe)}
+.oas-allocation--modal .oas-allocation__table tbody tr.is-selected {background:var(--doc-selected)}
+.oas-allocation--modal .oas-allocation__amount {width:90px;min-height:29px;padding:3px 6px}
+.oas-allocation--modal .oas-allocation__hint {margin:0;font-size:11px}
+.oas-allocation__totals {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.oas-allocation__totals>div {display:grid;gap:3px;text-align:center;padding:8px;border:1px solid var(--doc-border);border-radius:8px;background:var(--doc-panel)}
+.oas-allocation__totals strong {font-size:17px;color:var(--doc-accent)}
+.oas-allocation__totals .remaining strong {color:var(--oas-color-success,#147c36)}
+.oas-allocation--modal .oas-allocation__footer {justify-content:flex-start;padding:7px 0 0;gap:6px}
+.oas-allocation--modal .oas-allocation__btn {min-height:34px;padding:5px 10px;background:var(--doc-neutral);color:var(--doc-ink);border-color:var(--doc-border);box-shadow:var(--doc-shadow)}
+.oas-allocation--modal .oas-allocation__btn.is-primary {background:var(--doc-primary);color:white}
+.oas-allocation--modal .oas-allocation__close {margin-inline-start:auto}
+.oas-allocation--modal .oas-allocation__notice {padding:6px 9px;font-size:12px}
+@media(max-width:600px){.oas-allocation--modal .oas-allocation__metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.oas-allocation__totals strong{font-size:13px}}

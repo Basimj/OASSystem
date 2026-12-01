@@ -151,12 +151,6 @@
     /* Keep overflow within the catalog so the toolbar stays below the shell header. */
     overflow: auto;
 }
-.oas-inventory-catalog > .inv-toolbar {
-    position: sticky; inset-block-start: 0; z-index: 20; flex: 0 0 auto;
-    display: flex; justify-content: space-between; align-items: center; gap: 8px;
-    flex-wrap: wrap; padding: 3px 0 6px; border-bottom: 1px solid var(--inv-border);
-    background: var(--inv-surface);
-}
 .oas-inventory-catalog > :is(.inv-editor,.inv-search-row,.inv-footer) { flex: 0 0 auto; }
 .oas-inventory-catalog .inv-toolbar-navigation { display: flex; align-items: center; gap: 8px; flex: 1 1 290px; min-width: 0; max-width: 530px; margin-inline-start: auto; }
 .oas-inventory-catalog .inv-toolbar-navigation .inv-record-nav { flex: 0 0 auto; flex-wrap: nowrap; }
@@ -237,3 +231,47 @@
 @media (max-width: 760px) {
     .oas-inventory-workspace :is(.stock-counts__editor,.stock-counts__summary) { grid-template-columns: minmax(0,1fr); }
 }
+
+
+/* Sales-style inventory header. Scoped to inventory, never affects reporting/sales. */
+.oas-inventory-workspace .inv-sales-header { flex: 0 0 auto; min-width: 0; background: var(--inv-surface); color: var(--inv-text); display: flex; flex-direction: column; gap: 5px; padding: 4px 0 6px; border-bottom: 1px solid var(--inv-border); }
+.oas-inventory-catalog > .inv-sales-header { position: sticky; top: 0; z-index: 20; }
+.oas-inventory-workspace .inv-sales-header__top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.oas-inventory-workspace .inv-sales-header__title { display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; color: var(--inv-primary); }
+.oas-inventory-workspace .inv-sales-header__title h1 { font-size: var(--oas-type-section, 16px); font-weight: 750; margin: 0; line-height: 1.4; }
+.oas-inventory-workspace .inv-sales-header__title > i { font-size: 17px; }
+.oas-inventory-workspace .inv-sales-header__tools { display: flex; flex: 1 1 420px; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.oas-inventory-workspace .inv-sales-header__tools .inv-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
+.oas-inventory-workspace .inv-sales-header__tools .inv-toolbar-navigation { display: flex; align-items: center; flex: 1 1 245px; gap: 6px; min-width: 0; max-width: 500px; margin-inline-start: auto; }
+.oas-inventory-workspace .inv-sales-header__tools .inv-record-nav { flex: 0 0 auto; }
+.oas-inventory-workspace .inv-sales-header__tools .ui-search-input { flex: 1 1 180px; width: auto; min-width: 120px; max-width: 360px; margin-inline-start: auto; }
+.oas-shell .oas-main-inner .oas-inventory-workspace .inv-sales-header .ui-search-input { display:flex; align-items:center; gap: 6px; min-height: 34px; padding-inline: 8px; border: 1px solid var(--inv-border); border-radius: 7px; background: var(--inv-surface) !important; box-shadow:none; }
+.oas-shell .oas-main-inner .oas-inventory-workspace .inv-sales-header .ui-search-input input { flex: 1; min-width: 0; width: 100%; border: 0 !important; background: transparent !important; box-shadow: none !important; }
+.oas-shell .oas-main-inner .oas-inventory-workspace .inv-sales-header .ui-button { min-height: 34px; border-radius: 7px; }
+.oas-shell .oas-main-inner .oas-inventory-workspace .inv-sales-header .ui-button.inv-filter-toggle[aria-expanded="true"] { background: var(--inv-selected) !important; border-color: var(--inv-primary) !important; color: var(--inv-primary) !important; }
+.oas-inventory-workspace .inv-sales-header__tabs { min-width: 0; border-top: 1px solid var(--inv-border); padding-top: 4px; }
+.oas-inventory-workspace .inv-sales-header__tabs .ui-application-tabs { min-height: 34px; gap: 5px; padding: 0 2px; }
+.oas-inventory-workspace .inv-sales-header__tabs .ui-application-tab { min-width: 112px; height: 32px; border-radius: 7px; background: var(--inv-surface); border: 1px solid var(--inv-border); box-shadow: none; color: var(--inv-primary); }
+.oas-inventory-workspace .inv-sales-header__tabs .ui-application-tab--active { background: var(--inv-primary); color: white; border-color: var(--inv-primary); box-shadow: none; }
+.oas-inventory-workspace .inv-sales-header__tabs .ui-application-tab__select { flex: 1; font-size: var(--oas-font-sm, 12px); }
+.oas-inventory-workspace .inv-filter-panel { border: 1px solid var(--inv-border); border-radius: var(--inv-radius); background: var(--inv-surface); flex: 0 0 auto; }
+.oas-inventory-workspace .inv-action-menu { position: relative; }
+.oas-inventory-workspace .inv-action-menu > summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; min-height: 34px; padding: 4px 10px; border: 1px solid var(--inv-border); border-radius: 7px; color: var(--inv-primary); box-sizing: border-box; background: var(--inv-surface); font-weight: 650; }
+.oas-inventory-workspace .inv-action-menu > summary::-webkit-details-marker { display: none; }
+.oas-inventory-workspace .inv-action-menu .inv-excel-menu { z-index: 30; min-width: 170px; }
+.oas-inventory-workspace .inv-sales-header .inv-excel > summary { min-height: 34px; box-sizing: border-box; border-radius: 7px; }
+.oas-inventory-workspace .inv-sales-header .inv-excel-menu { z-index: 30; }
+.oas-inventory-workspace .ui-workspace__actions:has(> .inv-sales-header) { padding: 0 8px; }
+.oas-inventory-workspace .ui-workspace__actions > .inv-sales-header { border: 0; }
+@media (max-width: 700px) {
+    .oas-inventory-workspace .inv-sales-header__tools { flex-basis: 100%; }
+    .oas-inventory-workspace .inv-sales-header__tools .inv-toolbar-navigation { flex-wrap: wrap; max-width: none; }
+    .oas-inventory-workspace .inv-sales-header__tools .ui-search-input { max-width: none; }
+}
+
+.oas-inventory-workspace .inv-sales-header__tools > .inv-actions:only-child { flex: 1 1 auto; }
+.oas-inventory-workspace .inv-sales-header__tools > .inv-actions:only-child .ui-search-input { flex: 1 1 220px; }
+.oas-inventory-workspace .inv-sales-header__tools > .inv-toolbar-navigation:not(:has(.ui-search-input)) { flex: 0 1 auto; }
+.oas-inventory-workspace .inv-sales-header__tabs .ui-application-tab--active :is(.ui-application-tab__select,.ui-application-tab__close,.ui-application-tab__icon,.ui-application-tab__title) { color: #fff; }
+.oas-inventory-workspace .inv-sales-header__tabs .ui-application-tab__select:focus-visible { outline-offset: -3px; outline-color: #579cdd; }
+.oas-inventory-workspace .inv-sales-header__tabs .ui-application-tab__close:hover { background: #cfe5fa44; }

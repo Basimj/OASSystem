@@ -13,15 +13,17 @@
 @using OAS.Contracts.Inventory.Warehouses
 
 @using OAS.UiLib.Components.Spreadsheets
+@using OAS.UiLib.Components.Inventory
 <PageTitle>@(IsFormRoute ? "نموذج المخزون" : "قائمة المخزون") - الجرد المخزني | OAS</PageTitle>
 
 
-<UiWorkspaceLayout AdditionalCssClass="oas-inventory-workspace" ShowAside="false" ShowFilters="@(!IsFormRoute && true)" ScrollableMain="@IsFormRoute">
+<UiWorkspaceLayout AdditionalCssClass="oas-inventory-workspace" ShowAside="false" ShowFilters="@(!IsFormRoute && _inventoryFiltersOpen)" ScrollableMain="@IsFormRoute">
     <Actions>
-        <UiWorkspaceActionBar>
+        <UiInventoryPageHeader Title="الجرد المخزني" IconCssClass="fa-solid fa-clipboard-check">
+            <Actions>
+            <div class="inv-actions">
             @if (IsFormRoute)
             {
-                <UiButton Text="العودة إلى القائمة" IconCssClass="fa-solid fa-arrow-right" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" OnClick="BackToListAsync" />
                 <UiButton Text="حفظ" AdditionalCssClass="inv-save" IconCssClass="fa-solid fa-floppy-disk" Size="ControlSize.Small"
                       Disabled="@(_mode != ViewMode.Create)" Loading="@_busy" OnClick="SaveCreateAsync" />
                 <UiButton Text="بدء العد" IconCssClass="fa-solid fa-play" Variant="ButtonVariant.Secondary" Size="ControlSize.Small"
@@ -42,11 +44,17 @@
                 <UiButton Text="تحديث" AdditionalCssClass="inv-refresh" IconCssClass="fa-solid fa-rotate" Variant="ButtonVariant.Secondary" Size="ControlSize.Small"
                       Loading="@_loading" OnClick="RefreshAsync" />
                 <UiSpreadsheetActions CanImport="false" Busy="@_exporting" OnExport="ExportAsync" />
+                <UiButton Text="فلاتر" IconCssClass="fa-solid fa-filter" AdditionalCssClass="inv-filter-toggle" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" aria-expanded="@(_inventoryFiltersOpen ? "true" : "false")" OnClick="ToggleInventoryFilters" />
                 <UiSearchInput @bind-Value="_search" Placeholder="ابحث برقم الجرد أو المخزن..."
                            AriaLabel="البحث في الجرد المخزني" ClearText="مسح البحث"
                            DebounceMilliseconds="250" OnSearch="SearchChangedAsync" />
             }
-        </UiWorkspaceActionBar>
+        </div>
+            </Actions>
+            <Tabs>
+                <UiInventoryDocumentTabs HasDocument="@IsFormRoute" DocumentActive="@IsFormRoute" DocumentTitle="@(_mode == ViewMode.Create ? "جرد جديد" : _selectedCount?.CountNumber ?? "الجرد")" OnSelect="SelectInventoryTabAsync" OnClose="CloseInventoryTabAsync" CanClose="@(!_busy)" />
+            </Tabs>
+        </UiInventoryPageHeader>
     </Actions>
     <Filters>
         @if (!IsFormRoute)
@@ -206,7 +214,7 @@
                 }
                 else
                 {
-                    <UiDataTable TItem="StockCountDto" Items="@FilteredCounts" PageSize="12" Headers="@StockCountHeaders" EmptyText="لا توجد عمليات جرد مطابقة."
+                    <UiDataTable TItem="StockCountDto" Items="@FilteredCounts" PageSize="12" Compact="true" UniformCellTypography="true" Headers="@StockCountHeaders" EmptyText="لا توجد عمليات جرد مطابقة."
                                  SidebarTypography="false"
                                  OnRowClick="@(x => OpenDetailsScreen(x.Id))" IsRowSelected="@(x => x.Id == _selectedId)">
                         <RowTemplate Context="count">
@@ -227,6 +235,11 @@
 </UiWorkspaceLayout>
 
 @code {
+    private bool _inventoryFiltersOpen = false;
+    private void ToggleInventoryFilters() => _inventoryFiltersOpen = !_inventoryFiltersOpen;
+    private Task SelectInventoryTabAsync(bool document) => !document && IsFormRoute && !_busy ? BackToListAsync(new MouseEventArgs()) : Task.CompletedTask;
+    private Task CloseInventoryTabAsync() => SelectInventoryTabAsync(false);
+
     // Each CRUD action has its own route. No editable form is mounted on the list screen.
     [Microsoft.AspNetCore.Components.Inject]
     private Microsoft.AspNetCore.Components.NavigationManager InventoryNavigation { get; set; } = default!;

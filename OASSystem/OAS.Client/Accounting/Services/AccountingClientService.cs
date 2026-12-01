@@ -56,6 +56,9 @@ public sealed class AccountingClientService(
             query += $"&status={Uri.EscapeDataString(normalized.Status)}";
         }
 
+        if (!string.IsNullOrWhiteSpace(normalized.AllocationStatus))
+            query += $"&allocationStatus={Uri.EscapeDataString(normalized.AllocationStatus)}";
+
         if (normalized.CashCurrencyId.HasValue) query += $"&cashCurrencyId={normalized.CashCurrencyId.Value:D}";
         if (normalized.CashReceipt.HasValue) query += $"&cashReceipt={normalized.CashReceipt.Value.ToString().ToLowerInvariant()}";
         if (normalized.DateFrom.HasValue)

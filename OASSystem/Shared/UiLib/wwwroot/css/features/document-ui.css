@@ -93,3 +93,81 @@
 .product-catalog-style .inv-record-position {white-space:nowrap;color:var(--doc-text);font-size:11px;font-weight:650}
 .product-catalog-style .inv-record-nav {gap:4px}
 .product-catalog-style .inv-record-nav button {min-width:28px;padding-inline:6px!important}
+
+/* Shared wide document dialog option for table-based workflows. */
+.ui-document-modal.ui-document-modal--wide {width:min(1050px,calc(100vw - 24px))}
+.ui-document-modal--wide .ui-document-modal__body {padding-bottom:0}
+
+
+/* Compact product catalog: only the Products section opts into this layout.
+   The shared document header, modal and other inventory pages keep their sizing. */
+.oas-shell .oas-main-inner .product-catalog-style {
+    --inv-control:30px;
+    padding:3px 5px 4px;
+    gap:4px;
+}
+.product-catalog-style .ui-document-page-header {gap:6px;padding:2px 0 3px;}
+.oas-shell .oas-main-inner .product-catalog-style .ui-document-page-header__title h1 {
+    font-size:calc(18px * var(--oas-ui-font-scale,1));
+}
+.product-catalog-style .ui-document-page-header__title {gap:5px;}
+.product-catalog-style .ui-document-page-header__title i {font-size:20px;}
+.product-catalog-style .ui-document-page-header__actions {gap:4px;}
+.product-catalog-style .ui-document-page-header__actions .inv-actions {gap:4px;}
+.product-catalog-style .ui-document-page-header__actions .inv-toolbar-navigation {
+    flex:1 1 245px;max-width:400px;gap:4px;
+}
+.product-catalog-style .inv-toolbar-navigation .ui-search-input {flex:1 1 115px;min-width:100px;}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style :is(.ui-button,.inv-excel>summary,.inv-record-nav button) {
+    box-sizing:border-box;min-height:30px;padding:3px 7px;gap:4px;
+}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style .ui-search-input {
+    box-sizing:border-box;min-height:30px;height:30px;padding:0 6px;
+}
+.product-catalog-style .inv-editor-panel>summary {min-height:26px;padding:2px 8px;}
+.product-catalog-style .inv-editor-content {padding:4px 6px;}
+.product-catalog-style .inv-form-grid {
+    grid-template-columns:repeat(6,minmax(0,1fr));gap:4px 8px;
+}
+.oas-shell .oas-main-inner .product-catalog-style .inv-form-grid :is(.ui-input-text,.ui-searchable-select) {gap:2px;}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style :is(.ui-input-text__control,.ui-searchable-select__trigger) {
+    min-height:30px;
+}
+.product-catalog-style .product-options-row {
+    display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+    gap:4px 10px;margin-top:4px;min-width:0;
+}
+.product-catalog-style .product-options-checks {
+    display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-width:0;
+}
+.product-catalog-style .product-options-checks .ui-checkbox-field {min-height:30px;}
+.product-catalog-style .product-detail-actions {gap:4px;margin:0;padding:0;border:0;}
+.product-catalog-style .inv-table-slot {
+    flex:1 1 0;min-height:150px;max-height:none;padding:3px;
+}
+.product-catalog-style .ui-document-table-title {flex:0 0 auto;padding:3px 5px;}
+.product-catalog-style .inv-table-slot>.ui-data-table__container {
+    flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;
+}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style .ui-data-table thead th {
+    height:30px;padding:3px 6px;position:sticky;top:0;z-index:1;
+}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style .ui-data-table tbody tr td {
+    height:30px;padding:3px 6px;
+}
+.product-catalog-style .inv-footer {padding:0;}
+.product-catalog-style .product-record-count {padding:0 4px;}
+/* Wrap on actual workspace width, including when the sidebar is expanded. */
+@container (max-width:1040px) {
+    .product-catalog-style .inv-form-grid {grid-template-columns:repeat(3,minmax(0,1fr));}
+}
+@container (max-width:620px) {
+    .product-catalog-style .inv-form-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+    .product-catalog-style .ui-document-page-header__actions .inv-toolbar-navigation {max-width:none;}
+}
+@container (max-width:360px) {
+    .product-catalog-style .inv-form-grid {grid-template-columns:minmax(0,1fr);}
+    .product-catalog-style .inv-toolbar-navigation .ui-search-input {flex-basis:100%;}
+}
+/* When the screen or validation messages leave too little room, the catalog's
+   existing outer scroll is the fallback: no fields or actions are clipped. */

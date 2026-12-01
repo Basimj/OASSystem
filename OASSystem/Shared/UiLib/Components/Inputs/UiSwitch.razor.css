@@ -1,0 +1,69 @@
+/* Reusable binary switch; native checkbox supplies keyboard and form semantics. */
+.ui-switch-field {
+    display: inline-flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 26px;
+    gap: 2px;
+}
+.ui-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 24px;
+    color: var(--doc-text, var(--oas-color-text, #12233e));
+    font-size: var(--oas-font-md, 0.875rem);
+    font-weight: 700;
+    cursor: pointer;
+}
+.ui-switch__input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+.ui-switch__track {
+    position: relative;
+    box-sizing: border-box;
+    display: inline-block;
+    flex: 0 0 34px;
+    width: 34px;
+    height: 18px;
+    border: 1px solid #77869a;
+    border-radius: 999px;
+    background: #8795a6;
+    transition: background 120ms ease, border-color 120ms ease;
+}
+.ui-switch__track::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 120ms ease;
+}
+.ui-switch__input:checked + .ui-switch__track {
+    background: var(--doc-primary, var(--oas-color-primary, #0752b4));
+    border-color: var(--doc-accent, var(--oas-color-primary, #0752b4));
+}
+.ui-switch__input:checked + .ui-switch__track::after { transform: translateX(16px); }
+.ui-switch__input:focus-visible + .ui-switch__track {
+    outline: 2px solid var(--doc-accent, var(--oas-color-primary, #0752b4));
+    outline-offset: 2px;
+}
+.ui-switch--disabled { cursor: not-allowed; }
+.ui-switch--disabled .ui-switch__track { opacity: 0.65; }
+.ui-switch--disabled .ui-switch__label { color: var(--oas-color-text-muted, #64748b); }
+.ui-switch--error .ui-switch__track { outline: 1px solid var(--oas-color-danger, #b42318); outline-offset: 1px; }
+.ui-switch-field__error { color: var(--oas-color-danger, #b42318); font-size: var(--oas-font-xs, 0.75rem); line-height: 1.25; }
+@media (prefers-reduced-motion: reduce) {
+    .ui-switch__track, .ui-switch__track::after { transition: none; }
+}

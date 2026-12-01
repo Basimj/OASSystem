@@ -18,15 +18,23 @@
 @using OAS.UiLib.Components.Inventory
 
 <section class="oas-inventory-workspace oas-inventory-catalog txn-workspace" dir="rtl" aria-busy="@(Busy ? "true" : "false")">
-    <div class="inv-toolbar">
+    <UiInventoryPageHeader Title="عمليات المخزون" IconCssClass="fa-solid fa-arrow-right-arrow-left">
+        <Actions>
         <div class="inv-actions">
-            <UiButton Text="إضافة جديد" IconCssClass="fa-solid fa-plus" Size="ControlSize.Small" Disabled="@(Busy || Creating)" OnClick="BeginCreateAsync" />
+            <UiButton Text="جديد" IconCssClass="fa-solid fa-plus" Size="ControlSize.Small" Disabled="@(Busy || Creating)" OnClick="BeginCreateAsync" />
+            @if (DocumentActive)
+            {
             <UiButton Text="حفظ" AdditionalCssClass="inv-save" IconCssClass="fa-solid fa-floppy-disk" Size="ControlSize.Small" Disabled="@(!Creating || Busy || !_availableStockLoaded || VariantOptions.Count == 0)" Loading="@_saving" OnClick="SaveAsync" />
             @if (Creating)
             {
                 <UiButton Text="إلغاء" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" Disabled="@Busy" OnClick="CancelCreateAsync" />
             }
             <UiButton Text="ترحيل" IconCssClass="fa-solid fa-check-double" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" Disabled="@(!CanPost || Busy)" Loading="@_posting" OnClick="PostAsync" />
+            <UiButton Text="تحديث" AdditionalCssClass="inv-refresh" IconCssClass="fa-solid fa-rotate" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" Disabled="@Busy" Loading="@(_loading || _loadingAvailableStock)" OnClick="RefreshAsync" />
+            }
+            else
+            {
+                <UiButton Text="فلاتر" IconCssClass="fa-solid fa-filter" AdditionalCssClass="inv-filter-toggle" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" aria-expanded="@(_inventoryFiltersOpen ? "true" : "false")" Disabled="@Creating" OnClick="ToggleInventoryFilters" />
             <UiButton Text="تحديث" AdditionalCssClass="inv-refresh" IconCssClass="fa-solid fa-rotate" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" Disabled="@Busy" Loading="@(_loading || _loadingAvailableStock)" OnClick="RefreshAsync" />
             <UiButton Text="استلام مشتريات" AdditionalCssClass="inv-receipt" IconCssClass="fa-solid fa-truck-ramp-box" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" Disabled="@(Busy || Creating)" OnClick="OpenPurchaseReceiptsAsync" />
             <details class="inv-excel">
@@ -35,17 +43,30 @@
                     <UiSpreadsheetActions CanImport="false" Busy="@(Busy || Creating)" OnExport="ExportAsync" />
                 </div>
             </details>
+            }
         </div>
         <div class="inv-toolbar-navigation">
+            @if (!DocumentActive)
+            {
             <UiSearchInput Value="@_search" ValueChanged="@(v => _search = v)" Placeholder="ابحث برقم العملية أو المرجع..." AriaLabel="البحث في عمليات المخزون" ClearText="مسح البحث" Disabled="@(Busy || Creating)" DebounceMilliseconds="250" OnSearch="SearchChangedAsync" />
-            <UiInventoryRecordNavigation CanPrevious="@CanPrevious" CanNext="@CanNext" OnNavigate="NavigateRecordAsync" />
+            }
+            else
+            {
+                <UiInventoryRecordNavigation CanPrevious="@CanPrevious" CanNext="@CanNext" OnNavigate="NavigateRecordAsync" />
+            }
         </div>
-    </div>
+        </Actions>
+        <Tabs>
+            <UiInventoryDocumentTabs HasDocument="@HasDocumentTab" DocumentActive="@DocumentActive" DocumentTitle="@(Creating ? "عملية جديدة" : _selectedTransaction?.TransactionNumber ?? "العملية")" CanClose="@(!Busy && !Creating)" OnSelect="SelectDocumentTab" OnClose="CloseDocumentTab" />
+        </Tabs>
+    </UiInventoryPageHeader>
 
     @if (_loading && _selectedTransaction is null)
     {
         <UiAlert Message="جاري تحميل عمليات المخزون..." />
     }
+    @if (DocumentActive)
+    {
     @if (_postingErrors.Count > 0)
     {
         <UiAlert Tone="AlertTone.Danger">
@@ -180,7 +201,7 @@
     </details>
     @if (Creating || _selectedTransaction is not null)
     {
-    <details class="inv-editor inv-editor-panel txn-panel txn-line-details" @key="LinePanelKey" open="@Creating">
+    <details class="inv-editor inv-editor-panel txn-panel txn-line-details" @key="LinePanelKey" open>
         <summary><span><i class="fa-solid fa-box" aria-hidden="true"></i> بنود العملية (@LineCount)</span><i class="fa-solid fa-angle-down inv-editor-chevron" aria-hidden="true"></i></summary>
         @if (Creating)
         {
@@ -270,8 +291,12 @@
         }
     </details>
     }
-    <details class="inv-editor inv-editor-panel txn-panel txn-filters">
-        <summary><span><i class="fa-solid fa-filter" aria-hidden="true"></i> فلاتر العمليات</span><i class="fa-solid fa-angle-down inv-editor-chevron" aria-hidden="true"></i></summary>
+    }
+    else
+    {
+    @if (_inventoryFiltersOpen)
+    {
+    <div class="inv-filter-panel" aria-label="فلاتر العمليات">
         <div class="inv-editor-content">
             <div class="inv-form-grid txn-filter-grid">
                 <UiSearchableSelect InlineDropdown="true" UseAngleDownIcon="true" Label="نوع العملية" Value="@_typeFilter" ValueExpression="@(() => _typeFilter)" ValueChanged="OnTypeFilterChanged" Options="@TransactionTypeFilterOptions" Disabled="@(Busy || Creating)" Size="ControlSize.Small" />
@@ -279,7 +304,8 @@
                 <UiSearchableSelect InlineDropdown="true" UseAngleDownIcon="true" Label="المخزن" Value="@_warehouseFilter" ValueExpression="@(() => _warehouseFilter)" ValueChanged="OnWarehouseFilterChanged" Options="@WarehouseFilterOptions" Disabled="@(Busy || Creating)" Size="ControlSize.Small" />
             </div>
         </div>
-    </details>
+    </div>
+    }
     <div class="txn-list-title"><strong>عمليات المخزون</strong><span>@FilteredTransactions.Count عملية</span></div>
     <div class="inv-table-slot txn-history" aria-busy="@(Busy ? "true" : "false")">
         <UiDataTable TItem="InventoryTransactionDto" Items="@VisibleTransactions" Headers="@TransactionHeaders" Compact="true" UniformCellTypography="true" EmptyText="لا توجد عمليات مطابقة."
@@ -296,9 +322,18 @@
         </UiDataTable>
     </div>
     <div class="inv-footer"><UiInventoryPagination Page="@HistoryPage" PageSize="@HistoryPageSize" TotalCount="@FilteredTransactions.Count" Disabled="@(Busy || Creating)" OnPageChanged="ChangeHistoryPageAsync" /></div>
+    }
 </section>
 
 @code {
+    private bool _inventoryFiltersOpen, _documentActive, _documentTabOpen;
+    private bool HasDocumentTab => _documentTabOpen && (Creating || _selectedTransaction is not null);
+    private bool DocumentActive => _documentActive && HasDocumentTab;
+    private void ToggleInventoryFilters() => _inventoryFiltersOpen = !_inventoryFiltersOpen;
+    private void SelectDocumentTab(bool document) { if (!Busy) _documentActive = document; }
+    private void CloseDocumentTab() { if (!Busy && !Creating) { _documentActive = false; _documentTabOpen = false; } }
+    private void OpenDocumentTab() { _documentTabOpen = true; _documentActive = true; }
+
     [Inject] private NavigationManager InventoryNavigation { get; set; } = default!;
     [Parameter] public string? Screen { get; set; }
     [Parameter] public Guid? RecordId { get; set; }
@@ -345,18 +380,21 @@
         var next = direction switch { -2 => 0, 2 => rows.Count - 1, _ => Math.Clamp(index + direction, 0, rows.Count - 1) };
         await SelectAsync(rows[next].Id);
     }
-    private async Task ChangeHistoryPageAsync(int page)
+    private Task ChangeHistoryPageAsync(int page)
+    {
+        if (!Busy && !Creating) _historyPage = page;
+        return Task.CompletedTask;
+    }
+    private async Task SelectFromHistoryAsync(Guid id)
     {
         if (Busy || Creating) return;
-        var rows = FilteredTransactions;
-        var next = rows.Skip((page - 1) * HistoryPageSize).FirstOrDefault();
-        if (next is not null) await SelectAsync(next.Id);
+        await SelectAsync(id);
+        if (_selectedTransaction?.Id == id) OpenDocumentTab();
     }
-    private Task SelectFromHistoryAsync(Guid id) => Busy || Creating ? Task.CompletedTask : SelectAsync(id);
     private async Task ApplyFiltersAsync()
     {
         _historyPage = 1;
-        if (Creating) return;
+        if (Creating || HasDocumentTab) return;
         var rows = FilteredTransactions;
         var index = Array.FindIndex(rows.ToArray(), x => x.Id == _selectedId);
         if (index >= 0)
@@ -381,8 +419,8 @@
         var id = RecordId ?? TransactionIdFromQuery;
         _mode = ViewMode.Empty;
         _draftLines.Clear();
-        if (id.HasValue) await SelectAsync(id.Value);
-        else await ApplyFiltersAsync();
+        if (id.HasValue) { _documentActive = false; _documentTabOpen = false; await SelectAsync(id.Value); if (_selectedTransaction?.Id == id.Value) OpenDocumentTab(); }
+        else { _documentActive = false; _documentTabOpen = false; await ApplyFiltersAsync(); }
     }
 
     private enum ViewMode { Empty, View, Create }
@@ -565,7 +603,7 @@
         if (Busy) return;
         if (Creating) { await LoadAvailableStockAsync(); return; }
         await LoadAsync();
-        if (_selectedId is { } id && FilteredTransactions.Any(x => x.Id == id)) await SelectAsync(id);
+        if (_selectedId is { } id && (HasDocumentTab || FilteredTransactions.Any(x => x.Id == id))) await SelectAsync(id);
         else await ApplyFiltersAsync();
     }
     private Task SearchChangedAsync(string? _) => Busy || Creating ? Task.CompletedTask : ApplyFiltersAsync();
@@ -573,6 +611,7 @@
     private async Task BeginCreateAsync(MouseEventArgs args)
     {
         _mode = ViewMode.Create;
+        OpenDocumentTab();
         _postingErrors = [];
         _selectedId = null;
         _selectedTransaction = null;
@@ -598,6 +637,7 @@
         _draftLines.Clear();
         _selectedDraftLine = null;
         ClearValidationErrors();
+        _documentActive = false; _documentTabOpen = false;
         if (Screen == "new") InventoryNavigation.NavigateTo("/inventory/transactions", replace: true);
         else await ApplyFiltersAsync();
     }

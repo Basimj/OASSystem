@@ -3,7 +3,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
-<dialog @ref="_element" class="ui-document-modal ui-document-style" dir="rtl" aria-labelledby="@_titleId">
+<dialog @ref="_element" class="ui-document-modal ui-document-style @AdditionalCssClass" dir="rtl" aria-labelledby="@_titleId">
     <header class="ui-document-modal__header">
         <h2 id="@_titleId">
             @if (!string.IsNullOrWhiteSpace(IconCssClass)) { <i class="@IconCssClass" aria-hidden="true"></i> }
@@ -12,6 +12,8 @@
         <button type="button" class="ui-document-modal__close" aria-label="إغلاق" disabled="@Busy" @onclick="CancelAsync"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
     </header>
     <div class="ui-document-modal__body">@ChildContent</div>
+    @if (!HideFooter)
+    {
     <footer class="ui-document-modal__footer">
         @if (Footer is not null) { @Footer }
         else if (ReadOnly)
@@ -24,11 +26,14 @@
             <UiButton Text="إلغاء" IconCssClass="fa-solid fa-xmark" Variant="ButtonVariant.Secondary" Disabled="@Busy" OnClick="_ => CancelAsync()" />
         }
     </footer>
+    }
 </dialog>
 
 @code {
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
     [Parameter] public string? IconCssClass { get; set; }
+    [Parameter] public string? AdditionalCssClass { get; set; }
+    [Parameter] public bool HideFooter { get; set; }
     [Parameter] public string ApplyText { get; set; } = "تطبيق";
     [Parameter] public bool ReadOnly { get; set; }
     [Parameter] public bool Busy { get; set; }

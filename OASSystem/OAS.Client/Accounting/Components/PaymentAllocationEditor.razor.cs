@@ -50,11 +50,11 @@ public partial class PaymentAllocationEditor
     private string _compactSearch = "";
     private bool _compactBalanceReady;
     private bool CompactReceipt => LockVoucher && IsNew && IsReceipt;
-    private IEnumerable<SourceLine> CompactEligibleLines => _sourceLines.Where(x => x.PartyId.HasValue && x.CurrencyId.HasValue && x.ExchangeRate > 0m);
+    private IEnumerable<SourceLine> CompactEligibleLines => EligibleLines;
     private IEnumerable<InvoiceRow> CompactInvoices => _invoiceRows.Where(x => string.IsNullOrWhiteSpace(_compactSearch) || x.Code.Contains(_compactSearch.Trim(), StringComparison.OrdinalIgnoreCase));
     private decimal CompactRemaining => (SelectedLine?.Available ?? 0m) - PendingTotal;
-    private bool CanApplyCompact => !_busy && !_loadingInvoices && _compactBalanceReady && SelectedLine is not null && PendingTotal > 0m && CompactRemaining >= 0m && !_invoiceRows.Any(x => !x.Saved && x.Amount > x.MaxSourceAmount);
-    private bool CanAutoAllocate => !_busy && !_loadingInvoices && _compactBalanceReady && SelectedLine is { Available: > 0m } && !_invoiceRows.Any(x => !x.Saved && x.RequestKey is not null);
+    private bool CanApplyCompact => CanSavePending && _compactBalanceReady;
+    private bool CanAutoAllocate => !_busy && !_loadingInvoices && _compactBalanceReady && _balancesVerified && SelectedLine is { Available: > 0m } && !_invoiceRows.Any(x => !x.Saved && x.RequestKey is not null);
     private async Task CompactSearchAsync()
     {
         if (_busy || _loadingInvoices || SelectedLine is null || string.IsNullOrWhiteSpace(_compactSearch)) return;
@@ -78,10 +78,31 @@ public partial class PaymentAllocationEditor
         if (PendingTotal > 0m) await ClearDraftAmountsAsync();
         if (!HasUnfinishedWork) await OnCancel.InvokeAsync();
     }
-    public bool HasUnfinishedWork => _busy || _loadingInvoices || PendingTotal > 0m;
     [Parameter] public FormModel Model { get; set; } = new();
     [Parameter] public bool IsEditable { get; set; }
     [Parameter] public bool IsNew { get; set; }
+    [Parameter] public bool InVoucherModal { get; set; }
+    public bool HasUnfinishedWork => _busy || _loadingInvoices || PendingTotal > 0m;
+    [Parameter] public EventCallback OnClose { get; set; }
+    private string? _inlineNotice;
+    private bool _confirmSave;
+    private bool _confirmClose;
+    private bool _balancesVerified;
+    private IReadOnlyList<SourceLine> EligibleLines => _sourceLines.Where(x => x.PartyId.HasValue && x.CurrencyId.HasValue && x.ExchangeRate > 0m && x.Amount > 0m).ToArray();
+    private bool CanSavePending => !_busy && !_loadingInvoices && !_showHistory && _balancesVerified && PendingTotal > 0m && SelectedLine is { } line && PendingTotal <= line.Available && !_invoiceRows.Any(x => !x.Saved && x.Amount > x.MaxSourceAmount);
+    public Task<bool> CanCloseAsync()
+    {
+        if (_busy || _loadingInvoices) return Task.FromResult(false);
+        if (PendingTotal > 0m && !_confirmClose)
+        {
+            _confirmClose = true;
+            _inlineNotice = "توجد مبالغ لم تُحفظ. اضغط إغلاق مرة أخرى للتخلي عنها؛ عند وجود محاولة غير مؤكدة راجع التخصيصات المسجلة قبل إعادة إدخالها.";
+            StateHasChanged();
+            return Task.FromResult(false);
+        }
+        return Task.FromResult(true);
+    }
+    private Task OnLineSelectChangedAsync(ChangeEventArgs args) => OnSourceLineLookupChangedAsync(args.Value?.ToString());
     [Parameter] public Guid? AllocationId { get; set; }
     [Parameter] public EventCallback OnAllocationsChanged { get; set; }
     [Parameter] public EventCallback OnModelChanged { get; set; }
@@ -287,6 +308,7 @@ public partial class PaymentAllocationEditor
     private Task ShowNoticeAsync(UiOperationStatus status, string title, string message)
     {
         var text = string.IsNullOrWhiteSpace(title) ? message : $"{title}: {message}";
+        if (InVoucherModal) { _inlineNotice = text; return Task.CompletedTask; }
         switch (status)
         {
             case UiOperationStatus.Success:
@@ -332,6 +354,12 @@ public partial class PaymentAllocationEditor
                     await ShowNoticeAsync(UiOperationStatus.Warning, "تعذر تحديد سند القبض", "السند غير موجود أو لم يتم ترحيله.");
                     return;
                 }
+                var journal = voucher.JournalEntryId is Guid journalId ? await Accounting.GetJournalByIdAsync(journalId) : null;
+                if (journal is null || journal.ReversedJournalId.HasValue)
+                {
+                    await ShowNoticeAsync(UiOperationStatus.Warning, "السند غير متاح", "السند معكوس أو تعذر التحقق من قيده المحاسبي.");
+                    return;
+                }
                 _voucherId = voucher.Id;
                 _voucherNumber = voucher.VoucherNumber;
                 _voucherDate = voucher.VoucherDate;
@@ -350,6 +378,12 @@ public partial class PaymentAllocationEditor
                     await ShowNoticeAsync(UiOperationStatus.Warning, "تعذر تحديد سند الصرف", "السند غير موجود أو لم يتم ترحيله.");
                     return;
                 }
+                var journal = voucher.JournalEntryId is Guid journalId ? await Accounting.GetJournalByIdAsync(journalId) : null;
+                if (journal is null || journal.ReversedJournalId.HasValue)
+                {
+                    await ShowNoticeAsync(UiOperationStatus.Warning, "السند غير متاح", "السند معكوس أو تعذر التحقق من قيده المحاسبي.");
+                    return;
+                }
                 _voucherId = voucher.Id;
                 _voucherNumber = voucher.VoucherNumber;
                 _voucherDate = voucher.VoucherDate;
@@ -361,11 +395,11 @@ public partial class PaymentAllocationEditor
                 }).ToList();
             }
             _partyName = _sourceLines.Select(x => x.PartyName).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
-            if (!_sourceLines.Any(x => x.PartyId.HasValue))
-                await ShowNoticeAsync(UiOperationStatus.Warning, "الطرف غير محدد", "لا يحتوي هذا السند على سطر مرتبط بعميل أو مورد مناسب لتخصيص الفواتير.");
+            if (EligibleLines.Count == 0)
+                await ShowNoticeAsync(UiOperationStatus.Warning, "الطرف غير محدد", "لا يحتوي هذا السند على سطر مؤهل للتخصيص بعميل أو مورد وعملة وسعر صرف صالحين.");
             else
             {
-                var eligible = _sourceLines.Where(x => x.PartyId.HasValue && x.CurrencyId.HasValue && x.ExchangeRate > 0m).ToList();
+                var eligible = EligibleLines;
                 if (eligible.Count == 1) await SelectLineAsync(eligible[0]);
             }
         }
@@ -393,6 +427,10 @@ public partial class PaymentAllocationEditor
         _invoiceLookupValue = null;
         _selectedAllocations.Clear();
         _showHistory = false;
+        _inlineNotice = null;
+        _balancesVerified = false;
+        _confirmSave = false;
+        _confirmClose = false;
         _loadingInvoices = true;
         try
         {
@@ -412,13 +450,14 @@ public partial class PaymentAllocationEditor
             line.Applied = applied;
             _compactBalanceReady = true;
             if (line.PartyId is null) { await ShowNoticeAsync(UiOperationStatus.Warning, "الطرف غير محدد", "يجب أن يكون سطر السند مرتبطًا بعميل في القبض أو مورد في الصرف."); return; }
-            if (line.Available <= 0m) { await ShowNoticeAsync(UiOperationStatus.Information, "المبلغ المتاح", "لا يوجد مبلغ غير مخصص في هذا السطر."); return; }
+            if (line.Available <= 0m) { _showHistory = true; return; }
             if (line.ExchangeRate <= 0m || !line.CurrencyId.HasValue) { await ShowNoticeAsync(UiOperationStatus.Warning, "بيانات العملة", "عملة السطر أو سعر صرفه غير صالح."); return; }
 
             if (IsReceipt)
                 await LoadCustomerInvoicesAsync(line);
             else
                 await LoadSupplierInvoicesAsync(line);
+            _balancesVerified = true;
         }
         catch (Exception ex) { if (CompactReceipt) _compactBalanceReady = false; await ShowNoticeAsync(UiOperationStatus.Failure, "تحميل الأرصدة", $"تعذر تحميل أرصدة التخصيص: {ex.Message}"); }
         finally { _loadingInvoices = false; }
@@ -539,6 +578,8 @@ public partial class PaymentAllocationEditor
 
     private async Task NotifyDraftChangedAsync()
     {
+        _confirmSave = false;
+        _confirmClose = false;
         Model.DraftAllocatedAmount = PendingTotal;
         await OnModelChanged.InvokeAsync();
     }
@@ -546,14 +587,16 @@ public partial class PaymentAllocationEditor
     private async Task SaveAllocationsAsync()
     {
         var source = SelectedLine;
-        if ((CompactReceipt && !_compactBalanceReady) || source is null || !source.CurrencyId.HasValue || PendingTotal <= 0m || PendingTotal > source.Available ||
-            _invoiceRows.Any(x => !x.Saved && x.Amount > x.MaxSourceAmount)) return;
+        if (!CanSavePending || (CompactReceipt && !_compactBalanceReady) || source is null || !source.CurrencyId.HasValue) return;
         var count = _invoiceRows.Count(x => !x.Saved && x.Amount > 0m);
-        var confirmed = await Dialog.ConfirmAsync(
-            "تأكيد تخصيص الدفعة",
+        if (InVoucherModal)
+        {
+            if (!_confirmSave) { _confirmSave = true; return; }
+            _confirmSave = false;
+        }
+        else if (!await Dialog.ConfirmAsync("تأكيد تخصيص الدفعة",
             $"سيتم إنشاء {count} تخصيص مستقل من السند {_voucherNumber} بإجمالي {Amount(PendingTotal)} {source.Currency}. هل تريد المتابعة؟",
-            AlertTone.Warning, "حفظ التخصيصات", "رجوع");
-        if (!confirmed) return;
+            AlertTone.Warning, "حفظ التخصيصات", "رجوع")) return;
         _busy = true;
         var successCount = 0;
         string? failureMessage = null;
@@ -571,7 +614,11 @@ public partial class PaymentAllocationEditor
                         invoice.Id, invoice.Amount, null, invoice.RequestKey));
                     if (created is null) throw new InvalidOperationException("لم يُعد الخادم نتيجة التخصيص.");
                     invoice.Saved = true;
-                    if (CompactReceipt) source.Applied += created.AllocatedAmount;
+                    if (_selectedAllocations.All(x => x.Id != created.Id))
+                    {
+                        _selectedAllocations.Add(created);
+                        source.Applied += created.AllocatedAmount;
+                    }
                     successCount++;
                 }
                 catch (Exception ex)
@@ -591,7 +638,7 @@ public partial class PaymentAllocationEditor
             await ShowNoticeAsync(UiOperationStatus.Warning, "حفظ جزئي", failureMessage);
         else if (successCount > 0)
         {
-            if (CompactReceipt) await SelectLineAsync(source);
+            await SelectLineAsync(source);
             await ShowNoticeAsync(UiOperationStatus.Success, "تم حفظ التخصيصات", $"حُفظ {successCount} تخصيص بنجاح.");
         }
     }
@@ -604,8 +651,7 @@ public partial class PaymentAllocationEditor
             await ShowNoticeAsync(UiOperationStatus.Warning, "حفظ غير مؤكد", "توجد فاتورة لديها محاولة حفظ لم تتضح نتيجتها. يجب إعادة المحاولة بالمبلغ نفسه قبل إلغائه.");
             return;
         }
-        var confirmed = await Dialog.ConfirmAsync("إلغاء التحديد", "هل تريد مسح مبالغ التخصيص غير المحفوظة؟", AlertTone.Warning, "مسح المبالغ", "رجوع");
-        if (!confirmed) return;
+        if (!InVoucherModal && !await Dialog.ConfirmAsync("إلغاء التحديد", "هل تريد مسح مبالغ التخصيص غير المحفوظة؟", AlertTone.Warning, "مسح المبالغ", "رجوع")) return;
         foreach (var row in _invoiceRows.Where(x => !x.Saved)) row.Amount = 0m;
         _invoiceLookupValue = null;
         await NotifyDraftChangedAsync();

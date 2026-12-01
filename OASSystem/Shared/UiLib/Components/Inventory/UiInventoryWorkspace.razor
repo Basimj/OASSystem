@@ -1,5 +1,12 @@
-<section class="oas-inventory-workspace oas-inventory-catalog" dir="rtl">
-    <div class="inv-toolbar">@Actions</div>
+<section class="oas-inventory-workspace oas-inventory-catalog @(DocumentStyle ? "ui-document-style product-catalog-style" : null)" dir="rtl">
+    @if (DocumentStyle)
+    {
+        <UiDocumentPageHeader Title="@Title" IconCssClass="@IconCssClass">@Actions</UiDocumentPageHeader>
+    }
+    else
+    {
+        <UiInventoryPageHeader Title="@Title" IconCssClass="@IconCssClass"><Actions>@Actions</Actions></UiInventoryPageHeader>
+    }
     @if (!string.IsNullOrWhiteSpace(EditorTitle))
     {
         <details class="inv-editor inv-editor-panel" @key="EditorKey" open>
@@ -18,10 +25,23 @@
     {
         <div class="inv-search-row">@SearchAndDetails</div>
     }
-    <div class="inv-table-slot" aria-busy="@(Busy ? "true" : "false")">@Table</div>
-    <div class="inv-footer">@Footer</div>
+    <div class="inv-table-slot" aria-busy="@(Busy ? "true" : "false")">
+        @if (!string.IsNullOrWhiteSpace(TableTitle))
+        {
+            <div class="ui-document-table-title"><i class="fa-solid fa-list" aria-hidden="true"></i> @TableTitle</div>
+        }
+        @Table
+    </div>
+    @if (ShowFooter && Footer is not null)
+    {
+        <div class="inv-footer">@Footer</div>
+    }
 </section>
 @code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string IconCssClass { get; set; } = "fa-solid fa-box";
+    [Parameter] public bool DocumentStyle { get; set; }
+    [Parameter] public string? TableTitle { get; set; }
     [Parameter] public bool Busy { get; set; }
     [Parameter] public string? EditorTitle { get; set; }
     [Parameter] public object? EditorKey { get; set; }
@@ -29,5 +49,6 @@
     [Parameter] public RenderFragment? Editor { get; set; }
     [Parameter] public RenderFragment? SearchAndDetails { get; set; }
     [Parameter] public RenderFragment? Table { get; set; }
+    [Parameter] public bool ShowFooter { get; set; } = true;
     [Parameter] public RenderFragment? Footer { get; set; }
 }

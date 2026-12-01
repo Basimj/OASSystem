@@ -420,7 +420,11 @@ public partial class ProductsPage
     private async Task SaveAsync(MouseEventArgs args)
     {
         if (!CanSave) return;
-        if (!ValidateForm()) return;
+        if (!ValidateForm())
+        {
+            OpenProductDialogForErrors();
+            return;
+        }
 
         _saving = true;
         try
@@ -491,6 +495,7 @@ public partial class ProductsPage
         finally
         {
             _saving = false;
+            if (IsEditing) OpenProductDialogForErrors();
         }
     }
 
@@ -1027,6 +1032,7 @@ public partial class ProductsPage
 
     private void ClearForm()
     {
+        ResetProductDialog();
         ClearValidation();
         _code = string.Empty; _name = string.Empty; _isActive = true;
         _brandName = string.Empty;
@@ -1280,9 +1286,14 @@ public partial class ProductsPage
         AddSelect(b, ref s, "التصنيف", _categoryId, SetProductCategory, () => _categoryId, CategoryOptions.Where(x => !string.IsNullOrEmpty(x.Value)).ToArray(), true);
         AddSelect(b, ref s, "العلامة التجارية", _brandId, v => _brandId = v, () => _brandId, BrandOptions);
         AddText(b, ref s, "الوصف", _description, v => _description = v, () => _description, (!IsEditing || _saving), false, 1000);
-        AddCheckbox(b, ref s, "يُخزَّن هذا المنتج", _isStockItem, SetStockItem, forceDisabled: IsServiceProductType);
-        AddActive(b, ref s);
     }
+
+    private RenderFragment RenderProductOptions() => b =>
+    {
+        var s = 0;
+        AddCheckbox(b, ref s, "يُخزَّن هذا المنتج", _isStockItem, SetStockItem, forceDisabled: IsServiceProductType, asSwitch: true);
+        AddActive(b, ref s, asSwitch: true);
+    };
 
     private void RenderVariantEditor(RenderTreeBuilder b, ref int s)
     {
@@ -1387,10 +1398,10 @@ public partial class ProductsPage
         return balances.Any(x => x.OnHandQuantity > 0m) ? "يوجد مخزون" : "رصيد صفري";
     }
 
-    private void AddActive(RenderTreeBuilder b, ref int s) =>
+    private void AddActive(RenderTreeBuilder b, ref int s, bool asSwitch = false) =>
         AddCheckbox(b, ref s, ActiveAvailabilityField, _isActive,
             v => SetField(ActiveAvailabilityField, () => _isActive = v),
-            _mode == EditorMode.Create, ActiveAvailabilityField);
+            _mode == EditorMode.Create, ActiveAvailabilityField, asSwitch);
 
     private void AddText(RenderTreeBuilder b, ref int s, string label, string? value, Action<string> changed, Expression<Func<string?>> expression, bool disabled, bool required = false, int? maxLength = null)
     {
@@ -1440,9 +1451,11 @@ public partial class ProductsPage
     }
 
     private void AddCheckbox(RenderTreeBuilder b, ref int s, string label, bool value, Action<bool> changed,
-        bool forceDisabled = false, string? errorKey = null)
+        bool forceDisabled = false, string? errorKey = null, bool asSwitch = false)
     {
-        b.OpenComponent<OAS.UiLib.Components.Inputs.UiCheckbox>(s++);
+        b.OpenComponent(s++, asSwitch
+            ? typeof(OAS.UiLib.Components.Inputs.UiSwitch)
+            : typeof(OAS.UiLib.Components.Inputs.UiCheckbox));
         b.AddAttribute(s++, "Label", label); b.AddAttribute(s++, "Value", value);
         b.AddAttribute(s++, "ValueChanged", EventCallback.Factory.Create<bool>(this, changed));
         b.AddAttribute(s++, "Disabled", (!IsEditing || _saving) || forceDisabled);
