@@ -207,9 +207,9 @@
   .oas-invoice-screen .invoice-summary {position:static;flex:none;padding:0;grid-template-columns:repeat(7,minmax(0,1fr))}
 }
 
-/* Reference-style invoice only. Do not apply these tokens to the application shell,
-   navigation, customer orders, or any shared input component outside this screen. */
-.oas-shell .oas-main-inner .oas-invoice-screen {
+/* Approved document and lookup palette shared by sales and compact receipt vouchers. */
+.oas-shell .oas-main-inner :is(.oas-invoice-screen,.rv-entry) {
+    --inv-surface: var(--oas-color-surface, #fff);
     --inv-ref-blue: #0759c4;
     --inv-ref-navy: #033676;
     --inv-ref-primary: linear-gradient(180deg,#076ce1 0%,#0752b4 55%,#03377b 100%);
@@ -231,7 +231,7 @@
     --inv-ref-status-warn: #9e4807;
     color:var(--inv-ref-text);
 }
-.oas-shell.oas-theme-dark .oas-main-inner .oas-invoice-screen {
+.oas-shell.oas-theme-dark .oas-main-inner :is(.oas-invoice-screen,.rv-entry) {
     --inv-ref-neutral: linear-gradient(180deg,#33445b,#253448);
     --inv-ref-input: linear-gradient(180deg,#27374c,#203044);
     --inv-ref-panel: #26364a;
@@ -428,9 +428,9 @@
 }
 .oas-shell .oas-main-inner .oas-invoice-screen .oas-invoice-page-heading__tabs .ui-application-tab--active :is(.ui-application-tab__select,.ui-application-tab__close) {color:#fff!important}
 
-/* Invoice-only selection windows and extra fields. Native popovers retain their
+/* Shared approved selection windows for sales and compact receipts. Native popovers retain their
    DOM ancestry even in the browser top layer, so other ERP screens are unaffected. */
-.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover:popover-open {
+.oas-shell .oas-main-inner :is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover:popover-open {
     display:flex;flex-direction:column;gap:6px;
     position:fixed;inset:0;margin:auto;transform:none;
     width:min(450px,calc(100vw - 24px));height:fit-content;max-height:min(66dvh,490px);
@@ -439,52 +439,52 @@
     border:1px solid var(--inv-ref-border);border-radius:10px;overflow:hidden;
     box-shadow:0 16px 42px #102f5c47;
 }
-.oas-invoice-screen .ui-lookup__popover::backdrop {background:rgba(20,39,73,.34)}
-.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover-header {
+:is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover::backdrop {background:rgba(20,39,73,.34)}
+.oas-shell .oas-main-inner :is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover-header {
     flex:none;min-height:38px;margin:0 -9px;padding:5px 10px;
     background:var(--inv-ref-primary)!important;color:white!important;
     box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;
 }
-.oas-invoice-screen .ui-lookup__popover-header strong {font-size:14px;font-weight:800;line-height:1.35;color:#fff}
-.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover-close {
+:is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover-header strong {font-size:14px;font-weight:800;line-height:1.35;color:#fff}
+.oas-shell .oas-main-inner :is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover-close {
     background:transparent!important;border:0!important;box-shadow:none!important;color:#fff!important;
     display:grid;place-items:center;width:26px;height:26px;padding:0;font-size:22px;line-height:1;border-radius:6px;
 }
-.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover-close:hover {background:#ffffff24!important}
-.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover-search {
+.oas-shell .oas-main-inner :is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover-close:hover {background:#ffffff24!important}
+.oas-shell .oas-main-inner :is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover-search {
     min-height:32px;height:32px;flex:none;padding:4px 9px 4px 30px;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%230759c4' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m16 16 5 5'/%3E%3C/svg%3E") no-repeat left 8px center,var(--inv-ref-input);
     border:1px solid var(--inv-ref-border);border-radius:8px;color:var(--inv-ref-text);
     font-size:12px;font-weight:650;box-shadow:var(--inv-ref-shadow);outline:none;
 }
-.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover-search:focus {border-color:var(--inv-ref-accent);box-shadow:0 0 0 2px #076ce12b;outline:none}
-.oas-invoice-screen .ui-lookup__popover-options {flex:1 1 auto;min-height:0;max-height:min(46dvh,340px);gap:3px;padding:2px;scrollbar-gutter:stable}
-.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover .ui-lookup__item {
+.oas-shell .oas-main-inner :is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover-search:focus {border-color:var(--inv-ref-accent);box-shadow:0 0 0 2px #076ce12b;outline:none}
+:is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover-options {flex:1 1 auto;min-height:0;max-height:min(46dvh,340px);gap:3px;padding:2px;scrollbar-gutter:stable}
+.oas-shell .oas-main-inner :is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover .ui-lookup__item {
     flex:none;min-height:32px;display:flex;align-items:center;gap:6px;
     border:1px solid var(--inv-ref-border)!important;border-radius:6px;padding:3px 7px;
     background:var(--inv-ref-neutral)!important;color:var(--inv-ref-ink)!important;
     box-shadow:var(--inv-ref-shadow);text-align:start;white-space:normal;
 }
-.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover .ui-lookup__item:not(:disabled):is(:hover,:focus-visible) {
+.oas-shell .oas-main-inner :is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover .ui-lookup__item:not(:disabled):is(:hover,:focus-visible) {
     background:var(--inv-ref-section)!important;border-color:var(--inv-ref-accent)!important;
     outline:none;box-shadow:0 0 0 1px var(--inv-ref-accent);
 }
-.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover .ui-lookup__item>i {
+.oas-shell .oas-main-inner :is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover .ui-lookup__item>i {
     flex:none;width:24px;height:24px;display:grid;place-items:center;
     border-radius:5px;background:var(--inv-ref-section);color:var(--inv-ref-accent);font-size:14px;
 }
-.oas-invoice-screen .ui-lookup__popover .ui-lookup__item-text {flex:1;min-width:0;gap:1px}
-.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover .ui-lookup__item-text strong {font-size:12px;font-weight:750;line-height:1.3;color:var(--inv-ref-ink);white-space:normal;overflow-wrap:anywhere}
-.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover .ui-lookup__item-text small {font-size:10.5px;line-height:1.3;color:var(--inv-ref-text);white-space:normal;overflow-wrap:anywhere}
-.oas-invoice-screen .ui-lookup__popover-footer {flex:none;min-height:27px;background:var(--inv-ref-section);color:var(--inv-ref-ink);padding:3px 7px;border-radius:6px;font-size:11px;font-weight:700}
-.oas-invoice-screen .ui-lookup__popover-clear,.oas-invoice-screen .ui-lookup__more {color:var(--inv-ref-accent);font-weight:700}
-.oas-invoice-screen .ui-lookup__popover .ui-lookup__empty {font-size:12px;padding:9px}
+:is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover .ui-lookup__item-text {flex:1;min-width:0;gap:1px}
+.oas-shell .oas-main-inner :is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover .ui-lookup__item-text strong {font-size:12px;font-weight:750;line-height:1.3;color:var(--inv-ref-ink);white-space:normal;overflow-wrap:anywhere}
+.oas-shell .oas-main-inner :is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover .ui-lookup__item-text small {font-size:10.5px;line-height:1.3;color:var(--inv-ref-text);white-space:normal;overflow-wrap:anywhere}
+:is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover-footer {flex:none;min-height:27px;background:var(--inv-ref-section);color:var(--inv-ref-ink);padding:3px 7px;border-radius:6px;font-size:11px;font-weight:700}
+:is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover-clear,:is(.oas-invoice-screen,.rv-entry) .ui-lookup__more {color:var(--inv-ref-accent);font-weight:700}
+:is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover .ui-lookup__empty {font-size:12px;padding:9px}
 .oas-invoice-screen :is(.invoice-header-fields,.invoice-extra-fields) .ui-lookup__selected-icon {display:none}
 .oas-invoice-screen :is(.invoice-header-fields,.invoice-extra-fields) .ui-lookup__popover-value {font-size:12px;font-weight:650}
 
 /* Keep the compact list scrollable and the search/footer always visible. */
-.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover .ui-lookup__more {min-height:30px;padding:4px 7px;font-size:11px}
-.oas-shell .oas-main-inner .oas-invoice-screen .ui-lookup__popover .ui-lookup__popover-clear {padding:3px 4px}
+.oas-shell .oas-main-inner :is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover .ui-lookup__more {min-height:30px;padding:4px 7px;font-size:11px}
+.oas-shell .oas-main-inner :is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover .ui-lookup__popover-clear {padding:3px 4px}
 /* Extra fields match the main invoice header, without enlarging the rest of the form. */
 .oas-shell .oas-main-inner .oas-invoice-screen .invoice-extra-fields {
     display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;
@@ -537,7 +537,7 @@
 .oas-invoice-screen .invoice-allocation-table td {padding:8px 6px;border-bottom:1px solid var(--inv-ref-border);background:var(--inv-ref-panel);font-variant-numeric:tabular-nums}
 @media(max-width:650px) {
     .oas-shell .oas-main-inner .oas-invoice-screen .invoice-extra-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
-    .oas-invoice-screen .ui-lookup__popover-options {max-height:46dvh}
+    :is(.oas-invoice-screen,.rv-entry) .ui-lookup__popover-options {max-height:46dvh}
 }
 
 /* Quick customer entry: scoped to the customer popover in the invoice only. */

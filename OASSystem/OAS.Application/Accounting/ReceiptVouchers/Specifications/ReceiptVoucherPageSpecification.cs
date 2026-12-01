@@ -11,6 +11,12 @@ public sealed class ReceiptVoucherPageSpecification
     {
         var normalized = request.Normalize();
         var specification = new Specification<ReceiptVoucher>();
+        var dateFrom = normalized.DateFrom;
+        var dateTo = normalized.DateTo;
+        var partyType = (SettlementPartyType?)normalized.ReceiptPartyType;
+        var payment = (PaymentMethod?)normalized.PaymentMethod;
+        var party = normalized.ReceiptPartySearch?.Trim() ?? string.Empty;
+        var currency = normalized.ReceiptCurrencyCode?.Trim().ToUpperInvariant() ?? string.Empty;
 
         // Specification.Where replaces the previous predicate, so every active filter
         // must be combined into one expression BEFORE database pagination.
@@ -22,10 +28,18 @@ public sealed class ReceiptVoucherPageSpecification
             (status != "posted" || x.Status == ReceiptVoucherStatus.Posted) &&
             (status != "cancelled" || x.Status == ReceiptVoucherStatus.Cancelled) &&
             (search == string.Empty || x.VoucherNumber.Contains(search) ||
-                (x.Description != null && x.Description.Contains(search))));
+                (x.Description != null && x.Description.Contains(search))) &&
+            (!dateFrom.HasValue || x.VoucherDate >= dateFrom.Value) &&
+            (!dateTo.HasValue || x.VoucherDate <= dateTo.Value) &&
+            ((!partyType.HasValue && !payment.HasValue && party == string.Empty && currency == string.Empty) ||
+                x.Lines.Any(l => (!partyType.HasValue || l.PartyType == partyType) &&
+                    (!payment.HasValue || l.PaymentMethod == payment) &&
+                    (party == string.Empty || (l.PartyNameSnapshot != null && l.PartyNameSnapshot.Contains(party))) &&
+                    (currency == string.Empty || l.CurrencyCodeSnapshot == currency))));
 
         var sortBy = ResolveSortProperty(normalized.SortBy);
         specification.AddSort(sortBy, normalized.SortDirection);
+        specification.AddSort(nameof(ReceiptVoucher.Id), normalized.SortDirection);
 
         specification.ApplyPaging(
             (normalized.PageNumber - 1) * normalized.PageSize,

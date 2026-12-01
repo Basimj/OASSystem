@@ -1,0 +1,156 @@
+@namespace OAS.Client.Accounting.Components
+@using OAS.Client.Accounting.Common
+@using OAS.Contracts.Accounting.Enums
+@using OAS.Contracts.Accounting.ReceiptVouchers
+@using OAS.Contracts.Accounting.Currencies
+@inject IAccountingClientService Accounting
+
+<section class="rv-directory" dir="rtl" aria-label="عرض سندات القبض" aria-busy="@IsBusy">
+    @if (ShowFilters)
+    {
+        <form id="receipt-list-filters" class="rv-filter-grid" aria-label="فلاتر سندات القبض" @onsubmit="ApplyAsync" @onsubmit:preventDefault="true">
+            <label><span><i class="fa-solid fa-list-check" aria-hidden="true"></i> الحالة</span><select @bind="_status" disabled="@IsBusy"><option value="">الكل</option><option value="draft">مسودة</option><option value="approved">معتمد</option><option value="posted">مرحّل / معكوس</option><option value="cancelled">ملغى</option></select></label>
+            <label><span><i class="fa-regular fa-calendar" aria-hidden="true"></i> من تاريخ</span><input type="date" @bind="_from" @bind:format="yyyy-MM-dd" disabled="@IsBusy" /></label>
+            <label><span><i class="fa-regular fa-calendar" aria-hidden="true"></i> إلى تاريخ</span><input type="date" @bind="_to" @bind:format="yyyy-MM-dd" disabled="@IsBusy" /></label>
+            <label><span><i class="fa-solid fa-users" aria-hidden="true"></i> نوع الطرف</span><select @bind="_partyType" disabled="@IsBusy"><option value="">الكل</option><option value="1">عميل</option><option value="2">مورد</option><option value="3">موظف</option><option value="4">أخرى</option></select></label>
+            <label><span><i class="fa-regular fa-user" aria-hidden="true"></i> الطرف</span><input type="search" @bind="_party" @bind:event="oninput" placeholder="اسم الطرف..." disabled="@IsBusy" /></label>
+            <label><span><i class="fa-solid fa-coins" aria-hidden="true"></i> عملة الدفعة</span>
+                <select @bind="_currency" disabled="@IsBusy">
+                    <option value="">الكل</option>
+                    @foreach (var currencyCode in CurrencyCodes)
+                    {
+                        <option value="@currencyCode">@currencyCode</option>
+                    }
+                </select>
+            </label>
+            <label><span><i class="fa-solid fa-wallet" aria-hidden="true"></i> طريقة الدفع</span><select @bind="_method" disabled="@IsBusy"><option value="">الكل</option><option value="1">نقدي</option><option value="2">بطاقة</option><option value="3">تحويل بنكي</option><option value="4">شيك</option><option value="5">أخرى</option></select></label>
+            <div class="rv-filter-buttons">
+                <button type="submit" class="rv-primary" disabled="@(IsBusy || InvalidDates)"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> تطبيق</button>
+                <button type="button" disabled="@IsBusy" @onclick="ResetAsync" title="مسح الفلاتر" aria-label="مسح الفلاتر"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>
+            </div>
+            @if (InvalidDates)
+            {
+                <span class="rv-warning" role="alert">تاريخ البداية يجب ألا يتجاوز تاريخ النهاية.</span>
+            }
+        </form>
+    }
+    <div class="rv-metrics" aria-label="إحصائيات جميع النتائج المطابقة">
+        <article class="rv-metric rv-metric-blue"><i class="fa-regular fa-file-lines"></i><span>المسودات</span><strong>@Count(Summary?.Draft)</strong></article>
+        <article class="rv-metric rv-metric-teal"><i class="fa-regular fa-circle-check"></i><span>المعتمدة</span><strong>@Count(Summary?.Approved)</strong></article>
+        <article class="rv-metric rv-metric-green"><i class="fa-regular fa-circle-play"></i><span>المرحّلة</span><strong>@Count(Summary?.Posted)</strong></article>
+        <article class="rv-metric rv-metric-red" title="المتبقي غير المخصص من السندات المرحلة غير المعكوسة، حسب العملة الأساسية">
+            <i class="fa-solid fa-layer-group"></i><span>غير المخصصة</span>
+            @if (IsBusy || Failed || Summary is null){<strong>—</strong>}
+            else if (Summary.Unallocated.Count == 0){<strong>@(Summary.UnknownBalances > 0 ? "—" : "0")</strong>}
+            else {<strong class="rv-balance-values">@foreach(var balance in Summary.Unallocated){<span dir="ltr">@(balance.Amount.ToString($"N{Math.Clamp((int)balance.DecimalPlaces, 0, 6)}")) @balance.Currency</span>}</strong>}
+            @if (!IsBusy && !Failed && Summary?.UnknownBalances > 0){<small>إجمالي جزئي · @Summary.UnknownBalances سند غير مكتمل البيانات</small>}
+        </article>
+    </div>
+    <section class="rv-table-card" aria-label="قائمة السندات">
+        <header class="rv-table-title"><i class="fa-solid fa-list" aria-hidden="true"></i> قائمة السندات (@Page.TotalCount)</header>
+        <div class="rv-table-scroll">
+            <table class="rv-table">
+                <thead><tr><th scope="col">م</th><th scope="col">رقم السند</th><th scope="col">الطرف</th><th scope="col">نوع الطرف</th><th scope="col">تاريخ السند</th><th scope="col">العملة الأساسية</th><th scope="col">إجمالي السند</th><th scope="col">المخصص</th><th scope="col">غير المخصص</th><th scope="col">الحالة</th><th scope="col">الترحيل</th><th scope="col">الإجراءات</th></tr></thead>
+                <tbody>
+                @if (IsBusy){<tr><td colspan="12" class="rv-empty">جاري تحميل السندات...</td></tr>}
+                else if (Failed){<tr><td colspan="12" class="rv-empty">تعذر تحميل السندات. اضغط تحديث لإعادة المحاولة.</td></tr>}
+                else if (Page.Items.Count == 0){<tr><td colspan="12" class="rv-empty">لا توجد سندات مطابقة.</td></tr>}
+                else
+                {
+                    @for(var i = 0; i < Page.Items.Count; i++)
+                    {
+                        var v = Page.Items[i]; var a = Amounts.GetValueOrDefault(v.Id);
+                        <tr @key="v.Id">
+                            <td>@(((long)Page.PageNumber - 1) * Page.PageSize + i + 1)</td>
+                            <td><button type="button" class="rv-number" @onclick="() => OnOpen.InvokeAsync(v.Id)" title="فتح السند">@v.VoucherNumber</button></td>
+                            <td class="rv-party" title="@PartyName(v)">@PartyName(v)</td>
+                            <td>@PartyTypeText(v)</td>
+                            <td><bdi dir="ltr">@v.VoucherDate.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)</bdi></td>
+                            <td><span class="rv-currency" title="@PaymentCurrencies(v)">@(v.BaseCurrencyCodeSnapshot ?? "—")</span></td>
+                            <td class="rv-money" dir="ltr">@Money(v.BaseTotalAmount, v)</td>
+                            <td class="rv-money" dir="ltr">@Money(a?.AllocatedBase, v)</td>
+                            <td class="rv-money" dir="ltr">@Money(a?.UnallocatedBase, v)</td>
+                            <td><span class="rv-status @StatusClass(v, a)">@(a?.IsReversed == true ? "معكوس" : AccountingArabicPresenter.GetReceiptVoucherStatusText(v.Status))</span></td>
+                            <td>@if(a?.IsReversed == true){<i class="fa-solid fa-rotate-left rv-reversed" title="معكوس" aria-label="معكوس"></i>}else if(a?.HasPostedJournal == true){<i class="fa-regular fa-square-check rv-posted" title="مرحّل" aria-label="مرحّل"></i>}else{<span>—</span>}</td>
+                            <td><div class="rv-row-actions"><button type="button" class="rv-primary rv-view" @onclick="() => OnOpen.InvokeAsync(v.Id)"><i class="fa-regular fa-eye"></i> عرض</button><button type="button" title="طباعة السند" aria-label="طباعة السند" @onclick="() => OnPrintVoucher.InvokeAsync(v.Id)"><i class="fa-solid fa-print"></i></button></div></td>
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+        <footer class="rv-pagination">
+            <span>إجمالي السجلات: @(Failed ? "—" : Page.TotalCount.ToString("N0"))</span>
+            <nav aria-label="صفحات السندات" dir="rtl">
+                <button type="button" aria-label="الأولى" disabled="@(IsBusy || Failed || Page.PageNumber <= 1)" @onclick="() => OnPage.InvokeAsync(1)"><i class="fa-solid fa-angles-right"></i></button>
+                <button type="button" aria-label="السابقة" disabled="@(IsBusy || Failed || Page.PageNumber <= 1)" @onclick="() => OnPage.InvokeAsync(Page.PageNumber - 1)"><i class="fa-solid fa-angle-right"></i></button>
+                @foreach (var n in VisiblePages){<button type="button" class="@(n == Page.PageNumber ? "rv-primary" : "")" aria-current="@(n == Page.PageNumber ? "page" : null)" disabled="@(IsBusy || Failed)" @onclick="() => OnPage.InvokeAsync(n)">@n</button>}
+                <button type="button" aria-label="التالية" disabled="@(IsBusy || Failed || Page.PageNumber >= Page.TotalPages)" @onclick="() => OnPage.InvokeAsync(Page.PageNumber + 1)"><i class="fa-solid fa-angle-left"></i></button>
+                <button type="button" aria-label="الأخيرة" disabled="@(IsBusy || Failed || Page.PageNumber >= Page.TotalPages)" @onclick="() => OnPage.InvokeAsync(Page.TotalPages)"><i class="fa-solid fa-angles-left"></i></button>
+            </nav>
+            <label>عرض <select value="@Filters.PageSize" @onchange="ChangeSizeAsync" disabled="@IsBusy"><option value="10">10</option><option value="20">20</option><option value="50">50</option><option value="100">100</option></select> سجل في الصفحة</label>
+        </footer>
+    </section>
+</section>
+
+@code {
+    [Parameter] public PagedResult<ReceiptVoucherDto> Page { get; set; } = new();
+    [Parameter] public ReceiptVoucherDirectorySummary? Summary { get; set; }
+    [Parameter] public IReadOnlyDictionary<Guid, ReceiptVoucherDirectoryAmounts> Amounts { get; set; } = new Dictionary<Guid, ReceiptVoucherDirectoryAmounts>();
+    [Parameter] public PageRequest Filters { get; set; } = new() { PageSize = 10 };
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public bool Failed { get; set; }
+    [Parameter] public bool ShowFilters { get; set; }
+    [Parameter] public Func<ReceiptVoucherDto, string> PartyName { get; set; } = v => string.Join("، ", v.Lines.Select(l => l.PartyNameSnapshot).Distinct());
+    [Parameter] public EventCallback<PageRequest> OnApply { get; set; }
+    [Parameter] public EventCallback<int> OnPage { get; set; }
+    [Parameter] public EventCallback<int> OnPageSize { get; set; }
+    [Parameter] public EventCallback<Guid> OnOpen { get; set; }
+    [Parameter] public EventCallback<Guid> OnPrintVoucher { get; set; }
+    private string _status = "", _party = "", _currency = "", _partyType = "", _method = "";
+    private DateOnly? _from, _to;
+    private readonly List<string> _currencyCodes = [];
+    private bool InvalidDates => _from.HasValue && _to.HasValue && _from.Value > _to.Value;
+    private IEnumerable<int> VisiblePages => Enumerable.Range(Math.Max(1, Math.Min(Page.PageNumber - 2, Page.TotalPages - 4)), Math.Min(5, Math.Max(1, Page.TotalPages)));
+    private IEnumerable<string> CurrencyCodes => _currencyCodes.Concat(Page.Items.SelectMany(v => v.Lines).Select(l => l.CurrencyCodeSnapshot).OfType<string>()).Append(_currency).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(s => s);
+    protected override async Task OnInitializedAsync()
+    {
+        _status = Filters.Status ?? ""; _party = Filters.ReceiptPartySearch ?? "";
+        _partyType = Filters.ReceiptPartyType?.ToString() ?? ""; _currency = Filters.ReceiptCurrencyCode ?? "";
+        _method = Filters.PaymentMethod?.ToString() ?? ""; _from = Filters.DateFrom; _to = Filters.DateTo;
+        try
+        {
+            for (var n = 1; ; n++)
+            {
+                var result = await Accounting.GetCurrenciesPageAsync(new PageRequest { PageNumber = n, PageSize = PageRequest.MaximumPageSize });
+                _currencyCodes.AddRange(result.Items.Select(c => c.Code));
+                if (!result.HasNextPage) break;
+            }
+        }
+        catch (Exception) { /* Historical currency codes from visible receipts remain selectable. */ }
+    }
+    private string Count(long? n) => IsBusy || Failed ? "—" : n?.ToString("N0") ?? "—";
+    private Task ApplyAsync() => InvalidDates || IsBusy ? Task.CompletedTask : OnApply.InvokeAsync(Filters with
+    {
+        Status = _status, DateFrom = _from, DateTo = _to, ReceiptPartySearch = _party,
+        ReceiptPartyType = int.TryParse(_partyType, out var p) ? p : null, ReceiptCurrencyCode = _currency,
+        PaymentMethod = int.TryParse(_method, out var m) ? m : null
+    });
+    private Task ResetAsync()
+    {
+        _status = _party = _currency = _partyType = _method = ""; _from = _to = null;
+        return ApplyAsync();
+    }
+    private Task ChangeSizeAsync(ChangeEventArgs e) => int.TryParse(e.Value?.ToString(), out var n) ? OnPageSize.InvokeAsync(n) : Task.CompletedTask;
+    private static string Money(decimal? amount, ReceiptVoucherDto v) => amount?.ToString($"N{Math.Clamp((int)(v.BaseCurrencyDecimalPlacesSnapshot ?? 2), 0, 6)}") ?? "—";
+    public static string PartyTypeText(ReceiptVoucherDto v)
+    {
+        var types = v.Lines.Select(l => l.PartyType).Distinct().ToArray();
+        return types.Length > 1 ? "متعدد" : types.FirstOrDefault() is SettlementPartyType t ? AccountingArabicPresenter.GetSettlementPartyTypeText(t) : "—";
+    }
+    private static string PaymentCurrencies(ReceiptVoucherDto v) => "عملات الدفعات: " + string.Join("، ", v.Lines.Select(l => l.CurrencyCodeSnapshot).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct());
+    private static string StatusClass(ReceiptVoucherDto v, ReceiptVoucherDirectoryAmounts? a) => a?.IsReversed == true ? "is-reversed" : v.Status switch
+    {
+        ReceiptVoucherStatus.Draft => "is-draft", ReceiptVoucherStatus.Approved => "is-approved", ReceiptVoucherStatus.Posted => "is-posted", _ => "is-cancelled"
+    };
+}

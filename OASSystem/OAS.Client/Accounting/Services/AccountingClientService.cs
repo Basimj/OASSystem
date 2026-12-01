@@ -64,6 +64,9 @@ public sealed class AccountingClientService(
             query += $"&dateTo={normalized.DateTo.Value:yyyy-MM-dd}";
         if (normalized.ExpenseTypeId.HasValue)
             query += $"&expenseTypeId={normalized.ExpenseTypeId.Value:D}";
+        if (normalized.ReceiptPartyType.HasValue) query += $"&receiptPartyType={normalized.ReceiptPartyType.Value}";
+        if (!string.IsNullOrWhiteSpace(normalized.ReceiptPartySearch)) query += $"&receiptPartySearch={Uri.EscapeDataString(normalized.ReceiptPartySearch)}";
+        if (!string.IsNullOrWhiteSpace(normalized.ReceiptCurrencyCode)) query += $"&receiptCurrencyCode={Uri.EscapeDataString(normalized.ReceiptCurrencyCode)}";
         if (normalized.PaymentMethod.HasValue)
             query += $"&paymentMethod={normalized.PaymentMethod.Value}";
         if (normalized.ExchangeRateCurrencyId.HasValue)
@@ -918,6 +921,12 @@ public sealed class AccountingClientService(
                 request,
                 cancellationToken);
 
+
+    public async Task<ReceiptVoucherDirectoryDto> GetReceiptVoucherDirectoryAsync(PageRequest request,
+        bool includeSummary = true, CancellationToken cancellationToken = default)
+        => await apiClient.GetAsync<ReceiptVoucherDirectoryDto>(
+            $"api/accounting/receipt-vouchers/directory{Query(request)}&includeSummary={includeSummary.ToString().ToLowerInvariant()}", cancellationToken)
+            ?? throw new InvalidOperationException("Receipt voucher directory response is missing.");
 
     public Task<ReceiptVoucherDto?>
         GetReceiptVoucherByIdAsync(

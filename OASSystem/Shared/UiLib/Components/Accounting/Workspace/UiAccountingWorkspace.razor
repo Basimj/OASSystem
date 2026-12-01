@@ -1,7 +1,25 @@
 @namespace OAS.UiLib.Components.Accounting.Workspace
 
 <section class="@CssClass" dir="rtl">
-    @if (InlineTabsWithActions && ShowTabs && Tabs is not null)
+    @if (!string.IsNullOrWhiteSpace(DocumentHeadingTitle))
+    {
+        <div class="oas-invoice-screen oas-order-unified oas-accounting-document-heading">
+            <header class="oas-invoice-page-heading" dir="rtl">
+                <div class="oas-invoice-page-heading__top">
+                    <div class="oas-invoice-page-heading__title">
+                        <i class="@DocumentHeadingIcon" aria-hidden="true"></i>
+                        <h1>@DocumentHeadingTitle</h1>
+                    </div>
+                    @Actions
+                </div>
+                @if (ShowTabs && Tabs is not null)
+                {
+                    <div class="oas-invoice-page-heading__tabs">@Tabs</div>
+                }
+            </header>
+        </div>
+    }
+    else if (InlineTabsWithActions && ShowTabs && Tabs is not null)
     {
         @* شجرة الحسابات: تبويبات الحسابات وأوامر الصفحة في شريط واحد. *@
         <div class="ui-acc-workspace__combined-toolbar">
@@ -54,6 +72,8 @@
     [Parameter] public bool InlineTabsWithActions { get; set; }
     [Parameter] public RenderFragment? Body { get; set; }
     [Parameter] public string? AdditionalCssClass { get; set; }
+    [Parameter] public string? DocumentHeadingTitle { get; set; }
+    [Parameter] public string DocumentHeadingIcon { get; set; } = "fa-solid fa-file-lines";
 
     private string CssClass => string.IsNullOrWhiteSpace(AdditionalCssClass)
         ? "ui-acc-workspace"

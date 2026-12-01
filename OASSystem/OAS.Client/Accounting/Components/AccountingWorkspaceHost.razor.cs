@@ -256,7 +256,7 @@ public partial class AccountingWorkspaceHost : IDisposable
                     (!t.IsListTab && allowedEditors.Contains(t.EntityType)))
                 .Select(t => new UiApplicationTabItem(
                     t.TabId,
-                    t.Title,
+                    section == AccountingEntityType.ReceiptVouchers && t.IsListTab ? "السندات" : t.Title,
                     GetSectionRoute(section),
                     t.GetIconCss(),
                     Workspace.ActiveTabId == t.TabId,
@@ -579,6 +579,7 @@ public partial class AccountingWorkspaceHost : IDisposable
                 CurrencyId = invoice.CurrencyId,
                 CurrencyCodeSnapshot = invoice.CurrencyCodeSnapshot,
                 CurrencyLookupItem = new UiLookupItem(invoice.CurrencyId.ToString("D"), invoice.CurrencyCodeSnapshot),
+                ResolvedExchangeRate = await ResolveEffectiveRatePreviewAsync(invoice.CurrencyId, model.VoucherDate, CancellationToken.None),
                 Amount = balance.OutstandingAmount,
                 ReferenceType = "SalesInvoice",
                 ReferenceId = invoice.Id,
@@ -859,7 +860,10 @@ public partial class AccountingWorkspaceHost : IDisposable
     private async Task RefreshAllocationListAfterChangeAsync()
     {
         if (Section is AccountingEntityType.ReceiptVouchers or AccountingEntityType.PaymentVouchers)
+        {
             await LoadPaymentAllocationsForVoucherSectionAsync(Section.Value);
+            if (Section == AccountingEntityType.ReceiptVouchers) await LoadEntityListAsync(Section.Value);
+        }
         if (Workspace.ActiveTab is { Model: PaymentAllocationEditor.FormModel model } tab &&
             model.DraftAllocatedAmount == 0m)
             tab.CaptureBaseline(SerializeModel(tab.Model));
@@ -925,6 +929,17 @@ public partial class AccountingWorkspaceHost : IDisposable
                 break;
             case ReceiptVoucherEditor.FormModel model:
                 model.VoucherNumber = (await AccountingService.ReserveReceiptVoucherNumberAsync(model.VoucherDate))?.Number ?? string.Empty;
+                try
+                {
+                    var settings = await AccountingService.GetAccountingSettingsAsync();
+                    if (settings is not null)
+                    {
+                        model.BaseCurrencyId = settings.BaseCurrencyId;
+                        model.BaseCurrencyCode = settings.BaseCurrencyCode;
+                        model.BaseCurrencyDecimalPlaces = (await AccountingService.GetCurrencyByIdAsync(settings.BaseCurrencyId))?.DecimalPlaces;
+                    }
+                }
+                catch (Exception) { /* Save still resolves authoritative base currency on the server. */ }
                 break;
             case PaymentVoucherEditor.FormModel model:
                 model.VoucherNumber = (await AccountingService.ReservePaymentVoucherNumberAsync(model.VoucherDate))?.Number ?? string.Empty;
@@ -1186,7 +1201,7 @@ public partial class AccountingWorkspaceHost : IDisposable
             foreach (var type in GetSectionEntityTypes(section))
                 await LoadEntityListAsync(type);
 
-            if (section is AccountingEntityType.ReceiptVouchers or AccountingEntityType.PaymentVouchers)
+            if (section == AccountingEntityType.PaymentVouchers)
                 await LoadPaymentAllocationsForVoucherSectionAsync(section);
         }
         catch (ApiClientException ex)
@@ -1247,8 +1262,7 @@ public partial class AccountingWorkspaceHost : IDisposable
                     await LoadCostCenterTreeAsync();
                 break;
             case AccountingEntityType.ReceiptVouchers:
-                _receiptsPage = await AccountingService.GetReceiptVouchersPageAsync(request);
-                RememberPaymentSourceLookups(_receiptsPage.Items);
+                await LoadReceiptDirectoryAsync();
                 break;
             case AccountingEntityType.PaymentVouchers:
                 _paymentsPage = await AccountingService.GetPaymentVouchersPageAsync(request);
@@ -2569,6 +2583,7 @@ public partial class AccountingWorkspaceHost : IDisposable
 
     private async Task SaveReceiptVoucherAsync(AccountingTabState tab, ReceiptVoucherEditor.FormModel model)
     {
+        if (tab.IsNew && !UiVoucherSettlementLinesEditor.SingleParty(model.Lines)) { Snackbar.Warning("يجب أن يكون سند القبض لطرف واحد."); return; }
         if (!ValidateSettlementLines(model.Lines)) return;
         if (!await ValidateSettlementAccountEligibilityAsync(model.Lines)) return;
 
@@ -3155,6 +3170,7 @@ public partial class AccountingWorkspaceHost : IDisposable
             Section is AccountingEntityType.ReceiptVouchers or AccountingEntityType.PaymentVouchers)
         {
             await LoadPaymentAllocationsForVoucherSectionAsync(Section.Value);
+            if (Section == AccountingEntityType.ReceiptVouchers) await LoadEntityListAsync(Section.Value);
         }
         else
         {

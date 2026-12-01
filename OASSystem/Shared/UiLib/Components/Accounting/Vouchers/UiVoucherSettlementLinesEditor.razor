@@ -3,6 +3,206 @@
 @using OAS.UiLib.Components.Inputs
 @using OAS.UiLib.Core.Models
 
+@if (CompactReceipt && HasSingleParty)
+{
+    <div class="rv-entry" dir="rtl">
+        <section class="rv-entry-card rv-entry-header-card" aria-label="بيانات سند القبض">
+            <div class="rv-entry-header-fields">
+                @CompactHeader
+                @if (Lines.FirstOrDefault() is { } partyLine)
+                {
+                <UiSelect Label="نوع الطرف"
+                          Value="@partyLine.PartyTypeValue"
+                          ValueExpression="@(() => partyLine.PartyTypeValue)"
+                          ValueChanged="@(value => PartyTypeChangedAsync(partyLine, value))"
+                          Options="@PartyTypeOptions"
+                          Disabled="@(!IsEditable)"
+                          Size="ControlSize.Small" />
+
+                @switch (partyLine.PartyType)
+                {
+                    case SettlementPartyKind.Customer:
+                        <UiLookup Label="العميل" PopoverTitle="اختيار العميل"
+                                  Value='@partyLine.CustomerId?.ToString("D")'
+                                  ValueChanged="@(value => CustomerChangedAsync(partyLine, value))"
+                                  SelectedItem="@partyLine.PartyLookupItem" SelectedItemChanged="@(item => partyLine.PartyLookupItem = item)"
+                                  SearchAsync="CustomerSearchAsync"
+                                  Placeholder="ابحث باسم أو كود العميل..."
+                                  Disabled="@(!IsEditable)"
+                                  Required="true"
+                                  MinimumSearchLength="0"
+                                  DebounceMilliseconds="250" UsePopover="true" />
+                        break;
+
+                    case SettlementPartyKind.Supplier:
+                        <UiLookup Label="المورد" PopoverTitle="اختيار المورد"
+                                  Value='@partyLine.SupplierId?.ToString("D")'
+                                  ValueChanged="@(value => SupplierChangedAsync(partyLine, value))"
+                                  SelectedItem="@partyLine.PartyLookupItem" SelectedItemChanged="@(item => partyLine.PartyLookupItem = item)"
+                                  SearchAsync="SupplierSearchAsync"
+                                  Placeholder="ابحث باسم أو كود المورد..."
+                                  Disabled="@(!IsEditable)"
+                                  Required="true"
+                                  MinimumSearchLength="0"
+                                  DebounceMilliseconds="250" UsePopover="true" />
+                        break;
+
+                    case SettlementPartyKind.Employee:
+                        <UiLookup Label="الموظف" PopoverTitle="اختيار الموظف"
+                                  Value='@partyLine.EmployeeId?.ToString("D")'
+                                  ValueChanged="@(value => EmployeeChangedAsync(partyLine, value))"
+                                  SelectedItem="@partyLine.PartyLookupItem" SelectedItemChanged="@(item => partyLine.PartyLookupItem = item)"
+                                  SearchAsync="EmployeeSearchAsync"
+                                  Placeholder="ابحث عن موظف مفعل محاسبياً..."
+                                  Disabled="@(!IsEditable)"
+                                  Required="true"
+                                  MinimumSearchLength="0"
+                                  DebounceMilliseconds="250" UsePopover="true" />
+                        break;
+
+                    default:
+                        <UiInputText Label="اسم الطرف"
+                                     Value="@partyLine.PartyName"
+                                     ValueExpression="@(() => partyLine.PartyName)"
+                                     ValueChanged="@(value => PartyNameChangedAsync(partyLine, value))"
+                                     Disabled="@(!IsEditable)"
+                                     Required="true"
+                                     Placeholder="اسم الشخص أو الجهة..." />
+
+                        <UiLookup Label="الحساب المقابل" PopoverTitle="اختيار الحساب المقابل"
+                                  Value='@partyLine.CounterpartyAccountId?.ToString("D")'
+                                  ValueChanged="@(value => CounterpartyAccountChangedAsync(partyLine, value))"
+                                  SelectedItem="@partyLine.CounterpartyAccountLookupItem" SelectedItemChanged="@(item => partyLine.CounterpartyAccountLookupItem = item)"
+                                  SearchAsync="CounterpartyAccountSearchAsync"
+                                  Placeholder="اختر حساباً مقابلاً صالحاً..."
+                                  Disabled="@(!IsEditable)"
+                                  Required="true"
+                                  MinimumSearchLength="0"
+                                  DebounceMilliseconds="250" UsePopover="true" />
+                        break;
+                }
+
+
+                }
+                @CompactDescription
+            </div>
+        </section>
+        <section class="rv-entry-card rv-entry-payments" aria-label="دفعات سند القبض">
+            <div class="rv-entry-card-head">
+                @CompactFooter
+                @if (IsEditable) { <button type="button" class="rv-entry-primary" @onclick="AddAsync"><i class="fa-solid fa-plus"></i> إضافة دفعة</button> }
+            </div>
+            <div class="rv-entry-table-scroll">
+                <table class="rv-entry-table">
+                    <thead><tr><th>م</th><th>طريقة الدفع</th><th>العملة</th><th>الصندوق / البنك</th><th>سعر الصرف</th><th>المبلغ</th><th>المعادل</th><th>البيان</th><th>الإجراءات</th></tr></thead>
+                    <tbody>
+                    @for (var i = 0; i < Lines.Count; i++)
+                    {
+                        var paymentLine = Lines[i];
+                        <tr @key="paymentLine">
+                            <td>@(i+1)</td>
+                            <td>                <UiSelect Label=""
+                          Value="@paymentLine.PaymentMethodValue"
+                          ValueExpression="@(() => paymentLine.PaymentMethodValue)"
+                          ValueChanged="@(value => PaymentMethodChangedAsync(paymentLine, value))"
+                          Options="@PaymentMethodOptions"
+                          Disabled="@(!IsEditable)"
+                          Size="ControlSize.Small" />
+
+</td>
+                            <td>                <UiLookup Label="" PopoverTitle="اختيار العملة"
+                          Value='@paymentLine.CurrencyId?.ToString("D")'
+                          ValueChanged="@(value => CurrencyChangedAsync(paymentLine, value))"
+                          SelectedItem="@paymentLine.CurrencyLookupItem" SelectedItemChanged="@(item => paymentLine.CurrencyLookupItem = item)"
+                          SearchAsync="CurrencySearchAsync"
+                          Placeholder="ابحث..."
+                          Disabled="@(!IsEditable)"
+                          Required="true"
+                          MinimumSearchLength="0"
+                          DebounceMilliseconds="250" UsePopover="true" />
+
+</td>
+                            <td>                @if (paymentLine.PaymentMethod == PaymentMethodKind.Cash)
+                {
+                    <UiLookup Label="" PopoverTitle="اختيار الصندوق"
+                              Value='@paymentLine.CashAccountId?.ToString("D")'
+                              ValueChanged="@(value => CashAccountChangedAsync(paymentLine, value))"
+                              SelectedItem="@paymentLine.SettlementLookupItem" SelectedItemChanged="@(item => paymentLine.SettlementLookupItem = item)"
+                              SearchAsync="@((text, ct) => SearchCashAccountsForLineAsync(paymentLine, text, ct))"
+                              Placeholder="اختر الصندوق..."
+                              Disabled="@(!IsEditable || !paymentLine.CurrencyId.HasValue)"
+                              Required="true"
+                              MinimumSearchLength="0"
+                              DebounceMilliseconds="250" UsePopover="true" />
+                }
+                else if (paymentLine.PaymentMethod is PaymentMethodKind.BankTransfer or PaymentMethodKind.Cheque or PaymentMethodKind.Card)
+                {
+                    <UiLookup Label="" PopoverTitle="اختيار الحساب البنكي"
+                              Value='@paymentLine.BankAccountId?.ToString("D")'
+                              ValueChanged="@(value => BankAccountChangedAsync(paymentLine, value))"
+                              SelectedItem="@paymentLine.SettlementLookupItem" SelectedItemChanged="@(item => paymentLine.SettlementLookupItem = item)"
+                              SearchAsync="@((text, ct) => SearchBankAccountsForLineAsync(paymentLine, text, ct))"
+                              Placeholder="اختر البنك..."
+                              Disabled="@(!IsEditable || !paymentLine.CurrencyId.HasValue)"
+                              Required="true"
+                              MinimumSearchLength="0"
+                              DebounceMilliseconds="250" UsePopover="true" />
+                }
+                else
+                {
+                    <UiLookup Label="" PopoverTitle="اختيار حساب التسوية"
+                              Value='@paymentLine.SettlementAccountId?.ToString("D")'
+                              ValueChanged="@(value => SettlementAccountChangedAsync(paymentLine, value))"
+                              SelectedItem="@paymentLine.SettlementLookupItem" SelectedItemChanged="@(item => paymentLine.SettlementLookupItem = item)"
+                              SearchAsync="SettlementAccountSearchAsync"
+                              Placeholder="اختر حساب تسوية صالحاً..."
+                              Disabled="@(!IsEditable)"
+                              Required="true"
+                              MinimumSearchLength="0"
+                              DebounceMilliseconds="250" UsePopover="true" />
+                }
+
+</td>
+                            <td dir="ltr"><button type="button" class="rv-entry-rate" title="خيارات سعر الصرف" @onclick="() => _detailLine = paymentLine">@(paymentLine.ManualRatePending ? "—" : (paymentLine.CurrencyId.HasValue && paymentLine.CurrencyId == BaseCurrencyId ? "1" : paymentLine.EffectiveExchangeRate?.ToString("0.########") ?? "—"))</button></td>
+                            <td><UiAccountingNumberField Value="@paymentLine.Amount" ValueChanged="@(v => AmountChangedAsync(paymentLine, v))" Min="0.0001" Step="0.0001" Disabled="@(!IsEditable)" Error="@paymentLine.FundsError" /></td>
+                            <td class="rv-entry-base" dir="ltr">@FormatLineBase(paymentLine)</td>
+                            <td><UiInputText Value="@paymentLine.Description" ValueExpression="@(() => paymentLine.Description)" ValueChanged="@(v => DescriptionChangedAsync(paymentLine, v))" Disabled="@(!IsEditable)" /></td>
+                            <td><div class="rv-entry-row-actions"><button type="button" title="تفاصيل الدفعة" aria-label="تفاصيل الدفعة" @onclick="() => _detailLine = paymentLine"><i class="fa-solid fa-ellipsis"></i></button>
+                                @if (IsEditable) { <button type="button" class="rv-entry-delete" title="حذف الدفعة" aria-label="حذف الدفعة" disabled="@(Lines.Count <= 1)" @onclick="() => RemoveAsync(paymentLine)"><i class="fa-solid fa-trash-can"></i></button> }
+                            </div></td>
+                        </tr>
+                        @if (!string.IsNullOrWhiteSpace(paymentLine.ValidationError)) { <tr><td colspan="9" class="rv-entry-error" role="alert">@paymentLine.ValidationError</td></tr> }
+                    }
+                    @if (IsEditable)
+                    {
+                        @* Visual grid rows only; no extra payment models are created or saved. *@
+                        @for (var emptyIndex = Lines.Count; emptyIndex < 8; emptyIndex++)
+                        {
+                            <tr class="rv-entry-empty-row" aria-hidden="true">@for (var emptyColumn = 0; emptyColumn < 9; emptyColumn++) { <td></td> }</tr>
+                        }
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        @CompactSummary
+        @if (_detailLine is { } detail && Lines.Contains(detail))
+        {
+            <div class="rv-entry-backdrop">
+                <section class="rv-entry-dialog" role="dialog" aria-modal="true" aria-label="تفاصيل الدفعة">
+                    <header><strong>تفاصيل الدفعة</strong><button type="button" aria-label="إغلاق" @onclick="() => _detailLine = null">×</button></header>
+                    <div class="rv-entry-dialog-fields"><label>مصدر سعر الصرف<select value="@(UsesManualRate(detail) ? "manual" : "auto")" @onchange="@(e => ChangeRateModeAsync(detail, e.Value?.ToString()))" disabled="@(!IsEditable)"><option value="auto">تلقائي</option><option value="manual">يدوي</option></select></label>
+@if (UsesManualRate(detail)) { <UiAccountingNumberField Label="سعر الصرف اليدوي" Value="@(detail.ManualExchangeRate ?? 0m)" ValueChanged="@(v => RateChangedAsync(detail, v))" Min="0.00000001" Step="0.00000001" Disabled="@(!IsEditable)" /> }
+<UiInputText Label="رقم المرجع" Value="@detail.ReferenceNumber" ValueExpression="@(() => detail.ReferenceNumber)" ValueChanged="@(v => ReferenceNumberChangedAsync(detail, v))" Required="@(detail.PaymentMethod == PaymentMethodKind.Cheque)" Disabled="@(!IsEditable)" />
+<UiInputDate Label="تاريخ المرجع" Value="@detail.ReferenceDate" ValueExpression="@(() => detail.ReferenceDate)" ValueChanged="@(v => ReferenceDateChangedAsync(detail, v))" Disabled="@(!IsEditable)" Size="ControlSize.Small" /></div>
+                    <footer><button type="button" class="rv-entry-primary" @onclick="() => _detailLine = null">تم</button></footer>
+                </section>
+            </div>
+        }
+    </div>
+}
+else
+{
 <div class="ui-acc-settlement-lines oas-voucher-lines oas-voucher-lines--ledger" dir="rtl">
     <div class="oas-voucher-lines__top-grid">
     <section class="oas-voucher-lines__entry-card" aria-label="بيانات السند والسطر المحدد">
@@ -18,28 +218,28 @@
                 @(ShowAdvanced ? "إخفاء الخيارات المتقدمة" : "خيارات متقدمة")
             </button>
         </div>
-        @if (SelectedLine is { } line)
+        @if (SelectedLine is { } selectedLine)
         {
-            @if (!string.IsNullOrWhiteSpace(line.ValidationError))
+            @if (!string.IsNullOrWhiteSpace(selectedLine.ValidationError))
             {
-                <div class="oas-voucher-lines__error" role="alert"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> @line.ValidationError</div>
+                <div class="oas-voucher-lines__error" role="alert"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> @selectedLine.ValidationError</div>
             }
             <UiAccountingFormGrid Columns="4" AdditionalCssClass="oas-voucher-lines__fields">
                 <UiSelect Label="نوع الطرف"
-                          Value="@line.PartyTypeValue"
-                          ValueExpression="@(() => line.PartyTypeValue)"
-                          ValueChanged="@(value => PartyTypeChangedAsync(line, value))"
+                          Value="@selectedLine.PartyTypeValue"
+                          ValueExpression="@(() => selectedLine.PartyTypeValue)"
+                          ValueChanged="@(value => PartyTypeChangedAsync(selectedLine, value))"
                           Options="@PartyTypeOptions"
                           Disabled="@(!IsEditable)"
                           Size="ControlSize.Small" />
 
-                @switch (line.PartyType)
+                @switch (selectedLine.PartyType)
                 {
                     case SettlementPartyKind.Customer:
                         <UiLookup Label="العميل"
-                                  Value='@line.CustomerId?.ToString("D")'
-                                  ValueChanged="@(value => CustomerChangedAsync(line, value))"
-                                  SelectedItem="@line.PartyLookupItem"
+                                  Value='@selectedLine.CustomerId?.ToString("D")'
+                                  ValueChanged="@(value => CustomerChangedAsync(selectedLine, value))"
+                                  SelectedItem="@selectedLine.PartyLookupItem"
                                   SearchAsync="CustomerSearchAsync"
                                   Placeholder="ابحث باسم أو كود العميل..."
                                   Disabled="@(!IsEditable)"
@@ -50,9 +250,9 @@
 
                     case SettlementPartyKind.Supplier:
                         <UiLookup Label="المورد"
-                                  Value='@line.SupplierId?.ToString("D")'
-                                  ValueChanged="@(value => SupplierChangedAsync(line, value))"
-                                  SelectedItem="@line.PartyLookupItem"
+                                  Value='@selectedLine.SupplierId?.ToString("D")'
+                                  ValueChanged="@(value => SupplierChangedAsync(selectedLine, value))"
+                                  SelectedItem="@selectedLine.PartyLookupItem"
                                   SearchAsync="SupplierSearchAsync"
                                   Placeholder="ابحث باسم أو كود المورد..."
                                   Disabled="@(!IsEditable)"
@@ -63,9 +263,9 @@
 
                     case SettlementPartyKind.Employee:
                         <UiLookup Label="الموظف"
-                                  Value='@line.EmployeeId?.ToString("D")'
-                                  ValueChanged="@(value => EmployeeChangedAsync(line, value))"
-                                  SelectedItem="@line.PartyLookupItem"
+                                  Value='@selectedLine.EmployeeId?.ToString("D")'
+                                  ValueChanged="@(value => EmployeeChangedAsync(selectedLine, value))"
+                                  SelectedItem="@selectedLine.PartyLookupItem"
                                   SearchAsync="EmployeeSearchAsync"
                                   Placeholder="ابحث عن موظف مفعل محاسبياً..."
                                   Disabled="@(!IsEditable)"
@@ -76,17 +276,17 @@
 
                     default:
                         <UiInputText Label="اسم الطرف"
-                                     Value="@line.PartyName"
-                                     ValueExpression="@(() => line.PartyName)"
-                                     ValueChanged="@(value => PartyNameChangedAsync(line, value))"
+                                     Value="@selectedLine.PartyName"
+                                     ValueExpression="@(() => selectedLine.PartyName)"
+                                     ValueChanged="@(value => PartyNameChangedAsync(selectedLine, value))"
                                      Disabled="@(!IsEditable)"
                                      Required="true"
                                      Placeholder="اسم الشخص أو الجهة..." />
 
                         <UiLookup Label="الحساب المقابل"
-                                  Value='@line.CounterpartyAccountId?.ToString("D")'
-                                  ValueChanged="@(value => CounterpartyAccountChangedAsync(line, value))"
-                                  SelectedItem="@line.CounterpartyAccountLookupItem"
+                                  Value='@selectedLine.CounterpartyAccountId?.ToString("D")'
+                                  ValueChanged="@(value => CounterpartyAccountChangedAsync(selectedLine, value))"
+                                  SelectedItem="@selectedLine.CounterpartyAccountLookupItem"
                                   SearchAsync="CounterpartyAccountSearchAsync"
                                   Placeholder="اختر حساباً مقابلاً صالحاً..."
                                   Disabled="@(!IsEditable)"
@@ -97,17 +297,17 @@
                 }
 
                 <UiSelect Label="طريقة الدفع"
-                          Value="@line.PaymentMethodValue"
-                          ValueExpression="@(() => line.PaymentMethodValue)"
-                          ValueChanged="@(value => PaymentMethodChangedAsync(line, value))"
+                          Value="@selectedLine.PaymentMethodValue"
+                          ValueExpression="@(() => selectedLine.PaymentMethodValue)"
+                          ValueChanged="@(value => PaymentMethodChangedAsync(selectedLine, value))"
                           Options="@PaymentMethodOptions"
                           Disabled="@(!IsEditable)"
                           Size="ControlSize.Small" />
 
                 <UiLookup Label="العملة"
-                          Value='@line.CurrencyId?.ToString("D")'
-                          ValueChanged="@(value => CurrencyChangedAsync(line, value))"
-                          SelectedItem="@line.CurrencyLookupItem"
+                          Value='@selectedLine.CurrencyId?.ToString("D")'
+                          ValueChanged="@(value => CurrencyChangedAsync(selectedLine, value))"
+                          SelectedItem="@selectedLine.CurrencyLookupItem"
                           SearchAsync="CurrencySearchAsync"
                           Placeholder="اختر العملة..."
                           Disabled="@(!IsEditable)"
@@ -116,30 +316,30 @@
                           DebounceMilliseconds="250" />
 
                 <UiAccountingNumberField Label="المبلغ"
-                                         Value="@line.Amount"
-                                         ValueChanged="@(value => AmountChangedAsync(line, value))"
+                                         Value="@selectedLine.Amount"
+                                         ValueChanged="@(value => AmountChangedAsync(selectedLine, value))"
                                          Min="0.0001"
                                          Disabled="@(!IsEditable)"
-                                         Tone="@(string.IsNullOrWhiteSpace(line.FundsError) ? UiAccountingNumberField.NumberTone.Primary : UiAccountingNumberField.NumberTone.Danger)"
-                                         Error="@line.FundsError"
-                                         Hint="@FundsHint(line)" />
+                                         Tone="@(string.IsNullOrWhiteSpace(selectedLine.FundsError) ? UiAccountingNumberField.NumberTone.Primary : UiAccountingNumberField.NumberTone.Danger)"
+                                         Error="@selectedLine.FundsError"
+                                         Hint="@FundsHint(selectedLine)" />
 
                 <div class="ui-acc-settlement-line__rate">
-                    <span class="oas-voucher-lines__rate-label">سعر الصرف: @(line.ManualRatePending ? "سعر يدوي مطلوب" : line.EffectiveExchangeRate?.ToString("0.########") ?? "غير متاح")</span>
+                    <span class="oas-voucher-lines__rate-label">سعر الصرف: @(selectedLine.ManualRatePending ? "سعر يدوي مطلوب" : selectedLine.EffectiveExchangeRate?.ToString("0.########") ?? "غير متاح")</span>
                     @if (ShowAdvanced)
                     {
                         <label class="oas-voucher-lines__rate-select-label">مصدر سعر الصرف
-                            <select class="form-select form-select-sm" value="@(UsesManualRate(line) ? "manual" : "auto")"
-                                    @onchange="@(e => ChangeRateModeAsync(line, e.Value?.ToString()))" disabled="@(!IsEditable)">
+                            <select class="form-select form-select-sm" value="@(UsesManualRate(selectedLine) ? "manual" : "auto")"
+                                    @onchange="@(e => ChangeRateModeAsync(selectedLine, e.Value?.ToString()))" disabled="@(!IsEditable)">
                                 <option value="auto">تلقائي من إعدادات النظام</option>
                                 <option value="manual">إدخال يدوي</option>
                             </select>
                         </label>
-                        @if (UsesManualRate(line))
+                        @if (UsesManualRate(selectedLine))
                         {
                             <UiAccountingNumberField Label="سعر الصرف اليدوي"
-                                                     Value="@(line.ManualExchangeRate ?? 0m)"
-                                                     ValueChanged="@(value => RateChangedAsync(line, value))"
+                                                     Value="@(selectedLine.ManualExchangeRate ?? 0m)"
+                                                     ValueChanged="@(value => RateChangedAsync(selectedLine, value))"
                                                      Min="0.00000001"
                                                      Disabled="@(!IsEditable)"
                                                      Tone="@UiAccountingNumberField.NumberTone.Default" />
@@ -147,26 +347,26 @@
                     }
                 </div>
 
-                @if (line.PaymentMethod == PaymentMethodKind.Cash)
+                @if (selectedLine.PaymentMethod == PaymentMethodKind.Cash)
                 {
                     <UiLookup Label="الصندوق"
-                              Value='@line.CashAccountId?.ToString("D")'
-                              ValueChanged="@(value => CashAccountChangedAsync(line, value))"
-                              SelectedItem="@line.SettlementLookupItem"
-                              SearchAsync="@((text, ct) => SearchCashAccountsForLineAsync(line, text, ct))"
+                              Value='@selectedLine.CashAccountId?.ToString("D")'
+                              ValueChanged="@(value => CashAccountChangedAsync(selectedLine, value))"
+                              SelectedItem="@selectedLine.SettlementLookupItem"
+                              SearchAsync="@((text, ct) => SearchCashAccountsForLineAsync(selectedLine, text, ct))"
                               Placeholder="اختر صندوقاً بنفس عملة السطر..."
                               Disabled="@(!IsEditable)"
                               Required="true"
                               MinimumSearchLength="0"
                               DebounceMilliseconds="250" />
                 }
-                else if (line.PaymentMethod is PaymentMethodKind.BankTransfer or PaymentMethodKind.Cheque or PaymentMethodKind.Card)
+                else if (selectedLine.PaymentMethod is PaymentMethodKind.BankTransfer or PaymentMethodKind.Cheque or PaymentMethodKind.Card)
                 {
                     <UiLookup Label="الحساب البنكي"
-                              Value='@line.BankAccountId?.ToString("D")'
-                              ValueChanged="@(value => BankAccountChangedAsync(line, value))"
-                              SelectedItem="@line.SettlementLookupItem"
-                              SearchAsync="@((text, ct) => SearchBankAccountsForLineAsync(line, text, ct))"
+                              Value='@selectedLine.BankAccountId?.ToString("D")'
+                              ValueChanged="@(value => BankAccountChangedAsync(selectedLine, value))"
+                              SelectedItem="@selectedLine.SettlementLookupItem"
+                              SearchAsync="@((text, ct) => SearchBankAccountsForLineAsync(selectedLine, text, ct))"
                               Placeholder="اختر حساباً بنكياً بنفس عملة السطر..."
                               Disabled="@(!IsEditable)"
                               Required="true"
@@ -176,9 +376,9 @@
                 else
                 {
                     <UiLookup Label="حساب التسوية"
-                              Value='@line.SettlementAccountId?.ToString("D")'
-                              ValueChanged="@(value => SettlementAccountChangedAsync(line, value))"
-                              SelectedItem="@line.SettlementLookupItem"
+                              Value='@selectedLine.SettlementAccountId?.ToString("D")'
+                              ValueChanged="@(value => SettlementAccountChangedAsync(selectedLine, value))"
+                              SelectedItem="@selectedLine.SettlementLookupItem"
                               SearchAsync="SettlementAccountSearchAsync"
                               Placeholder="اختر حساب تسوية صالحاً..."
                               Disabled="@(!IsEditable)"
@@ -188,45 +388,45 @@
                 }
 
                 <UiInputText Label="رقم المرجع"
-                             Value="@line.ReferenceNumber"
-                             ValueExpression="@(() => line.ReferenceNumber)"
-                             ValueChanged="@(value => ReferenceNumberChangedAsync(line, value))"
+                             Value="@selectedLine.ReferenceNumber"
+                             ValueExpression="@(() => selectedLine.ReferenceNumber)"
+                             ValueChanged="@(value => ReferenceNumberChangedAsync(selectedLine, value))"
                              Disabled="@(!IsEditable)"
-                             Required="@(line.PaymentMethod == PaymentMethodKind.Cheque)"
+                             Required="@(selectedLine.PaymentMethod == PaymentMethodKind.Cheque)"
                              Placeholder="رقم شيك/تحويل/مرجع..." />
 
-                @if (ShowAdvanced || line.PaymentMethod == PaymentMethodKind.Cheque)
+                @if (ShowAdvanced || selectedLine.PaymentMethod == PaymentMethodKind.Cheque)
                 {
                 <UiInputDate Label="تاريخ المرجع"
-                             Value="@line.ReferenceDate"
-                             ValueExpression="@(() => line.ReferenceDate)"
-                             ValueChanged="@(value => ReferenceDateChangedAsync(line, value))"
+                             Value="@selectedLine.ReferenceDate"
+                             ValueExpression="@(() => selectedLine.ReferenceDate)"
+                             ValueChanged="@(value => ReferenceDateChangedAsync(selectedLine, value))"
                              Disabled="@(!IsEditable)"
                              Size="ControlSize.Small" />
                 }
             </UiAccountingFormGrid>
             <UiAccountingStack>
                 <UiInputText Label="بيان السطر"
-                             Value="@line.Description"
-                             ValueExpression="@(() => line.Description)"
-                             ValueChanged="@(value => DescriptionChangedAsync(line, value))"
+                             Value="@selectedLine.Description"
+                             ValueExpression="@(() => selectedLine.Description)"
+                             ValueChanged="@(value => DescriptionChangedAsync(selectedLine, value))"
                              Disabled="@(!IsEditable)"
                              Placeholder="وصف الحركة أو المرجع المحاسبي..." />
             </UiAccountingStack>
-            @if (line.BaseAmount.HasValue || line.ExchangeRateDate.HasValue)
+            @if (selectedLine.BaseAmount.HasValue || selectedLine.ExchangeRateDate.HasValue)
             {
                 <div class="ui-acc-settlement-line__snapshot">
-                    @if (line.BaseAmount.HasValue)
+                    @if (selectedLine.BaseAmount.HasValue)
                     {
-                        <span>المبلغ الأساسي: <strong>@line.BaseAmount.Value.ToString("N4")</strong></span>
+                        <span>المبلغ الأساسي: <strong>@selectedLine.BaseAmount.Value.ToString("N4")</strong></span>
                     }
-                    @if (line.ExchangeRateDate.HasValue)
+                    @if (selectedLine.ExchangeRateDate.HasValue)
                     {
-                        <span>تاريخ السعر: @line.ExchangeRateDate.Value.ToString("yyyy-MM-dd")</span>
+                        <span>تاريخ السعر: @selectedLine.ExchangeRateDate.Value.ToString("yyyy-MM-dd")</span>
                     }
-                    @if (line.ExchangeRateSource.HasValue)
+                    @if (selectedLine.ExchangeRateSource.HasValue)
                     {
-                        <span>المصدر: @(line.ExchangeRateSource == ExchangeRateSourceKind.Manual ? "يدوي" : "تلقائي")</span>
+                        <span>المصدر: @(selectedLine.ExchangeRateSource == ExchangeRateSourceKind.Manual ? "يدوي" : "تلقائي")</span>
                     }
                 </div>
             }
@@ -321,6 +521,8 @@
     </section>
     }
 </div>
+
+}
 
 @code {
     public enum SettlementPartyKind : byte
@@ -474,6 +676,42 @@
         line.ExchangeRateSource = null;
     }
 
+    [Parameter] public bool CompactReceipt { get; set; }
+    [Parameter] public byte BaseDecimalPlaces { get; set; } = 2;
+    [Parameter] public RenderFragment? CompactHeader { get; set; }
+    [Parameter] public RenderFragment? CompactDescription { get; set; }
+    [Parameter] public RenderFragment? CompactFooter { get; set; }
+    [Parameter] public RenderFragment? CompactSummary { get; set; }
+    private EditableSettlementLine? _detailLine;
+    private static object PartyKey(EditableSettlementLine line) => (line.PartyType, line.CustomerId, line.SupplierId, line.EmployeeId, line.PartyType == SettlementPartyKind.Other ? line.PartyName?.Trim() : null, line.PartyType == SettlementPartyKind.Other ? line.CounterpartyAccountId : null);
+    public static bool SingleParty(IReadOnlyList<EditableSettlementLine> lines) => lines.Select(PartyKey).Distinct().Count() <= 1;
+    private bool HasSingleParty => SingleParty(Lines);
+    private string FormatLineBase(EditableSettlementLine line)
+    {
+        if (!line.CurrencyId.HasValue || !BaseCurrencyId.HasValue || line.ManualRatePending) return "—";
+        var rate = line.CurrencyId == BaseCurrencyId ? 1m : line.EffectiveExchangeRate;
+        if (rate is not > 0) return "—";
+        var decimals = Math.Clamp((int)BaseDecimalPlaces, 0, 6);
+        try
+        {
+            var value = !IsEditable && line.BaseAmount.HasValue ? line.BaseAmount.Value : Math.Round(line.Amount * rate.Value, decimals, MidpointRounding.AwayFromZero);
+            return value.ToString($"N{decimals}");
+        }
+        catch (OverflowException) { return "—"; }
+    }
+    private static void CopyParty(EditableSettlementLine source, EditableSettlementLine target)
+    {
+        target.PartyType = source.PartyType; target.CustomerId = source.CustomerId; target.SupplierId = source.SupplierId; target.EmployeeId = source.EmployeeId;
+        target.PartyName = source.PartyName; target.CounterpartyAccountId = source.CounterpartyAccountId;
+        target.PartyLookupItem = source.PartyLookupItem; target.CounterpartyAccountLookupItem = source.CounterpartyAccountLookupItem;
+        target.ReferenceType = null; target.ReferenceId = null;
+    }
+    private void SyncParty(EditableSettlementLine line)
+    {
+        if (!CompactReceipt || !ReferenceEquals(line, Lines.FirstOrDefault())) return;
+        line.ReferenceType = null; line.ReferenceId = null;
+        foreach (var other in Lines.Where(x => !ReferenceEquals(x, line))) CopyParty(line, other);
+    }
     [Parameter] public RenderFragment? VoucherHeader { get; set; }
     [Parameter] public RenderFragment? VoucherFooter { get; set; }
     [Parameter] public RenderFragment? SummaryContent { get; set; }
@@ -499,6 +737,7 @@
     private async Task AddAsync()
     {
         var line = new EditableSettlementLine { PartyType = DefaultPartyType };
+        if (CompactReceipt && HasSingleParty && Lines.FirstOrDefault() is { } first) CopyParty(first, line);
         Lines.Add(line);
         _selectedLine = line;
         await ChangedAsync();
@@ -514,18 +753,20 @@
 
     private async Task PartyTypeChangedAsync(EditableSettlementLine line, string? value)
     {
+        var sync = CompactReceipt && HasSingleParty;
         if (!string.IsNullOrWhiteSpace(value) && Enum.TryParse<SettlementPartyKind>(value, out var parsed))
             line.PartyType = parsed;
         line.CustomerId = null;
         line.SupplierId = null;
         line.EmployeeId = null;
         line.PartyLookupItem = null;
-        if (line.PartyType != SettlementPartyKind.Other)
+        if (sync || line.PartyType != SettlementPartyKind.Other)
         {
             line.PartyName = null;
             line.CounterpartyAccountId = null;
             line.CounterpartyAccountLookupItem = null;
         }
+        if (sync) SyncParty(line);
         await ChangedAsync();
     }
 
@@ -542,29 +783,37 @@
 
     private async Task CustomerChangedAsync(EditableSettlementLine line, string? value)
     {
+        var sync = CompactReceipt && HasSingleParty;
         line.CustomerId = Parse(value); line.SupplierId = null; line.EmployeeId = null;
-        line.PartyLookupItem = await ResolveAsync(CustomerSearchAsync, line.CustomerId);
+        line.PartyLookupItem = MatchesLookup(line.PartyLookupItem, line.CustomerId) ? line.PartyLookupItem : await ResolveAsync(CustomerSearchAsync, line.CustomerId);
+        if (sync) SyncParty(line);
         await ChangedAsync();
     }
 
     private async Task SupplierChangedAsync(EditableSettlementLine line, string? value)
     {
+        var sync = CompactReceipt && HasSingleParty;
         line.SupplierId = Parse(value); line.CustomerId = null; line.EmployeeId = null;
-        line.PartyLookupItem = await ResolveAsync(SupplierSearchAsync, line.SupplierId);
+        line.PartyLookupItem = MatchesLookup(line.PartyLookupItem, line.SupplierId) ? line.PartyLookupItem : await ResolveAsync(SupplierSearchAsync, line.SupplierId);
+        if (sync) SyncParty(line);
         await ChangedAsync();
     }
 
     private async Task EmployeeChangedAsync(EditableSettlementLine line, string? value)
     {
+        var sync = CompactReceipt && HasSingleParty;
         line.EmployeeId = Parse(value); line.CustomerId = null; line.SupplierId = null;
-        line.PartyLookupItem = await ResolveAsync(EmployeeSearchAsync, line.EmployeeId);
+        line.PartyLookupItem = MatchesLookup(line.PartyLookupItem, line.EmployeeId) ? line.PartyLookupItem : await ResolveAsync(EmployeeSearchAsync, line.EmployeeId);
+        if (sync) SyncParty(line);
         await ChangedAsync();
     }
 
     private async Task CounterpartyAccountChangedAsync(EditableSettlementLine line, string? value)
     {
+        var sync = CompactReceipt && HasSingleParty;
         line.CounterpartyAccountId = Parse(value);
-        line.CounterpartyAccountLookupItem = await ResolveAsync(CounterpartyAccountSearchAsync, line.CounterpartyAccountId);
+        line.CounterpartyAccountLookupItem = MatchesLookup(line.CounterpartyAccountLookupItem, line.CounterpartyAccountId) ? line.CounterpartyAccountLookupItem : await ResolveAsync(CounterpartyAccountSearchAsync, line.CounterpartyAccountId);
+        if (sync) SyncParty(line);
         await ChangedAsync();
     }
 
@@ -574,8 +823,8 @@
         line.BankAccountId = null;
         line.SettlementAccountId = null;
 
-        line.SettlementLookupItem = null;
-        if (line.CashAccountId.HasValue)
+        if (!MatchesLookup(line.SettlementLookupItem, line.CashAccountId)) line.SettlementLookupItem = null;
+        if (line.CashAccountId.HasValue && line.SettlementLookupItem is null)
         {
             var items = await SearchCashAccountsForLineAsync(
                 line,
@@ -598,8 +847,8 @@
         line.CashAccountId = null;
         line.SettlementAccountId = null;
 
-        line.SettlementLookupItem = null;
-        if (line.BankAccountId.HasValue)
+        if (!MatchesLookup(line.SettlementLookupItem, line.BankAccountId)) line.SettlementLookupItem = null;
+        if (line.BankAccountId.HasValue && line.SettlementLookupItem is null)
         {
             var items = await SearchBankAccountsForLineAsync(
                 line,
@@ -619,7 +868,7 @@
     private async Task SettlementAccountChangedAsync(EditableSettlementLine line, string? value)
     {
         line.SettlementAccountId = Parse(value); line.CashAccountId = null; line.BankAccountId = null;
-        line.SettlementLookupItem = await ResolveAsync(SettlementAccountSearchAsync, line.SettlementAccountId);
+        line.SettlementLookupItem = MatchesLookup(line.SettlementLookupItem, line.SettlementAccountId) ? line.SettlementLookupItem : await ResolveAsync(SettlementAccountSearchAsync, line.SettlementAccountId);
         await ChangedAsync();
     }
 
@@ -628,7 +877,7 @@
         var oldCurrencyId = line.CurrencyId;
 
         line.CurrencyId = Parse(value);
-        line.CurrencyLookupItem = await ResolveAsync(CurrencySearchAsync, line.CurrencyId);
+        line.CurrencyLookupItem = MatchesLookup(line.CurrencyLookupItem, line.CurrencyId) ? line.CurrencyLookupItem : await ResolveAsync(CurrencySearchAsync, line.CurrencyId);
         line.CurrencyCodeSnapshot = line.CurrencyLookupItem?.PrimaryText?
             .Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .FirstOrDefault();
@@ -689,7 +938,7 @@
             cancellationToken);
     }
 
-    private async Task PartyNameChangedAsync(EditableSettlementLine line, string? value) { line.PartyName = value; await ChangedAsync(); }
+    private async Task PartyNameChangedAsync(EditableSettlementLine line, string? value) { var sync = CompactReceipt && HasSingleParty; line.PartyName = value; if (sync) SyncParty(line); await ChangedAsync(); }
     private async Task AmountChangedAsync(EditableSettlementLine line, decimal value) { line.Amount = value; InvalidateSnapshot(line); await ChangedAsync(); }
     private async Task RateChangedAsync(EditableSettlementLine line, decimal value)
     {
@@ -711,6 +960,8 @@
     private static string? FundsHint(EditableSettlementLine line) => line.AvailableFunds is decimal funds
         ? $"المتاح: {funds:0.####} {line.FundsCurrencyCode} · المتبقي بعد جميع البنود: {line.RemainingFunds?.ToString("0.####") ?? "—"} {line.FundsCurrencyCode}"
         : null;
+
+    private static bool MatchesLookup(UiLookupItem? item, Guid? id) => id.HasValue && item is not null && Guid.TryParse(item.Value, out var selected) && selected == id.Value;
 
     private static Guid? Parse(string? value) => Guid.TryParse(value, out var id) ? id : null;
 

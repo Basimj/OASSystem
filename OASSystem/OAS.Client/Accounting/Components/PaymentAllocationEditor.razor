@@ -66,7 +66,7 @@
                           Placeholder="افتح القائمة أو اكتب رقم السند أو بيانه..."
                           EmptyText="لا توجد سندات مرحلة مطابقة؛ جرّب رقمًا أدق."
                           ClearText="إلغاء تحديد السند"
-                          Disabled="@_busy" />
+                          Disabled="@(_busy || LockVoucher)" />
                 <span class="oas-allocation__hint">تظهر السندات المرحلة فقط. لا تحتاج لكتابة رقم أو معرف السند كاملًا.</span>
             </div>
             @if (_voucherId.HasValue)

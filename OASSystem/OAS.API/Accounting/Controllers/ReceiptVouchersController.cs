@@ -30,6 +30,11 @@ public sealed class ReceiptVouchersController(ISender sender) : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("directory")]
+    public async Task<ActionResult<ReceiptVoucherDirectoryDto>> GetDirectory(
+        [FromQuery] PageRequest request, [FromQuery] bool includeSummary = true, CancellationToken cancellationToken = default)
+        => Ok(await sender.Send(new GetReceiptVoucherDirectoryQuery(request, includeSummary), cancellationToken));
+
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<ReceiptVoucherDto>> GetById(
         Guid id,

@@ -60,3 +60,5 @@
 
 /* Fixed navigation identity, loaded after legacy themes. */
 @import "./oas-fixed-blue-shell.css";
+
+@import url("features/receipt-directory.css");

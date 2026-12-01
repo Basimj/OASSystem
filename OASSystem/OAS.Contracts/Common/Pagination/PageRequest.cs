@@ -23,6 +23,10 @@ public sealed record PageRequest
     public string? PostingModule { get; init; }
     public string? PostingDocumentType { get; init; }
     public int? PaymentMethod { get; init; }
+    // Receipt voucher directory: match all selected line filters on the same payment line.
+    public int? ReceiptPartyType { get; init; }
+    public string? ReceiptPartySearch { get; init; }
+    public string? ReceiptCurrencyCode { get; init; }
     public string? SortBy { get; init; }
     public SortDirection SortDirection { get; init; } = SortDirection.Ascending;
 

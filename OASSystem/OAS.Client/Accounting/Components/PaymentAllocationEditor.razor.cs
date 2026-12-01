@@ -45,6 +45,8 @@ public partial class PaymentAllocationEditor
         public DateTimeOffset AllocatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
     }
 
+    [Parameter] public bool LockVoucher { get; set; }
+    public bool HasUnfinishedWork => _busy || _loadingInvoices || PendingTotal > 0m;
     [Parameter] public FormModel Model { get; set; } = new();
     [Parameter] public bool IsEditable { get; set; }
     [Parameter] public bool IsNew { get; set; }
