@@ -26,6 +26,7 @@ public sealed class PaymentVoucherPageSpecification
 
         var sortBy = ResolveSortProperty(normalized.SortBy);
         specification.AddSort(sortBy, normalized.SortDirection);
+        specification.AddSort(nameof(PaymentVoucher.Id), normalized.SortDirection);
 
         specification.ApplyPaging(
             (normalized.PageNumber - 1) * normalized.PageSize,

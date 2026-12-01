@@ -167,16 +167,6 @@
                               OnClick="OpenNewRecord" />
                 }
 
-                @if (Section is AccountingEntityType.ReceiptVouchers
-                            or AccountingEntityType.PaymentVouchers)
-                {
-                    <UiButton Text="تخصيص دفعة"
-                              IconCssClass="fa-solid fa-link"
-                              Variant="ButtonVariant.Secondary"
-                              Size="ControlSize.Small"
-                              OnClick="OpenNewAllocationForSectionAsync" />
-                }
-
                 <UiButton Text="تحديث"
                           IconCssClass="fa-solid fa-rotate"
                           Variant="ButtonVariant.Ghost"
@@ -1215,13 +1205,15 @@
             or AccountingEntityType.PaymentVouchers)
             {
                 <UiAccountingFormSection Title='@(Section == AccountingEntityType.ReceiptVouchers ? "سندات القبض" : "سندات الصرف")'
-                                         Subtitle="عرض السندات وفتحها للتفاصيل أو التعديل حسب حالتها"
                                          IconCssClass='@(Section == AccountingEntityType.ReceiptVouchers ? "fa-solid fa-money-bill-trend-up" : "fa-solid fa-money-bill-transfer")'>
 
                     <VoucherDocumentsList IsReceipt="@(Section == AccountingEntityType.ReceiptVouchers)"
                                           Rows="@BuildVoucherDocumentRows()"
                                           StatusFilter="@CurrentVoucherStatusFilter"
                                           StatusFilterChanged="SetVoucherStatusFilter"
+                                          AllocationFilter="@CurrentVoucherAllocationFilter"
+                                          AllocationFilterChanged="SetVoucherAllocationFilter"
+                                          OnAllocate="OpenVoucherAllocationAsync"
                                           TotalCount="@CurrentTotalCount"
                                           PageNumber="@CurrentPageNumber"
                                           TotalPages="@CurrentTotalPages"
@@ -1235,30 +1227,7 @@
 
                 </UiAccountingFormSection>
 
-                <UiAccountingFormSection Title="تخصيصات الدفعات"
-                                         Subtitle="التخصيصات المرتبطة بهذا النوع من السندات؛ افتح السجل لتعديل المبلغ المخصص"
-                                         IconCssClass="fa-solid fa-link"
-                                         Collapsible="true">
 
-                    <UiWorkspaceActionBar>
-
-                        <UiSpreadsheetActions Busy="_spreadsheetBusy"
-                                              OnExport="@(() => DownloadSpreadsheet(AccountingEntityType.PaymentAllocations, false))" />
-
-                    </UiWorkspaceActionBar>
-
-                    <UiAccountingRecordList Items="@BuildAllocationItems()"
-                                            EmptyTitle="لا توجد تخصيصات سداد"
-                                            EmptyDescription="أنشئ تخصيصاً من زر تخصيص دفعة عند الحاجة."
-                                            OnOpen='@(id => OpenRecordInTab(AccountingEntityType.PaymentAllocations, id, "تخصيص سداد"))' />
-
-                    <UiPagination PageNumber="@_allocationsPage.PageNumber"
-                                  TotalPages="@_allocationsPage.TotalPages"
-                                  TotalCount="@_allocationsPage.TotalCount"
-                                  OnPrevious="@(() => ChangeAllocationPageAsync(-1))"
-                                  OnNext="@(() => ChangeAllocationPageAsync(1))" />
-
-                </UiAccountingFormSection>
             }
             else if (Section == AccountingEntityType.CostCenters)
             {
@@ -1427,4 +1396,16 @@
                          OnConfirm="ConfirmSpreadsheet"
                          OnClear="ClearSpreadsheetFile"
                          OnClose="CloseSpreadsheet" />
+}
+@if (_voucherAllocationModel is not null)
+{
+    <UiDocumentModal @key="_voucherAllocationModel.InitialVoucherId"
+                     Title='@(Section == AccountingEntityType.ReceiptVouchers ? "تخصيص سند القبض" : "تخصيص سند الصرف")'
+                     IconCssClass="fa-solid fa-link" AdditionalCssClass="ui-document-modal--wide" HideFooter="true"
+                     OnCancel="CloseVoucherAllocationAsync">
+        <PaymentAllocationEditor @ref="_voucherAllocationEditor"
+                                 Model="@_voucherAllocationModel" IsNew="true" IsEditable="true" InVoucherModal="true"
+                                 OnClose="CloseVoucherAllocationAsync" OnAllocationsChanged="RefreshAllocationListAfterChangeAsync"
+                                 OnOpenAllocation="OpenVoucherAllocationHistoryAsync" />
+    </UiDocumentModal>
 }

@@ -1,0 +1,17 @@
+ .voucher-directory {display:grid;gap:8px;min-width:0;color:var(--doc-text)}
+.voucher-directory__filters {display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.voucher-directory__filters label {display:flex;align-items:center;gap:6px;font-weight:650}
+.voucher-directory__filters strong {margin-inline-start:auto}
+.voucher-directory__filters select {border:1px solid var(--doc-border);border-radius:7px;background:var(--doc-surface);color:var(--doc-text);padding:6px 9px}
+.voucher-directory__table-wrap {overflow:auto;border:1px solid var(--doc-border);border-radius:8px;max-height:55vh}
+.voucher-directory__table {width:100%;border-collapse:collapse;white-space:nowrap;font-size:12px}
+.voucher-directory__table th {position:sticky;top:0;background:var(--doc-primary);color:white;z-index:1;font-weight:750}
+.voucher-directory__table :is(th,td) {padding:6px 9px;text-align:center;border:1px solid var(--doc-border)}
+.voucher-directory__table tbody tr:nth-child(even) {background:var(--doc-stripe)}
+.voucher-directory__table tbody tr:hover {background:var(--doc-hover)}
+.voucher-directory__actions button {border:1px solid var(--doc-border);background:var(--doc-neutral);color:var(--doc-accent);border-radius:6px;width:30px;height:28px;margin:0 2px}
+.voucher-directory__actions button:disabled {opacity:.4;cursor:not-allowed}
+.voucher-allocation-state {display:inline-block;border-radius:6px;padding:3px 7px;font-weight:700}
+.voucher-allocation-state.full {color:#126b28;background:#daf0df}
+.voucher-allocation-state.partial {color:#825307;background:#fff0c6}
+.voucher-allocation-state.none {color:#9c2531;background:#fae1e4}

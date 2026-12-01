@@ -1,57 +1,55 @@
 @namespace OAS.Client.Accounting.Components
-@using OAS.UiLib.Components.Accounting.Workspace
-
-<section class="oas-financial-directory" dir="rtl" aria-label="@(IsReceipt ? "سندات القبض" : "سندات الصرف")">
-    <header class="oas-financial-directory__heading">
-        <span>@TotalCount.ToString("N0") سند ضمن نتائج البحث والتصفية</span>
-    </header>
-    <div class="oas-financial-directory__filters">
-        <label for="voucher-status-filter">الحالة</label>
-        <select id="voucher-status-filter" value="@StatusFilter" @onchange="StatusChanged">
-            <option value="">جميع الحالات</option>
-            <option value="draft">مسودة</option>
-            <option value="approved">معتمد</option>
-            <option value="posted">مرحّل</option>
-            <option value="cancelled">ملغي</option>
-        </select>
-        <span>يشمل المرشح جميع النتائج، وليس الصفحة الحالية فقط.</span>
+<section class="voucher-directory ui-document-style" dir="rtl">
+    <div class="voucher-directory__filters">
+        <label>الحالة
+            <select value="@StatusFilter" @onchange="StatusChanged">
+                <option value="">جميع الحالات</option><option value="draft">مسودة</option><option value="approved">معتمد</option><option value="posted">مرحّل</option><option value="cancelled">ملغي</option>
+            </select>
+        </label>
+        <label>حالة التخصيص
+            <select value="@AllocationFilter" @onchange="AllocationChanged">
+                <option value="">الكل</option><option value="full">مخصص بالكامل</option><option value="partial">مخصص جزئيًا</option><option value="none">غير مخصص</option>
+            </select>
+        </label>
+        <strong>قائمة السندات (@TotalCount.ToString("N0"))</strong>
     </div>
-    <UiAccountingRecordList Items="@DocumentItems"
-                            FinancialStyle="true"
-                            EmptyTitle="لا توجد سندات مطابقة"
-                            EmptyDescription="جرّب تغيير الحالة أو عبارة البحث."
-                            OnOpen="OnOpen" />
-    <footer class="oas-financial-directory__footnote">الصفحة @PageNumber من @Math.Max(1, TotalPages) · لا تُجمع العملات المختلفة في مبلغ واحد.</footer>
+    <div class="voucher-directory__table-wrap">
+        <table class="voucher-directory__table">
+            <thead><tr><th>رقم السند</th><th>التاريخ</th><th>الطرف</th><th>البيان</th><th>العملة</th><th>المبلغ</th><th>الإجمالي الأساسي</th><th>الحالة</th><th>حالة التخصيص</th><th>الإجراءات</th></tr></thead>
+            <tbody>
+                @foreach (var row in Rows)
+                {
+                    <tr @key="row.Id">
+                        <td><strong>@row.Number</strong></td><td>@row.Date.ToString("dd/MM/yyyy")</td><td>@row.Party</td><td>@row.Description</td><td>@row.CurrencySummary</td><td>@row.AmountSummary</td><td>@row.BaseTotal</td>
+                        <td>@(row.IsReversed ? "معكوس" : row.StatusText)</td>
+                        <td><span class="voucher-allocation-state @row.AllocationStatus">@AllocationText(row.AllocationStatus)</span></td>
+                        <td class="voucher-directory__actions">
+                            <button type="button" title="عرض تفاصيل السند" aria-label="عرض تفاصيل السند @row.Number" @onclick="() => OnOpen.InvokeAsync(row.Id)"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
+                            <button type="button" title="فتح تخصيص السند" aria-label="فتح تخصيص السند @row.Number" disabled="@(!row.CanAllocate)" @onclick="() => OnAllocate.InvokeAsync(row.Id)"><i class="fa-solid fa-link" aria-hidden="true"></i></button>
+                        </td>
+                    </tr>
+                }
+                @if (Rows.Count == 0) { <tr><td colspan="10">لا توجد سندات مطابقة</td></tr> }
+            </tbody>
+        </table>
+    </div>
 </section>
-
 @code {
     public sealed record VoucherRow(Guid Id, string Number, DateOnly Date, string Party, string Description,
-        string CurrencySummary, string AmountSummary, string BaseTotal, string StatusText, string StatusState, string StatusCode);
-
+        string CurrencySummary, string AmountSummary, string BaseTotal, string StatusText, string StatusState, string StatusCode,
+        string AllocationStatus, bool CanAllocate, bool IsReversed);
     [Parameter] public bool IsReceipt { get; set; }
     [Parameter] public string StatusFilter { get; set; } = string.Empty;
     [Parameter] public EventCallback<string> StatusFilterChanged { get; set; }
+    [Parameter] public string AllocationFilter { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> AllocationFilterChanged { get; set; }
     [Parameter] public IReadOnlyList<VoucherRow> Rows { get; set; } = [];
     [Parameter] public long TotalCount { get; set; }
     [Parameter] public int PageNumber { get; set; }
     [Parameter] public int TotalPages { get; set; }
     [Parameter] public EventCallback<Guid> OnOpen { get; set; }
-
+    [Parameter] public EventCallback<Guid> OnAllocate { get; set; }
     private Task StatusChanged(ChangeEventArgs e) => StatusFilterChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
-
-    private IReadOnlyList<UiAccountingRecordList.RecordItem> DocumentItems => Rows.Select(item =>
-        new UiAccountingRecordList.RecordItem(
-            item.Id,
-            item.Number,
-            item.Party,
-            IsReceipt ? "fa-solid fa-arrow-down-to-bracket" : "fa-solid fa-arrow-up-from-bracket",
-            [
-                new("التاريخ", item.Date.ToString("yyyy/MM/dd")),
-                new("الإجمالي الأساسي", item.BaseTotal)
-            ],
-            item.StatusText,
-            item.StatusState,
-            item.AmountSummary,
-            "مبلغ السند حسب العملة",
-            item.Description is "—" or "" ? null : item.Description)).ToArray();
+    private Task AllocationChanged(ChangeEventArgs e) => AllocationFilterChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+    private static string AllocationText(string status) => status switch { "full" => "مخصص بالكامل", "partial" => "مخصص جزئيًا", "none" => "غير مخصص", _ => "—" };
 }
