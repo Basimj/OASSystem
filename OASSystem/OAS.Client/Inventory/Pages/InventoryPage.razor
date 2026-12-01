@@ -9,19 +9,25 @@
 @using OAS.Contracts.Inventory.Warehouses
 
 @using OAS.UiLib.Components.Spreadsheets
+@using OAS.UiLib.Components.Inventory
 <PageTitle>أرصدة المخزون | OAS</PageTitle>
 
 
-<UiWorkspaceLayout AdditionalCssClass="oas-inventory-workspace" ShowAside="false" ShowFilters="true">
+<UiWorkspaceLayout AdditionalCssClass="oas-inventory-workspace" ShowAside="false" ShowFilters="@_inventoryFiltersOpen">
     <Actions>
-        <UiWorkspaceActionBar>
+        <UiInventoryPageHeader Title="أرصدة المخزون" IconCssClass="fa-solid fa-boxes-stacked">
+            <Actions>
+            <div class="inv-actions">
             <UiButton Text="تحديث" AdditionalCssClass="inv-refresh" IconCssClass="fa-solid fa-rotate" Variant="ButtonVariant.Secondary"
                       Size="ControlSize.Small" Loading="@(_loading || _loadingBalances)" OnClick="RefreshAsync" />
             <UiSpreadsheetActions CanImport="false" Busy="@(_exporting || _loading || _loadingBalances || _balanceLoadFailed)" OnExport="ExportAsync" />
-            <UiSearchInput @bind-Value="_search" Placeholder="ابحث بالمنتج أو رمز الصنف أو الباركود..."
+            <UiButton Text="فلاتر" IconCssClass="fa-solid fa-filter" AdditionalCssClass="inv-filter-toggle" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" aria-expanded="@(_inventoryFiltersOpen ? "true" : "false")" OnClick="ToggleInventoryFilters" />
+                <UiSearchInput @bind-Value="_search" Placeholder="ابحث بالمنتج أو رمز الصنف أو الباركود..."
                            AriaLabel="البحث في أرصدة المخزون" ClearText="مسح البحث"
                            DebounceMilliseconds="250" OnSearch="SearchChangedAsync" />
-        </UiWorkspaceActionBar>
+        </div>
+            </Actions>
+        </UiInventoryPageHeader>
     </Actions>
 
     <Filters>
@@ -85,6 +91,9 @@
 </UiWorkspaceLayout>
 
 @code {
+    private bool _inventoryFiltersOpen = true;
+    private void ToggleInventoryFilters() => _inventoryFiltersOpen = !_inventoryFiltersOpen;
+
     [Inject] private IInventoryClientService Inventory { get; set; } = default!;
     [Inject] private InventorySpreadsheetClient SpreadsheetClient { get; set; } = default!;
     [Inject] private BrowserFileDownloadService SpreadsheetDownload { get; set; } = default!;

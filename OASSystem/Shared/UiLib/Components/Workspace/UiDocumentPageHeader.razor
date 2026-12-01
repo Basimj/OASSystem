@@ -1,0 +1,13 @@
+@namespace OAS.UiLib.Components.Workspace
+<header class="ui-document-page-header ui-document-style" dir="rtl">
+    <div class="ui-document-page-header__title">
+        @if (!string.IsNullOrWhiteSpace(IconCssClass)) { <i class="@IconCssClass" aria-hidden="true"></i> }
+        <h1>@Title</h1>
+    </div>
+    <div class="ui-document-page-header__actions">@ChildContent</div>
+</header>
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? IconCssClass { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

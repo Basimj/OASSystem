@@ -1,4 +1,4 @@
-.inventory-balance__filters { display:grid; grid-template-columns:minmax(0,1fr); gap:5px; width:100%; }
+.inventory-balance__filters { display:grid; grid-template-columns:minmax(0,300px); gap:5px; width:100%; }
 .balance-workspace { display:flex; flex-direction:column; gap:7px; min-width:0; }
 .balance-table-wrap { min-width:0; }
 .balance-table { text-align:center; }

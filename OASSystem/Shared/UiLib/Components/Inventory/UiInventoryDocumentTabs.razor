@@ -1,0 +1,18 @@
+@namespace OAS.UiLib.Components.Inventory
+@using OAS.UiLib.Core.Models
+<UiApplicationTabStrip Tabs="@Items" AriaLabel="تبويبات المستند" EnableContextMenu="false" OnSelect="SelectAsync" OnClose="CloseAsync" />
+@code {
+    private readonly Guid _listId = Guid.NewGuid();
+    private readonly Guid _documentId = Guid.NewGuid();
+    [Parameter] public bool HasDocument { get; set; }
+    [Parameter] public bool DocumentActive { get; set; }
+    [Parameter] public bool CanClose { get; set; } = true;
+    [Parameter] public string DocumentTitle { get; set; } = "المستند";
+    [Parameter] public EventCallback<bool> OnSelect { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    private IReadOnlyList<UiApplicationTabItem> Items => HasDocument
+        ? new UiApplicationTabItem[] { new(_listId, "الكل", string.Empty, "fa-solid fa-list", !DocumentActive, false), new(_documentId, DocumentTitle, string.Empty, "fa-solid fa-file-lines", DocumentActive, CanClose) }
+        : new UiApplicationTabItem[] { new(_listId, "الكل", string.Empty, "fa-solid fa-list", true, false) };
+    private Task SelectAsync(Guid id) => OnSelect.InvokeAsync(id == _documentId && HasDocument);
+    private Task CloseAsync(Guid id) => id == _documentId && CanClose ? OnClose.InvokeAsync() : Task.CompletedTask;
+}

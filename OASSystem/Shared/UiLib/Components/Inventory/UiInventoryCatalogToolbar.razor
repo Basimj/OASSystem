@@ -1,12 +1,12 @@
 @namespace OAS.UiLib.Components.Inventory
 @using OAS.UiLib.Components.Spreadsheets
 <div class="inv-actions">
-    <UiButton Text="إضافة جديد" AdditionalCssClass="inv-add" IconCssClass="fa-solid fa-plus" Size="ControlSize.Small" Disabled="@(Editing || Saving || Loading || SpreadsheetBusy)" OnClick="OnCreate" />
+    <UiButton Text="جديد" AdditionalCssClass="inv-add" IconCssClass="fa-solid fa-plus" Size="ControlSize.Small" Disabled="@(Editing || Saving || Loading || SpreadsheetBusy)" OnClick="OnCreate" />
     <UiButton Text="تعديل" AdditionalCssClass="inv-edit" IconCssClass="fa-solid fa-pen" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" Disabled="@(!CanEdit || Loading || Saving || SpreadsheetBusy)" OnClick="OnEdit" />
     <UiButton Text="حفظ" AdditionalCssClass="inv-save" IconCssClass="fa-solid fa-floppy-disk" Size="ControlSize.Small" Disabled="@(!CanSave || Saving || Loading)" Loading="@Saving" OnClick="OnSave" />
     @if (Editing)
     {
-        <UiButton Text="إلغاء" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" Disabled="@Saving" OnClick="OnCancel" />
+        <UiButton Text="إلغاء" IconCssClass="fa-solid fa-xmark" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" Disabled="@Saving" OnClick="OnCancel" />
     }
     <UiButton Text="تحديث" AdditionalCssClass="inv-refresh" IconCssClass="fa-solid fa-rotate" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" Disabled="@(Editing || Saving || SpreadsheetBusy)" Loading="@Loading" OnClick="OnRefresh" />
     @ExtraActions
@@ -19,9 +19,14 @@
 </div>
 <div class="inv-toolbar-navigation">
     <UiSearchInput Value="@Search" ValueChanged="SearchChanged" Placeholder="ابحث بالاسم أو الرمز..." AriaLabel="البحث في السجلات" ClearText="مسح البحث" Disabled="@(Editing || Saving || Loading)" DebounceMilliseconds="250" OnSearch="OnSearch" />
+    @if (!string.IsNullOrWhiteSpace(RecordPosition))
+    {
+        <span class="inv-record-position" aria-live="polite">@RecordPosition</span>
+    }
     <UiInventoryRecordNavigation CanPrevious="@CanPrevious" CanNext="@CanNext" OnNavigate="OnNavigate" />
 </div>
 @code {
+    [Parameter] public string? RecordPosition { get; set; }
     [Parameter] public bool Editing { get; set; }
     [Parameter] public bool Saving { get; set; }
     [Parameter] public bool Loading { get; set; }

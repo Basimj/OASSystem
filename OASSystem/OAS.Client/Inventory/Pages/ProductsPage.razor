@@ -10,6 +10,8 @@
 @using OAS.UiLib.Components.Spreadsheets
 
 @using OAS.UiLib.Components.Inventory
+@using OAS.UiLib.Components.Workspace
+@using OAS.UiLib.Components.Dialogs
 <PageTitle>@SectionTitle | OAS</PageTitle>
 @if (!_catalogReady)
 {
@@ -17,7 +19,7 @@
 }
 else
 {
-<UiInventoryWorkspace Busy="@_loading" EditorTitle="@CatalogEditorTitle" EditorKey="@CatalogEditorKey">
+<UiInventoryWorkspace DocumentStyle="@(_section == ProductSection.Products)" ShowFooter="@(_section != ProductSection.Products)" TableTitle="@(_section == ProductSection.Products ? $"قائمة المنتجات ({VisibleCount})" : null)" Title="@SectionTitle" IconCssClass="fa-solid fa-box" Busy="@_loading" EditorTitle="@CatalogEditorTitle" EditorKey="@CatalogEditorKey">
     <Actions>
         <UiInventoryCatalogToolbar Editing="@IsEditing" Saving="@_saving" Loading="@_loading"
                                    SpreadsheetBusy="@(_exporting || _spreadsheetBusy || _spreadsheetImportOpen)"
@@ -37,105 +39,42 @@ else
         <div @key="_section">
             @RenderEditor()
         </div>
-        @if (ShowInitialVariantSection)
+        @if (_section == ProductSection.Products)
         {
-            <div class="inv-initial-variant">
-                <strong>بيانات الصنف الأول</strong>
-                            <div class="inventory-products__variant-fields">
-                                <UiInputText Label="رمز الصنف (SKU)" Value="@_initialSku" ValueExpression="@(() => _initialSku)"
-                                             ValueChanged="@(v => SetField(InitialSkuField, () => _initialSku = v ?? string.Empty))"
-                                             Required="true" ErrorText="@ErrorFor(InitialSkuField)" MaxLength="64" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
-                                <UiInputText Label="الباركود (اختياري)" Value="@_initialBarcode" ValueExpression="@(() => _initialBarcode)"
-                                             ValueChanged="@(v => SetField(InitialBarcodeField, () => _initialBarcode = v))"
-                                             Placeholder="(اختياري)" ErrorText="@ErrorFor(InitialBarcodeField)" MaxLength="64" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
-                                <UiInputText Label="اسم الصنف عند البيع (اختياري)" Value="@_initialVariantName" ValueExpression="@(() => _initialVariantName)"
-                                             ValueChanged="@(v => _initialVariantName = v)" Placeholder="(اختياري)" MaxLength="100" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
-                                <InventorySuggestedInput UseAngleDownIcon="true" Label="اللون" Value="@_initialColor" ValueChanged="@(v => _initialColor = v)" Suggestions="@ColorSuggestions" MaxLength="100" Disabled="@((!IsEditing || _saving))" />
-                                <InventorySuggestedInput UseAngleDownIcon="true" Label="المقاس" Value="@_initialSize" ValueChanged="@(v => _initialSize = v)" Suggestions="@SizeSuggestions" MaxLength="100" Disabled="@((!IsEditing || _saving))" />
-                                <UiSearchableSelect InlineDropdown="true" UseAngleDownIcon="true" Label="الوحدة" Value="@(_initialUnitId ?? string.Empty)" ValueExpression="@(() => _initialUnitId)"
-                                          ValueChanged="@(v => _initialUnitId = v)" Options="@UnitOptions.Where(x => !string.IsNullOrWhiteSpace(x.Value)).ToArray()"
-                                          Placeholder="(اختياري)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
-                                <UiInputText Label="سعر الشراء" Value="@_initialPurchasePrice" ValueExpression="@(() => _initialPurchasePrice)"
-                                                 ValueChanged="@(v => SetField(InitialPurchasePriceField, () => _initialPurchasePrice = v ?? string.Empty))" Type="number" InputMode="decimal" Required="true"
-                                                 ErrorText="@ErrorFor(InitialPurchasePriceField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
-                                <UiInputText Label="سعر البيع" Value="@_initialSellingPrice" ValueExpression="@(() => _initialSellingPrice)"
-                                                 ValueChanged="@(v => SetField(InitialSellingPriceField, () => _initialSellingPrice = v ?? string.Empty))" Type="number" InputMode="decimal" Required="true"
-                                                 ErrorText="@ErrorFor(InitialSellingPriceField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
-                            </div>
-
+            <div class="product-options-row">
+                <div class="product-options-checks">
+                    @RenderProductOptions()
+                </div>
+                @if (ShowInitialVariantSection || ShowsFrameDetails || ShowsLensSection)
+                {
+                    <div class="product-detail-actions">
+                        @if (ShowInitialVariantSection)
+                        {
+                            <UiButton Text="إضافة الصنف الأول" IconCssClass="fa-solid fa-plus" AdditionalCssClass="product-detail-primary" Size="ControlSize.Small" Disabled="@_saving" OnClick="_ => OpenProductDialog(ProductDialog.InitialVariant)" />
+                        }
+                        @if (ShowsFrameDetails)
+                        {
+                            <UiButton Text="مواصفات الإطار" IconCssClass="fa-solid fa-glasses" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" Disabled="@(_saving || _mode == EditorMode.Empty)" OnClick="_ => OpenProductDialog(ProductDialog.Frame)" />
+                        }
+                        @if (ShowsLensSection)
+                        {
+                            <UiButton Text="مواصفات العدسة" IconCssClass="fa-solid fa-eye" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" Disabled="@(_saving || _mode == EditorMode.Empty)" OnClick="_ => OpenProductDialog(ProductDialog.Lens)" />
+                        }
+                    </div>
+                }
             </div>
         }
     </Editor>
     <SearchAndDetails>
-        <div class="inv-specifications" @key="(_section, _selectedId, _mode)">
-                    @if (ShowsFrameDetails)
-                    {
-                        <details class="inventory-products__specialized" open="@(_mode == EditorMode.Edit && HasFrameDetailsInput())">
-                            <summary>مواصفات الإطار</summary>
-                            <div class="inventory-products__specialized-fields">
-                                <UiInputText Label="الموديل" Value="@_frameModel" ValueExpression="@(() => _frameModel)"
-                                         ValueChanged="@(v => SetField(FrameModelField, () => _frameModel = v ?? string.Empty))"
-                                         Required="@HasFrameDetailsInput()" Placeholder="@OptionalPlaceholder(HasFrameDetailsInput())"
-                                         ErrorText="@ErrorFor(FrameModelField)" MaxLength="100" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
-                                <InventorySuggestedInput UseAngleDownIcon="true" Label="الخامة" Value="@_frameMaterial" ValueChanged="@(v => SetField(FrameMaterialField, () => _frameMaterial = v))" Suggestions="@FrameMaterialSuggestions" ErrorText="@ErrorFor(FrameMaterialField)" MaxLength="100" Disabled="@((!IsEditing || _saving))" />
-                                <InventorySuggestedInput UseAngleDownIcon="true" Label="تصميم الإطار" Value="@_frameRimType" ValueChanged="@(v => SetField(FrameRimField, () => _frameRimType = v))" Suggestions="@FrameRimSuggestions" ErrorText="@ErrorFor(FrameRimField)" MaxLength="100" Disabled="@((!IsEditing || _saving))" />
-                                <InventorySuggestedInput UseAngleDownIcon="true" Label="الجنس" Value="@_frameGender" ValueChanged="@(v => SetField(FrameGenderField, () => _frameGender = v))" Suggestions="@FrameGenderSuggestions" ErrorText="@ErrorFor(FrameGenderField)" MaxLength="20" Disabled="@((!IsEditing || _saving))" />
-                                <InventorySuggestedInput UseAngleDownIcon="true" Label="الشكل" Value="@_frameShape" ValueChanged="@(v => SetField(FrameShapeField, () => _frameShape = v))" Suggestions="@FrameShapeSuggestions" ErrorText="@ErrorFor(FrameShapeField)" MaxLength="100" Disabled="@((!IsEditing || _saving))" />
-                                <div class="inventory-products__specialized-grid">
-                                    <UiInputText Label="طول ذراع النظارة (مم)" Value="@_templeLength" ValueExpression="@(() => _templeLength)"
-                                             ValueChanged="@(v => SetField(TempleLengthField, () => _templeLength = v))" Type="number" InputMode="decimal" Placeholder="(اختياري)"
-                                             ErrorText="@ErrorFor(TempleLengthField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
-                                    <UiInputText Label="عرض الجسر (مم)" Value="@_bridgeSize" ValueExpression="@(() => _bridgeSize)"
-                                             ValueChanged="@(v => SetField(BridgeSizeField, () => _bridgeSize = v))" Type="number" InputMode="decimal" Placeholder="(اختياري)"
-                                             ErrorText="@ErrorFor(BridgeSizeField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
-                                    <UiInputText Label="عرض العدسة (مم)" Value="@_lensWidth" ValueExpression="@(() => _lensWidth)"
-                                             ValueChanged="@(v => SetField(LensWidthField, () => _lensWidth = v))" Type="number" InputMode="decimal" Placeholder="(اختياري)"
-                                             ErrorText="@ErrorFor(LensWidthField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
-                                </div>
-                            </div>
-                        </details>
-                    }
-                    @if (ShowsLensSection)
-                    {
-                        <details class="inventory-products__specialized">
-                            <summary>مواصفات العدسة</summary>
-                            @if (_section == ProductSection.Products && _mode != EditorMode.Create && LensVariantOptions.Count > 0)
-                            {
-                                <div class="inventory-products__specialized-fields">
-                                    <UiSearchableSelect InlineDropdown="true" UseAngleDownIcon="true" Label="الصنف (SKU)" Value="@_lensVariantId" ValueExpression="@(() => _lensVariantId)"
-                                                        ValueChanged="SelectLensVariant" Options="@LensVariantOptions" Required="true"
-                                                        Disabled="@(IsEditing || _saving || _loading || LensVariantOptions.Count == 1)" Size="ControlSize.Small" />
-                                </div>
-                            }
-                            @if (ShowsLensDetails)
-                            {
-                            <div class="inventory-products__specialized-fields" @key="LensDetailsVariantId">
-                                <InventorySuggestedInput UseAngleDownIcon="true" Label="نوع العدسة" Value="@_lensType" ValueChanged="@(v => SetField(LensTypeField, () => _lensType = v ?? string.Empty))" Suggestions="@LensTypeSuggestions" Required="@HasLensDetailsInput()" ErrorText="@ErrorFor(LensTypeField)" MaxLength="100" Disabled="@((!IsEditing || _saving))" />
-                                <InventorySuggestedInput UseAngleDownIcon="true" Label="خامة العدسة" Value="@_lensMaterial" ValueChanged="@(v => SetField(LensMaterialField, () => _lensMaterial = v))" Suggestions="@LensMaterialSuggestions" ErrorText="@ErrorFor(LensMaterialField)" MaxLength="100" Disabled="@((!IsEditing || _saving))" />
-                                <InventorySuggestedInput UseAngleDownIcon="true" Label="طبقة حماية العدسة" Value="@_lensCoating" ValueChanged="@(v => SetField(LensCoatingField, () => _lensCoating = v))" Suggestions="@LensCoatingSuggestions" ErrorText="@ErrorFor(LensCoatingField)" MaxLength="100" Disabled="@((!IsEditing || _saving))" />
-                                <UiInputText Label="معامل الانكسار" Value="@_refractiveIndex" ValueExpression="@(() => _refractiveIndex)"
-                                         ValueChanged="@(v => SetField(RefractiveIndexField, () => _refractiveIndex = v))" Type="number" InputMode="decimal" Placeholder="(اختياري)"
-                                         ErrorText="@ErrorFor(RefractiveIndexField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
-                                <div class="inventory-products__specialized-grid">
-                                    <UiInputText Label="SPH" Value="@_sph" ValueExpression="@(() => _sph)" ValueChanged="@(v => SetField(SphField, () => _sph = v))" Type="number" InputMode="decimal" Placeholder="(اختياري)" ErrorText="@ErrorFor(SphField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
-                                    <UiInputText Label="CYL" Value="@_cyl" ValueExpression="@(() => _cyl)" ValueChanged="@(v => SetField(CylField, () => _cyl = v))" Type="number" InputMode="decimal" Placeholder="(اختياري)" ErrorText="@ErrorFor(CylField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
-                                    <UiInputText Label="ADD" Value="@_add" ValueExpression="@(() => _add)" ValueChanged="@(v => SetField(AddField, () => _add = v))" Type="number" InputMode="decimal" Placeholder="(اختياري)" ErrorText="@ErrorFor(AddField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
-                                    <UiInputText Label="تقوّس العدسة (Base Curve)" Value="@_baseCurve" ValueExpression="@(() => _baseCurve)" ValueChanged="@(v => SetField(BaseCurveField, () => _baseCurve = v))" Type="number" InputMode="decimal" Placeholder="(اختياري)" ErrorText="@ErrorFor(BaseCurveField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
-                                    <UiInputText Label="قطر العدسة (مم)" Value="@_diameter" ValueExpression="@(() => _diameter)" ValueChanged="@(v => SetField(DiameterField, () => _diameter = v))" Type="number" InputMode="decimal" Placeholder="(اختياري)" ErrorText="@ErrorFor(DiameterField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
-                                </div>
-                            </div>
-                            <UiCheckbox Label="عدسة طبية بوصفة" Value="@_isPrescriptionLens" ValueChanged="@(v => _isPrescriptionLens = v)" Disabled="@((!IsEditing || _saving))" />
-                            }
-                            else
-                            {
-                                <div class="inventory-products__specialized-fields">
-                                    <span>مواصفات العدسة مرتبطة بالصنف. يجب إضافة صنف للمنتج أولاً.</span>
-                                </div>
-                            }
-                        </details>
-                    }
-
-        </div>
+        @if (_section == ProductSection.Variants && ShowsLensSection)
+        {
+            <div class="inv-specifications">
+                <details class="inventory-products__specialized">
+                    <summary>مواصفات العدسة</summary>
+                    @LensFields
+                </details>
+            </div>
+        }
     </SearchAndDetails>
     <Table>
                     @if (_section == ProductSection.Categories)
@@ -199,7 +138,7 @@ else
                                 <td>@(item.IsStockItem ? "نعم" : "لا")</td>
                                 <td>@ProductVariantCount(item.Id)</td>
                                 <td>@ProductInventoryStatus(item)</td>
-                                <td>@StatusText(item.IsActive)</td>
+                                <td><span class="product-status @(item.IsActive ? "product-status--active" : "product-status--inactive")">@StatusText(item.IsActive)</span></td>
                             </RowTemplate>
                         </UiDataTable>
                     }
@@ -220,10 +159,77 @@ else
 
     </Table>
     <Footer>
-        <UiInventoryPagination Page="@CurrentPage" PageSize="@CatalogPageSize" TotalCount="@VisibleCount" Disabled="@(IsEditing || _loading || _saving)" OnPageChanged="ChangePage" />
+        @if (_section != ProductSection.Products)
+        {
+            <UiInventoryPagination Page="@CurrentPage" PageSize="@CatalogPageSize" TotalCount="@VisibleCount" Disabled="@(IsEditing || _loading || _saving)" OnPageChanged="ChangePage" />
+        }
     </Footer>
 </UiInventoryWorkspace>
 }
+@if (_productDialog != ProductDialog.None && _section == ProductSection.Products)
+{
+    <UiDocumentModal @key="_productDialog" Title="@ProductDialogTitle" IconCssClass="@ProductDialogIcon" ReadOnly="@(!IsEditing)"
+                     OnApply="ApplyProductDialog" OnCancel="CancelProductDialog">
+        @if (_productDialog == ProductDialog.InitialVariant)
+        {
+            <UiDocumentSection Title="بيانات الصنف" IconCssClass="fa-solid fa-barcode">
+                <div class="product-modal-fields">
+                                <UiInputText Label="رمز الصنف (SKU)" Value="@_initialSku" ValueExpression="@(() => _initialSku)"
+                                             ValueChanged="@(v => SetField(InitialSkuField, () => _initialSku = v ?? string.Empty))"
+                                             Required="true" ErrorText="@ErrorFor(InitialSkuField)" MaxLength="64" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
+                                <UiInputText Label="الباركود (اختياري)" Value="@_initialBarcode" ValueExpression="@(() => _initialBarcode)"
+                                             ValueChanged="@(v => SetField(InitialBarcodeField, () => _initialBarcode = v))"
+                                             Placeholder="(اختياري)" ErrorText="@ErrorFor(InitialBarcodeField)" MaxLength="64" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
+                                <UiInputText Label="اسم الصنف عند البيع (اختياري)" Value="@_initialVariantName" ValueExpression="@(() => _initialVariantName)"
+                                             ValueChanged="@(v => _initialVariantName = v)" Placeholder="(اختياري)" MaxLength="100" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
+                                <InventorySuggestedInput UseAngleDownIcon="true" Label="اللون" Value="@_initialColor" ValueChanged="@(v => _initialColor = v)" Suggestions="@ColorSuggestions" MaxLength="100" Disabled="@((!IsEditing || _saving))" />
+                                <InventorySuggestedInput UseAngleDownIcon="true" Label="المقاس" Value="@_initialSize" ValueChanged="@(v => _initialSize = v)" Suggestions="@SizeSuggestions" MaxLength="100" Disabled="@((!IsEditing || _saving))" />
+                                <UiSearchableSelect InlineDropdown="true" UseAngleDownIcon="true" Label="الوحدة" Value="@(_initialUnitId ?? string.Empty)" ValueExpression="@(() => _initialUnitId)"
+                                          ValueChanged="@(v => _initialUnitId = v)" Options="@UnitOptions.Where(x => !string.IsNullOrWhiteSpace(x.Value)).ToArray()"
+                                          Placeholder="(اختياري)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
+                                <UiInputText Label="سعر الشراء" Value="@_initialPurchasePrice" ValueExpression="@(() => _initialPurchasePrice)"
+                                                 ValueChanged="@(v => SetField(InitialPurchasePriceField, () => _initialPurchasePrice = v ?? string.Empty))" Type="number" InputMode="decimal" Required="true"
+                                                 ErrorText="@ErrorFor(InitialPurchasePriceField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
+                                <UiInputText Label="سعر البيع" Value="@_initialSellingPrice" ValueExpression="@(() => _initialSellingPrice)"
+                                                 ValueChanged="@(v => SetField(InitialSellingPriceField, () => _initialSellingPrice = v ?? string.Empty))" Type="number" InputMode="decimal" Required="true"
+                                                 ErrorText="@ErrorFor(InitialSellingPriceField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
+                            </div>
+            </UiDocumentSection>
+        }
+        else if (_productDialog == ProductDialog.Frame)
+        {
+            <UiDocumentSection Title="بيانات الإطار" IconCssClass="fa-solid fa-circle-info">
+                <div class="product-modal-fields">
+                                <UiInputText Label="الموديل" Value="@_frameModel" ValueExpression="@(() => _frameModel)"
+                                         ValueChanged="@(v => SetField(FrameModelField, () => _frameModel = v ?? string.Empty))"
+                                         Required="@HasFrameDetailsInput()" Placeholder="@OptionalPlaceholder(HasFrameDetailsInput())"
+                                         ErrorText="@ErrorFor(FrameModelField)" MaxLength="100" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
+                                <InventorySuggestedInput UseAngleDownIcon="true" Label="الخامة" Value="@_frameMaterial" ValueChanged="@(v => SetField(FrameMaterialField, () => _frameMaterial = v))" Suggestions="@FrameMaterialSuggestions" ErrorText="@ErrorFor(FrameMaterialField)" MaxLength="100" Disabled="@((!IsEditing || _saving))" />
+                                <InventorySuggestedInput UseAngleDownIcon="true" Label="تصميم الإطار" Value="@_frameRimType" ValueChanged="@(v => SetField(FrameRimField, () => _frameRimType = v))" Suggestions="@FrameRimSuggestions" ErrorText="@ErrorFor(FrameRimField)" MaxLength="100" Disabled="@((!IsEditing || _saving))" />
+                                <InventorySuggestedInput UseAngleDownIcon="true" Label="الجنس" Value="@_frameGender" ValueChanged="@(v => SetField(FrameGenderField, () => _frameGender = v))" Suggestions="@FrameGenderSuggestions" ErrorText="@ErrorFor(FrameGenderField)" MaxLength="20" Disabled="@((!IsEditing || _saving))" />
+                                <InventorySuggestedInput UseAngleDownIcon="true" Label="الشكل" Value="@_frameShape" ValueChanged="@(v => SetField(FrameShapeField, () => _frameShape = v))" Suggestions="@FrameShapeSuggestions" ErrorText="@ErrorFor(FrameShapeField)" MaxLength="100" Disabled="@((!IsEditing || _saving))" />
+                                </div></UiDocumentSection>
+        <UiDocumentSection Title="المقاسات" IconCssClass="fa-solid fa-ruler"><div class="product-modal-fields product-modal-fields--measurements">
+                                    <UiInputText Label="طول ذراع النظارة (مم)" Value="@_templeLength" ValueExpression="@(() => _templeLength)"
+                                             ValueChanged="@(v => SetField(TempleLengthField, () => _templeLength = v))" Type="number" InputMode="decimal" Placeholder="(اختياري)"
+                                             ErrorText="@ErrorFor(TempleLengthField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
+                                    <UiInputText Label="عرض الجسر (مم)" Value="@_bridgeSize" ValueExpression="@(() => _bridgeSize)"
+                                             ValueChanged="@(v => SetField(BridgeSizeField, () => _bridgeSize = v))" Type="number" InputMode="decimal" Placeholder="(اختياري)"
+                                             ErrorText="@ErrorFor(BridgeSizeField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
+                                    <UiInputText Label="عرض العدسة (مم)" Value="@_lensWidth" ValueExpression="@(() => _lensWidth)"
+                                             ValueChanged="@(v => SetField(LensWidthField, () => _lensWidth = v))" Type="number" InputMode="decimal" Placeholder="(اختياري)"
+                                             ErrorText="@ErrorFor(LensWidthField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
+                                </div></UiDocumentSection>
+        }
+        else if (_productDialog == ProductDialog.Lens)
+        {
+            <UiDocumentSection Title="بيانات العدسة" IconCssClass="fa-solid fa-eye">
+                @LensFields
+            </UiDocumentSection>
+        }
+    </UiDocumentModal>
+}
+
 @if (_spreadsheetImportOpen)
 {
     <InventorySpreadsheetImportHost Section="@CurrentSpreadsheetSection"
@@ -233,6 +239,42 @@ else
 }
 
 @code {
+    private RenderFragment LensFields => @<div class="product-lens-fields">
+        @if (_section == ProductSection.Products && _mode != EditorMode.Create && LensVariantOptions.Count > 0)
+                            {
+                                <div class="inventory-products__specialized-fields">
+                                    <UiSearchableSelect InlineDropdown="true" UseAngleDownIcon="true" Label="الصنف (SKU)" Value="@_lensVariantId" ValueExpression="@(() => _lensVariantId)"
+                                                        ValueChanged="SelectLensVariant" Options="@LensVariantOptions" Required="true"
+                                                        Disabled="@(IsEditing || _saving || _loading || LensVariantOptions.Count == 1)" Size="ControlSize.Small" />
+                                </div>
+                            }
+                            @if (ShowsLensDetails)
+                            {
+                            <div class="inventory-products__specialized-fields" @key="LensDetailsVariantId">
+                                <InventorySuggestedInput UseAngleDownIcon="true" Label="نوع العدسة" Value="@_lensType" ValueChanged="@(v => SetField(LensTypeField, () => _lensType = v ?? string.Empty))" Suggestions="@LensTypeSuggestions" Required="@HasLensDetailsInput()" ErrorText="@ErrorFor(LensTypeField)" MaxLength="100" Disabled="@((!IsEditing || _saving))" />
+                                <InventorySuggestedInput UseAngleDownIcon="true" Label="خامة العدسة" Value="@_lensMaterial" ValueChanged="@(v => SetField(LensMaterialField, () => _lensMaterial = v))" Suggestions="@LensMaterialSuggestions" ErrorText="@ErrorFor(LensMaterialField)" MaxLength="100" Disabled="@((!IsEditing || _saving))" />
+                                <InventorySuggestedInput UseAngleDownIcon="true" Label="طبقة حماية العدسة" Value="@_lensCoating" ValueChanged="@(v => SetField(LensCoatingField, () => _lensCoating = v))" Suggestions="@LensCoatingSuggestions" ErrorText="@ErrorFor(LensCoatingField)" MaxLength="100" Disabled="@((!IsEditing || _saving))" />
+                                <UiInputText Label="معامل الانكسار" Value="@_refractiveIndex" ValueExpression="@(() => _refractiveIndex)"
+                                         ValueChanged="@(v => SetField(RefractiveIndexField, () => _refractiveIndex = v))" Type="number" InputMode="decimal" Placeholder="(اختياري)"
+                                         ErrorText="@ErrorFor(RefractiveIndexField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
+                                <div class="inventory-products__specialized-grid">
+                                    <UiInputText Label="SPH" Value="@_sph" ValueExpression="@(() => _sph)" ValueChanged="@(v => SetField(SphField, () => _sph = v))" Type="number" InputMode="decimal" Placeholder="(اختياري)" ErrorText="@ErrorFor(SphField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
+                                    <UiInputText Label="CYL" Value="@_cyl" ValueExpression="@(() => _cyl)" ValueChanged="@(v => SetField(CylField, () => _cyl = v))" Type="number" InputMode="decimal" Placeholder="(اختياري)" ErrorText="@ErrorFor(CylField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
+                                    <UiInputText Label="ADD" Value="@_add" ValueExpression="@(() => _add)" ValueChanged="@(v => SetField(AddField, () => _add = v))" Type="number" InputMode="decimal" Placeholder="(اختياري)" ErrorText="@ErrorFor(AddField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
+                                    <UiInputText Label="تقوّس العدسة (Base Curve)" Value="@_baseCurve" ValueExpression="@(() => _baseCurve)" ValueChanged="@(v => SetField(BaseCurveField, () => _baseCurve = v))" Type="number" InputMode="decimal" Placeholder="(اختياري)" ErrorText="@ErrorFor(BaseCurveField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
+                                    <UiInputText Label="قطر العدسة (مم)" Value="@_diameter" ValueExpression="@(() => _diameter)" ValueChanged="@(v => SetField(DiameterField, () => _diameter = v))" Type="number" InputMode="decimal" Placeholder="(اختياري)" ErrorText="@ErrorFor(DiameterField)" Disabled="@((!IsEditing || _saving))" Size="ControlSize.Small" />
+                                </div>
+                            </div>
+                            <UiCheckbox Label="عدسة طبية بوصفة" Value="@_isPrescriptionLens" ValueChanged="@(v => _isPrescriptionLens = v)" Disabled="@((!IsEditing || _saving))" />
+                            }
+                            else
+                            {
+                                <div class="inventory-products__specialized-fields">
+                                    <span>مواصفات العدسة مرتبطة بالصنف. يجب إضافة صنف للمنتج أولاً.</span>
+                                </div>
+                            }
+    </div>;
+
     [Inject] private NavigationManager InventoryNavigation { get; set; } = default!;
     [Parameter] public string? Screen { get; set; }
     [Parameter] public Guid? RecordId { get; set; }
@@ -252,7 +294,7 @@ else
     };
     private object CatalogEditorKey => (_section, _mode);
     private string CatalogEmptyText(string emptyText) => _loading ? "جاري تحميل البيانات..." : emptyText;
-    private const int CatalogPageSize = 12;
+    private int CatalogPageSize => _section == ProductSection.Products ? 24 : 12;
     private int _page = 1;
     private int CurrentPage => Math.Clamp(_page, 1, Math.Max(1, (VisibleCount + CatalogPageSize - 1) / CatalogPageSize));
     private IReadOnlyList<T> PageItems<T>(IReadOnlyList<T> items) => items.Skip((CurrentPage - 1) * CatalogPageSize).Take(CatalogPageSize).ToArray();
@@ -295,6 +337,7 @@ else
         if (_appliedInventoryRoute == key) return;
         _appliedInventoryRoute = key;
         _catalogReady = false;
+        ResetProductDialog();
         _section = Enum.TryParse<ProductSection>(CatalogSection ?? InventorySection, true, out var section) && Enum.IsDefined(section) ? section : ProductSection.Products;
         _mode = EditorMode.Empty;
         _selectedId = null;

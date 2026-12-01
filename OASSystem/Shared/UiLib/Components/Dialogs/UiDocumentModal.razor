@@ -1,0 +1,71 @@
+@namespace OAS.UiLib.Components.Dialogs
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<dialog @ref="_element" class="ui-document-modal ui-document-style" dir="rtl" aria-labelledby="@_titleId">
+    <header class="ui-document-modal__header">
+        <h2 id="@_titleId">
+            @if (!string.IsNullOrWhiteSpace(IconCssClass)) { <i class="@IconCssClass" aria-hidden="true"></i> }
+            @Title
+        </h2>
+        <button type="button" class="ui-document-modal__close" aria-label="إغلاق" disabled="@Busy" @onclick="CancelAsync"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    </header>
+    <div class="ui-document-modal__body">@ChildContent</div>
+    <footer class="ui-document-modal__footer">
+        @if (Footer is not null) { @Footer }
+        else if (ReadOnly)
+        {
+            <UiButton Text="إغلاق" IconCssClass="fa-solid fa-xmark" Variant="ButtonVariant.Secondary" Disabled="@Busy" OnClick="_ => CancelAsync()" />
+        }
+        else
+        {
+            <UiButton Text="@ApplyText" IconCssClass="fa-solid fa-check" AdditionalCssClass="ui-document-primary" Disabled="@Busy" OnClick="_ => OnApply.InvokeAsync()" />
+            <UiButton Text="إلغاء" IconCssClass="fa-solid fa-xmark" Variant="ButtonVariant.Secondary" Disabled="@Busy" OnClick="_ => CancelAsync()" />
+        }
+    </footer>
+</dialog>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? IconCssClass { get; set; }
+    [Parameter] public string ApplyText { get; set; } = "تطبيق";
+    [Parameter] public bool ReadOnly { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+    [Parameter] public EventCallback OnApply { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    private readonly string _titleId = $"document-modal-{Guid.NewGuid():N}";
+    private ElementReference _element;
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<UiDocumentModal>? _self;
+    private bool _disposed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _disposed) return;
+        _module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/OAS.UiLib/js/oas-document-modal.js");
+        if (_disposed) { await _module.DisposeAsync(); return; }
+        _self = DotNetObjectReference.Create(this);
+        await _module.InvokeVoidAsync("open", _element, _self);
+    }
+
+    [JSInvokable]
+    public Task CancelFromBrowser() => InvokeAsync(CancelAsync);
+    private Task CancelAsync() => Busy ? Task.CompletedTask : OnCancel.InvokeAsync();
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        if (_module is not null)
+        {
+            try { await _module.InvokeVoidAsync("release", _element); }
+            catch (JSDisconnectedException) { }
+            catch (JSException) { }
+            try { await _module.DisposeAsync(); }
+            catch (JSDisconnectedException) { }
+        }
+        _self?.Dispose();
+    }
+}

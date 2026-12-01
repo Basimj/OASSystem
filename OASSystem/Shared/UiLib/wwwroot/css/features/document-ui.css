@@ -1,0 +1,173 @@
+/* Opt-in document visual system, matching the approved sales/payment surfaces. */
+.ui-document-style {
+    --doc-primary: linear-gradient(180deg,#076ce1 0%,#0752b4 55%,#03377b 100%);
+    --doc-neutral: linear-gradient(180deg,#fff,#e8eff9);
+    --doc-input: linear-gradient(180deg,#fff,#f5f8fc);
+    --doc-panel: #f3f7fd; --doc-section: #eaf1fc; --doc-border: #c3d4eb;
+    --doc-text: #12233e; --doc-ink: #0b2149; --doc-accent: #064ba8;
+    --doc-surface: #fff; --doc-stripe: #edf5fb; --doc-selected: #cfe5fa; --doc-hover: #e2edf8;
+    --doc-shadow: 0 2px 4px #12396520; --doc-raised: 0 3px 7px #163b6926;
+}
+.oas-shell.oas-theme-dark .ui-document-style {
+    --doc-neutral: linear-gradient(180deg,#33445b,#253448);
+    --doc-input: linear-gradient(180deg,#27374c,#203044);
+    --doc-panel: #26364a; --doc-section: #2c3e55; --doc-border: #506882;
+    --doc-text: #e4edf8; --doc-ink: #edf4ff; --doc-accent: #9bc8ff;
+    --doc-surface: #203044; --doc-stripe: #273b51; --doc-selected: #315579; --doc-hover: #344c66;
+}
+.ui-document-page-header {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;min-width:0;padding:3px 0 7px;color:var(--doc-ink,#0b2149)}
+.ui-document-page-header__title {display:flex;align-items:center;gap:7px;flex:none}
+.ui-document-page-header__title h1 {font-size:21px;font-weight:850;margin:0;line-height:1.4}
+.ui-document-page-header__title i {font-size:23px;color:var(--doc-accent,#064ba8)}
+.ui-document-page-header__actions {display:flex;align-items:center;justify-content:flex-end;gap:6px;flex:1 1 auto;flex-wrap:wrap;min-width:0}
+.ui-document-table-title {display:flex;align-items:center;gap:6px;padding:5px 8px;font-size:14px;font-weight:800;color:var(--doc-ink)}
+.ui-document-table-title i {color:var(--doc-accent)}
+/* Native dialog uses showModal(), so it is not clipped by scrollable workspaces. */
+.ui-document-modal {position:fixed;inset:0;margin:auto;padding:0;width:min(660px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);box-sizing:border-box;border:1px solid var(--doc-border);border-radius:13px;background:var(--doc-surface);color:var(--doc-text);box-shadow:0 12px 36px #132f5b40;overflow:hidden;text-align:start}
+.ui-document-modal[open] {display:flex;flex-direction:column}
+.ui-document-modal::backdrop {background:rgba(20,39,73,.34)}
+.ui-document-modal__header {display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none;padding:11px 16px;min-height:44px;background:var(--doc-primary);color:white}
+.ui-document-modal__header h2 {display:flex;align-items:center;gap:12px;margin:0;color:white;font-size:18px;font-weight:800}
+.ui-document-modal__header h2 i {font-size:21px}
+.ui-document-modal__close {border:0;background:transparent;color:white;font-size:20px;line-height:1;padding:5px 8px;cursor:pointer}
+.ui-document-modal__body {display:grid;gap:10px;min-height:0;overflow:auto;padding:12px 14px 0}
+.ui-document-modal__footer {display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;padding:10px 14px 14px}
+.ui-document-section {min-width:0;background:var(--doc-section);border:1px solid var(--doc-border);border-radius:10px;padding:6px 0 0}
+.ui-document-section h3 {display:flex;align-items:center;gap:7px;margin:0;padding:0 10px 6px;font-size:14px;font-weight:800;color:var(--doc-ink)}
+.ui-document-section h3 i {font-size:17px;color:var(--doc-accent)}
+.ui-document-section__body {background:var(--doc-panel);border-top:1px solid var(--doc-border);border-radius:9px;padding:10px;min-width:0;display:grid;gap:8px}
+.oas-shell .oas-main-inner .ui-document-modal :is(.ui-input-text,.ui-searchable-select,.inventory-suggested-input) {display:grid;grid-template-columns:minmax(0,1fr);gap:3px;min-width:0;background:transparent!important;border:0;box-shadow:none}
+.oas-shell .oas-main-inner .ui-document-modal :is(.ui-text-label,.ui-searchable-select__label,.inventory-suggested-input>label) {color:var(--doc-ink)!important;font-size:13px;font-weight:750}
+.oas-shell .oas-main-inner .ui-document-modal :is(.ui-input-text__control,.ui-searchable-select__trigger,.inventory-suggested-input__control input) {background:var(--doc-input)!important;color:var(--doc-text)!important;border:1px solid var(--doc-border)!important;min-height:35px;width:100%;box-shadow:var(--doc-shadow);font-size:12px}
+.oas-shell .oas-main-inner .ui-document-modal :is(.ui-input-text__control,.ui-searchable-select__trigger) {border-radius:7px}
+.oas-shell .oas-main-inner .ui-document-modal :is(.ui-input-text__control,.ui-searchable-select__trigger,.inventory-suggested-input__control input)[aria-invalid="true"] {border-color:#c31d28!important}
+.oas-shell .oas-main-inner .ui-document-style :is(.ui-text-label__required,.ui-searchable-select__label>span[aria-hidden="true"],.inventory-suggested-input>label>span[aria-hidden="true"]) {display:none}
+.oas-shell .oas-main-inner .ui-document-modal .ui-button {min-height:37px;min-width:110px;border-radius:8px;font-size:14px;font-weight:750;background:var(--doc-neutral)!important;color:var(--doc-ink)!important;border:1px solid var(--doc-border)!important;box-shadow:var(--doc-shadow)!important}
+.oas-shell .oas-main-inner .ui-document-modal .ui-button.ui-document-primary {min-width:135px;background:var(--doc-primary)!important;color:#fff!important;border-color:#0754ad!important;box-shadow:var(--doc-raised)!important}
+.oas-shell .oas-main-inner .ui-document-modal .ui-document-primary :is(i,span) {color:white!important;-webkit-text-fill-color:white!important}
+.ui-document-modal :is(button,input):focus-visible {outline:2px solid var(--doc-accent);outline-offset:2px}
+.ui-document-modal .ui-button:disabled {opacity:.55;cursor:not-allowed}
+
+/* Products opt in without changing the other catalog sections. */
+.oas-shell .oas-main-inner .product-catalog-style {--inv-primary:var(--doc-accent);--inv-text:var(--doc-text);--inv-surface:var(--doc-surface);--inv-input:var(--doc-panel);--inv-border:var(--doc-border);--inv-selected:var(--doc-selected);--inv-hover:var(--doc-hover);--inv-radius:7px;--inv-control:35px;border:0;border-radius:0;padding:5px 7px;gap:8px;background:var(--doc-surface);}
+.product-catalog-style .ui-document-page-header {position:sticky;top:0;z-index:20;background:var(--doc-surface);flex:0 0 auto}
+.product-catalog-style .ui-document-page-header__actions .inv-toolbar-navigation {flex:1 1 230px;max-width:400px;gap:5px}
+.product-catalog-style .ui-document-page-header__actions .inv-actions {gap:5px;flex-wrap:wrap}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style :is(.ui-button,.inv-excel>summary,.inv-record-nav button) {background:var(--doc-neutral)!important;color:var(--doc-ink)!important;border:1px solid var(--doc-border)!important;box-shadow:var(--doc-shadow)!important;min-height:35px;padding:5px 9px;border-radius:7px;font-size:12px!important;font-weight:750}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style :is(.ui-button.inv-add,.ui-button.inv-refresh,.ui-button.product-detail-primary,.ui-button.inv-save:not(:disabled),.inv-record-nav button:not(:disabled)) {background:var(--doc-primary)!important;color:#fff!important;border-color:#0754ad!important;box-shadow:var(--doc-raised)!important}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style :is(.ui-button.inv-add,.ui-button.inv-refresh,.ui-button.product-detail-primary,.ui-button.inv-save:not(:disabled),.inv-record-nav button:not(:disabled)) :is(i,span) {color:#fff!important;-webkit-text-fill-color:#fff!important}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style :is(.ui-button,.inv-record-nav button):disabled {opacity:.48;box-shadow:none!important;cursor:not-allowed}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style .ui-search-input {min-height:35px;background:var(--doc-input)!important;border:1px solid var(--doc-border);box-shadow:var(--doc-shadow);border-radius:7px}
+.product-catalog-style .inv-editor-panel {background:var(--doc-panel);border-color:var(--doc-border);border-radius:10px;box-shadow:var(--doc-shadow)}
+.product-catalog-style .inv-editor-panel>summary {background:var(--doc-section);color:var(--doc-ink);font-weight:800;min-height:30px}
+.product-catalog-style .inv-editor-content {padding:8px}
+.product-catalog-style .inv-form-grid {gap:7px 10px}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style :is(.ui-input-text__control,.ui-searchable-select__trigger) {background:var(--doc-input)!important;color:var(--doc-text)!important;min-height:35px;border:1px solid var(--doc-border)!important;border-radius:7px;box-shadow:var(--doc-shadow)}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style :is(.ui-input-text__control,.ui-searchable-select__trigger)[aria-invalid="true"] {border-color:#c31d28!important}
+.product-detail-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding-top:7px;border-top:1px solid var(--doc-border)}
+.product-catalog-style .inv-search-row {display:none}
+.product-catalog-style .inv-table-slot {border:1px solid var(--doc-border);border-radius:10px;padding:5px;min-height:170px;flex:1 1 180px;background:var(--doc-surface)}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style .ui-data-table thead th {background:var(--doc-primary)!important;color:white!important;height:32px;padding:5px 6px;font-weight:800}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style .ui-data-table tbody tr td {background:var(--doc-surface)!important;color:var(--doc-text)!important;height:34px;padding:4px 6px}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style .ui-data-table tbody tr:nth-child(even) td {background:var(--doc-stripe)!important}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style .ui-data-table tbody tr:hover td {background:var(--doc-hover)!important}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style .ui-data-table tbody tr.ui-data-table__row--selected td {background:var(--doc-selected)!important}
+.product-status {display:inline-flex;align-items:center;gap:6px}
+.product-status::before {content:"";width:8px;height:8px;border-radius:50%;background:#8795a5}
+.product-status--active::before {background:#229822}
+.product-record-count {font-size:12px;color:var(--doc-text);padding:0 5px 2px}
+.product-modal-fields,.ui-document-modal .inventory-products__specialized-fields,.ui-document-modal .inventory-products__specialized-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px;align-items:start;min-width:0}
+.product-modal-fields--measurements {grid-template-columns:repeat(3,minmax(0,1fr))}
+.product-modal-fields>*,.ui-document-modal .inventory-products__specialized-fields>*,.ui-document-modal .inventory-products__specialized-grid>* {min-width:0}
+.ui-document-modal .inventory-products__specialized-grid {grid-column:1/-1}
+.ui-document-modal .product-lens-fields {display:grid;gap:9px}
+@media(max-width:650px){.product-modal-fields--measurements{grid-template-columns:repeat(2,minmax(0,1fr))}.product-catalog-style .ui-document-page-header__actions{flex-basis:100%}}
+@media(max-width:440px){.product-modal-fields,.ui-document-modal .inventory-products__specialized-fields,.ui-document-modal .inventory-products__specialized-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Keep the approved catalog's Excel accent and the sales cancellation icon. */
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style .inv-excel>summary {background:linear-gradient(180deg,#f5faee,#e0efd6)!important;color:#175321!important;border-color:#b5d3a4!important}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style .ui-button .fa-xmark {color:#dc2632!important}
+.oas-shell .oas-main-inner .ui-document-modal .inventory-suggested-input__open {background:var(--doc-input);color:var(--doc-ink);border-color:var(--doc-border);border-start-end-radius:7px;border-end-end-radius:7px}
+.ui-document-modal {--oas-color-text:var(--doc-text);--oas-color-surface:var(--doc-surface);--oas-color-border:var(--doc-border);--oas-color-primary:var(--doc-accent);--oas-color-danger:#c31d28;--inv-radius:7px}
+.product-catalog-style .product-record-count {direction:rtl}
+.product-catalog-style .inv-record-position {white-space:nowrap;color:var(--doc-text);font-size:11px;font-weight:650}
+.product-catalog-style .inv-record-nav {gap:4px}
+.product-catalog-style .inv-record-nav button {min-width:28px;padding-inline:6px!important}
+
+/* Shared wide document dialog option for table-based workflows. */
+.ui-document-modal.ui-document-modal--wide {width:min(1050px,calc(100vw - 24px))}
+.ui-document-modal--wide .ui-document-modal__body {padding-bottom:0}
+
+
+/* Compact product catalog: only the Products section opts into this layout.
+   The shared document header, modal and other inventory pages keep their sizing. */
+.oas-shell .oas-main-inner .product-catalog-style {
+    --inv-control:30px;
+    padding:3px 5px 4px;
+    gap:4px;
+}
+.product-catalog-style .ui-document-page-header {gap:6px;padding:2px 0 3px;}
+.oas-shell .oas-main-inner .product-catalog-style .ui-document-page-header__title h1 {
+    font-size:calc(18px * var(--oas-ui-font-scale,1));
+}
+.product-catalog-style .ui-document-page-header__title {gap:5px;}
+.product-catalog-style .ui-document-page-header__title i {font-size:20px;}
+.product-catalog-style .ui-document-page-header__actions {gap:4px;}
+.product-catalog-style .ui-document-page-header__actions .inv-actions {gap:4px;}
+.product-catalog-style .ui-document-page-header__actions .inv-toolbar-navigation {
+    flex:1 1 245px;max-width:400px;gap:4px;
+}
+.product-catalog-style .inv-toolbar-navigation .ui-search-input {flex:1 1 115px;min-width:100px;}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style :is(.ui-button,.inv-excel>summary,.inv-record-nav button) {
+    box-sizing:border-box;min-height:30px;padding:3px 7px;gap:4px;
+}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style .ui-search-input {
+    box-sizing:border-box;min-height:30px;height:30px;padding:0 6px;
+}
+.product-catalog-style .inv-editor-panel>summary {min-height:26px;padding:2px 8px;}
+.product-catalog-style .inv-editor-content {padding:4px 6px;}
+.product-catalog-style .inv-form-grid {
+    grid-template-columns:repeat(6,minmax(0,1fr));gap:4px 8px;
+}
+.oas-shell .oas-main-inner .product-catalog-style .inv-form-grid :is(.ui-input-text,.ui-searchable-select) {gap:2px;}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style :is(.ui-input-text__control,.ui-searchable-select__trigger) {
+    min-height:30px;
+}
+.product-catalog-style .product-options-row {
+    display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+    gap:4px 10px;margin-top:4px;min-width:0;
+}
+.product-catalog-style .product-options-checks {
+    display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-width:0;
+}
+.product-catalog-style .product-options-checks .ui-checkbox-field {min-height:30px;}
+.product-catalog-style .product-detail-actions {gap:4px;margin:0;padding:0;border:0;}
+.product-catalog-style .inv-table-slot {
+    flex:1 1 0;min-height:150px;max-height:none;padding:3px;
+}
+.product-catalog-style .ui-document-table-title {flex:0 0 auto;padding:3px 5px;}
+.product-catalog-style .inv-table-slot>.ui-data-table__container {
+    flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;
+}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style .ui-data-table thead th {
+    height:30px;padding:3px 6px;position:sticky;top:0;z-index:1;
+}
+.oas-shell .oas-main-inner .product-catalog-style.ui-document-style .ui-data-table tbody tr td {
+    height:30px;padding:3px 6px;
+}
+.product-catalog-style .inv-footer {padding:0;}
+.product-catalog-style .product-record-count {padding:0 4px;}
+/* Wrap on actual workspace width, including when the sidebar is expanded. */
+@container (max-width:1040px) {
+    .product-catalog-style .inv-form-grid {grid-template-columns:repeat(3,minmax(0,1fr));}
+}
+@container (max-width:620px) {
+    .product-catalog-style .inv-form-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+    .product-catalog-style .ui-document-page-header__actions .inv-toolbar-navigation {max-width:none;}
+}
+@container (max-width:360px) {
+    .product-catalog-style .inv-form-grid {grid-template-columns:minmax(0,1fr);}
+    .product-catalog-style .inv-toolbar-navigation .ui-search-input {flex-basis:100%;}
+}
+/* When the screen or validation messages leave too little room, the catalog's
+   existing outer scroll is the fallback: no fields or actions are clipped. */
