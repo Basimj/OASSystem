@@ -226,3 +226,8 @@
 @media(max-width:1000px) {.rv-entry-summary {grid-template-columns:repeat(3,minmax(0,1fr));}.rv-entry-header-fields,.rv-entry-header-fields:has(> :nth-child(6)) {grid-template-columns:repeat(3,minmax(0,1fr));}}
 @media(max-width:540px) {.rv-entry-summary {grid-template-columns:repeat(2,minmax(0,1fr));}.rv-entry-header-fields,.rv-entry-header-fields:has(> :nth-child(6)),.rv-entry-dialog-fields {grid-template-columns:1fr;}.rv-entry-card-head h2 {font-size:14px;}}
 .oas-shell.oas-theme-dark .rv-entry {--rve-border:#506882;--rve-panel:#26364a;--rve-input:linear-gradient(#27374c,#203044);--rve-text:#edf4ff;--rve-blue:#9bc8ff;--rve-base:#304f74;--rve-white:#26364a;--rve-alt:#304158;}
+
+/* Compact receipt allocation dialog and icon-only directory actions. */
+.rv-entry-backdrop.rv-entry-allocation>.ui-dialog {width:min(930px,100%);max-height:86vh;}
+.rv-entry-backdrop.rv-entry-allocation>.ui-dialog>.ui-dialog__body {padding:12px;}
+.rv-directory .rv-row-actions button {min-width:32px;min-height:28px;padding:3px 7px;font-size:13px;}

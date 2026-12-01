@@ -27,6 +27,7 @@ public sealed record PageRequest
     public int? ReceiptPartyType { get; init; }
     public string? ReceiptPartySearch { get; init; }
     public string? ReceiptCurrencyCode { get; init; }
+    public string? ReceiptAllocationStatus { get; init; }
     public string? SortBy { get; init; }
     public SortDirection SortDirection { get; init; } = SortDirection.Ascending;
 
@@ -38,6 +39,7 @@ public sealed record PageRequest
         Status = string.IsNullOrWhiteSpace(Status) ? null : Status.Trim().ToLowerInvariant(),
         PostingModule = string.IsNullOrWhiteSpace(PostingModule) ? null : PostingModule.Trim(),
         PostingDocumentType = string.IsNullOrWhiteSpace(PostingDocumentType) ? null : PostingDocumentType.Trim(),
+        ReceiptAllocationStatus = string.IsNullOrWhiteSpace(ReceiptAllocationStatus) ? null : ReceiptAllocationStatus.Trim().ToLowerInvariant(),
         SortBy = string.IsNullOrWhiteSpace(SortBy) ? null : SortBy.Trim()
     };
 }

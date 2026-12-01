@@ -24,6 +24,7 @@
                 </select>
             </label>
             <label><span><i class="fa-solid fa-wallet" aria-hidden="true"></i> طريقة الدفع</span><select @bind="_method" disabled="@IsBusy"><option value="">الكل</option><option value="1">نقدي</option><option value="2">بطاقة</option><option value="3">تحويل بنكي</option><option value="4">شيك</option><option value="5">أخرى</option></select></label>
+            <label><span><i class="fa-solid fa-link"></i> حالة التخصيص</span><select @bind="_allocationStatus" disabled="@IsBusy"><option value="">الكل</option><option value="full">مخصص بالكامل</option><option value="partial">مخصص جزئي</option><option value="none">غير مخصص</option></select></label>
             <div class="rv-filter-buttons">
                 <button type="submit" class="rv-primary" disabled="@(IsBusy || InvalidDates)"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> تطبيق</button>
                 <button type="button" disabled="@IsBusy" @onclick="ResetAsync" title="مسح الفلاتر" aria-label="مسح الفلاتر"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>
@@ -50,11 +51,11 @@
         <header class="rv-table-title"><i class="fa-solid fa-list" aria-hidden="true"></i> قائمة السندات (@Page.TotalCount)</header>
         <div class="rv-table-scroll">
             <table class="rv-table">
-                <thead><tr><th scope="col">م</th><th scope="col">رقم السند</th><th scope="col">الطرف</th><th scope="col">نوع الطرف</th><th scope="col">تاريخ السند</th><th scope="col">العملة الأساسية</th><th scope="col">إجمالي السند</th><th scope="col">المخصص</th><th scope="col">غير المخصص</th><th scope="col">الحالة</th><th scope="col">الترحيل</th><th scope="col">الإجراءات</th></tr></thead>
+                <thead><tr><th scope="col">م</th><th scope="col">رقم السند</th><th scope="col">الطرف</th><th scope="col">نوع الطرف</th><th scope="col">تاريخ السند</th><th scope="col">العملة الأساسية</th><th scope="col">إجمالي السند</th><th scope="col">المخصص</th><th scope="col">غير المخصص</th><th scope="col">الحالة</th><th scope="col">الإجراءات</th></tr></thead>
                 <tbody>
-                @if (IsBusy){<tr><td colspan="12" class="rv-empty">جاري تحميل السندات...</td></tr>}
-                else if (Failed){<tr><td colspan="12" class="rv-empty">تعذر تحميل السندات. اضغط تحديث لإعادة المحاولة.</td></tr>}
-                else if (Page.Items.Count == 0){<tr><td colspan="12" class="rv-empty">لا توجد سندات مطابقة.</td></tr>}
+                @if (IsBusy){<tr><td colspan="11" class="rv-empty">جاري تحميل السندات...</td></tr>}
+                else if (Failed){<tr><td colspan="11" class="rv-empty">تعذر تحميل السندات. اضغط تحديث لإعادة المحاولة.</td></tr>}
+                else if (Page.Items.Count == 0){<tr><td colspan="11" class="rv-empty">لا توجد سندات مطابقة.</td></tr>}
                 else
                 {
                     @for(var i = 0; i < Page.Items.Count; i++)
@@ -71,8 +72,7 @@
                             <td class="rv-money" dir="ltr">@Money(a?.AllocatedBase, v)</td>
                             <td class="rv-money" dir="ltr">@Money(a?.UnallocatedBase, v)</td>
                             <td><span class="rv-status @StatusClass(v, a)">@(a?.IsReversed == true ? "معكوس" : AccountingArabicPresenter.GetReceiptVoucherStatusText(v.Status))</span></td>
-                            <td>@if(a?.IsReversed == true){<i class="fa-solid fa-rotate-left rv-reversed" title="معكوس" aria-label="معكوس"></i>}else if(a?.HasPostedJournal == true){<i class="fa-regular fa-square-check rv-posted" title="مرحّل" aria-label="مرحّل"></i>}else{<span>—</span>}</td>
-                            <td><div class="rv-row-actions"><button type="button" class="rv-primary rv-view" @onclick="() => OnOpen.InvokeAsync(v.Id)"><i class="fa-regular fa-eye"></i> عرض</button><button type="button" title="طباعة السند" aria-label="طباعة السند" @onclick="() => OnPrintVoucher.InvokeAsync(v.Id)"><i class="fa-solid fa-print"></i></button></div></td>
+                            <td><div class="rv-row-actions"><button type="button" title="عرض التفاصيل" aria-label="عرض التفاصيل" @onclick="() => OnOpen.InvokeAsync(v.Id)"><i class="fa-regular fa-eye"></i></button><button type="button" title="تخصيص السند (للسند المرحّل غير المعكوس المرتبط بعميل)" aria-label="تخصيص السند" disabled="@(IsBusy || a?.HasPostedJournal != true || a.IsReversed || !v.Lines.Any(l => l.CustomerId.HasValue))" @onclick="() => OnAllocate.InvokeAsync(v.Id)"><i class="fa-solid fa-link"></i></button></div></td>
                         </tr>
                     }
                 }
@@ -106,8 +106,8 @@
     [Parameter] public EventCallback<int> OnPage { get; set; }
     [Parameter] public EventCallback<int> OnPageSize { get; set; }
     [Parameter] public EventCallback<Guid> OnOpen { get; set; }
-    [Parameter] public EventCallback<Guid> OnPrintVoucher { get; set; }
-    private string _status = "", _party = "", _currency = "", _partyType = "", _method = "";
+    [Parameter] public EventCallback<Guid> OnAllocate { get; set; }
+    private string _status = "", _party = "", _currency = "", _partyType = "", _method = "", _allocationStatus = "";
     private DateOnly? _from, _to;
     private readonly List<string> _currencyCodes = [];
     private bool InvalidDates => _from.HasValue && _to.HasValue && _from.Value > _to.Value;
@@ -115,7 +115,7 @@
     private IEnumerable<string> CurrencyCodes => _currencyCodes.Concat(Page.Items.SelectMany(v => v.Lines).Select(l => l.CurrencyCodeSnapshot).OfType<string>()).Append(_currency).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(s => s);
     protected override async Task OnInitializedAsync()
     {
-        _status = Filters.Status ?? ""; _party = Filters.ReceiptPartySearch ?? "";
+        _allocationStatus = Filters.ReceiptAllocationStatus ?? ""; _status = Filters.Status ?? ""; _party = Filters.ReceiptPartySearch ?? "";
         _partyType = Filters.ReceiptPartyType?.ToString() ?? ""; _currency = Filters.ReceiptCurrencyCode ?? "";
         _method = Filters.PaymentMethod?.ToString() ?? ""; _from = Filters.DateFrom; _to = Filters.DateTo;
         try
@@ -134,11 +134,11 @@
     {
         Status = _status, DateFrom = _from, DateTo = _to, ReceiptPartySearch = _party,
         ReceiptPartyType = int.TryParse(_partyType, out var p) ? p : null, ReceiptCurrencyCode = _currency,
-        PaymentMethod = int.TryParse(_method, out var m) ? m : null
+        PaymentMethod = int.TryParse(_method, out var m) ? m : null, ReceiptAllocationStatus = _allocationStatus
     });
     private Task ResetAsync()
     {
-        _status = _party = _currency = _partyType = _method = ""; _from = _to = null;
+        _status = _party = _currency = _partyType = _method = _allocationStatus = ""; _from = _to = null;
         return ApplyAsync();
     }
     private Task ChangeSizeAsync(ChangeEventArgs e) => int.TryParse(e.Value?.ToString(), out var n) ? OnPageSize.InvokeAsync(n) : Task.CompletedTask;

@@ -28,6 +28,8 @@ public sealed class GetReceiptVoucherDirectoryQueryHandler(ISender sender,
     public async Task<ReceiptVoucherDirectoryDto> Handle(GetReceiptVoucherDirectoryQuery request, CancellationToken ct)
     {
         var filter = request.Request.Normalize();
+        if (filter.ReceiptAllocationStatus is "full" or "partial" or "none")
+            return await ReadFilteredAsync(filter, request.IncludeSummary, ct);
         var page = await sender.Send(new GetReceiptVouchersQuery(filter), ct);
         var amounts = await ReadAmounts(page.Items, ct);
         if (!request.IncludeSummary) return new(page, amounts, null);
@@ -68,6 +70,46 @@ public sealed class GetReceiptVoucherDirectoryQueryHandler(ISender sender,
             totals.OrderBy(x => x.Key).Select(x => new ReceiptVoucherCurrencyBalance(x.Key, x.Value.Amount, x.Value.Digits)).ToArray(), unknown));
     }
 
+    // Allocation state is derived from active allocations and verified posted journals.
+    // Scan bounded source pages, count matching records, and retain only the requested page.
+    private async Task<ReceiptVoucherDirectoryDto> ReadFilteredAsync(PageRequest filter, bool includeSummary, CancellationToken ct)
+    {
+        var rows = new List<ReceiptVoucherDto>();
+        var amounts = new List<ReceiptVoucherDirectoryAmounts>();
+        long count = 0;
+        var totals = new Dictionary<string, (decimal Amount, byte Digits)>(StringComparer.OrdinalIgnoreCase);
+        var skip = ((long)filter.PageNumber - 1) * filter.PageSize;
+        if (filter.Status is null or "posted")
+        {
+            for (var n = 1; ; n++)
+            {
+                var batch = await sender.Send(new GetReceiptVouchersQuery(filter with
+                {
+                    Status = "posted", ReceiptAllocationStatus = null, PageNumber = n,
+                    PageSize = PageRequest.MaximumPageSize
+                }), ct);
+                var balances = (await ReadAmounts(batch.Items, ct)).ToDictionary(a => a.VoucherId);
+                foreach (var row in batch.Items)
+                {
+                    if (!balances.TryGetValue(row.Id, out var a) || a.IsReversed || !a.HasPostedJournal ||
+                        a.UnallocatedBase is not decimal remaining || a.AllocationStatus != filter.ReceiptAllocationStatus) continue;
+                    if (count >= skip && rows.Count < filter.PageSize) { rows.Add(row); amounts.Add(a); }
+                    count++;
+                    if (includeSummary && !string.IsNullOrWhiteSpace(row.BaseCurrencyCodeSnapshot))
+                    {
+                        var currency = row.BaseCurrencyCodeSnapshot;
+                        var previous = totals.GetValueOrDefault(currency);
+                        totals[currency] = (previous.Amount + (a.AllocationStatus == "full" ? 0m : remaining), (byte)Math.Max((int)previous.Digits, (int)(row.BaseCurrencyDecimalPlacesSnapshot ?? 2)));
+                    }
+                }
+                if (!batch.HasNextPage) break;
+            }
+        }
+        var page = new PagedResult<ReceiptVoucherDto> { Items = rows, TotalCount = count, PageNumber = filter.PageNumber, PageSize = filter.PageSize };
+        return new(page, amounts, includeSummary ? new ReceiptVoucherDirectorySummary(0, 0, count,
+            totals.OrderBy(x => x.Key).Select(x => new ReceiptVoucherCurrencyBalance(x.Key, x.Value.Amount, x.Value.Digits)).ToArray(), 0) : null);
+    }
+
     private async Task<IReadOnlyList<ReceiptVoucherDirectoryAmounts>> ReadAmounts(IReadOnlyList<ReceiptVoucherDto> rows, CancellationToken ct)
     {
         var posted = rows.Where(v => v.Status == OAS.Contracts.Accounting.Enums.ReceiptVoucherStatus.Posted).ToArray();
@@ -105,8 +147,30 @@ public sealed class GetReceiptVoucherDirectoryQueryHandler(ISender sender,
             { result.Add(new(row.Id, null, null, false, validJournal)); continue; }
             var allocated = linked.Sum(a => a.BaseAllocatedAmount!.Value);
             // Do not conceal invalid historical over-allocation with a zero clamp.
-            result.Add(new(row.Id, allocated, total - allocated, false, true));
+            var state = ClassifyAllocationState(row, linked, allocated, total);
+            result.Add(new(row.Id, allocated, total - allocated, false, true, state));
         }
         return result;
     }
+
+    // Classify modern documents in the original currencies of each payment line.
+    // Comparing only base amounts can misclassify fully allocated lines because
+    // each separate allocation is rounded independently during posting.
+    private static string? ClassifyAllocationState(ReceiptVoucherDto voucher,
+        IReadOnlyList<PaymentAllocation> active, decimal allocatedBase, decimal totalBase)
+    {
+        if (totalBase <= 0m || allocatedBase < 0m || active.Any(a => a.AllocatedAmount <= 0m)) return null;
+        var lineIds = voucher.Lines.Select(l => l.Id).ToHashSet();
+        if (active.Any(a => !lineIds.Contains(a.ReceiptVoucherLineId ?? a.PaymentSourceId)))
+        {
+            // Historical voucher-level allocations have no line linkage.
+            return allocatedBase > totalBase ? null : allocatedBase == 0m ? "none" : allocatedBase == totalBase ? "full" : "partial";
+        }
+        var allocatedByLine = active.GroupBy(a => a.ReceiptVoucherLineId ?? a.PaymentSourceId)
+            .ToDictionary(g => g.Key, g => g.Sum(a => a.AllocatedAmount));
+        if (voucher.Lines.Any(l => l.Amount <= 0m || allocatedByLine.GetValueOrDefault(l.Id) > l.Amount)) return null;
+        if (active.Count == 0) return "none";
+        return voucher.Lines.All(l => allocatedByLine.GetValueOrDefault(l.Id) == l.Amount) ? "full" : "partial";
+    }
+
 }

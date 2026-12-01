@@ -15,7 +15,8 @@ public partial class AccountingWorkspaceHost
     private IReadOnlyDictionary<Guid, ReceiptVoucherDirectoryAmounts> _receiptDirectoryAmounts = new Dictionary<Guid, ReceiptVoucherDirectoryAmounts>();
     private bool _receiptDirectoryBusy;
     private bool _receiptDirectoryFailed;
-    private bool _receiptHistoryOpen;
+    private PaymentAllocationEditor.FormModel? _receiptRowAllocation;
+    private PaymentAllocationEditor? _receiptRowAllocationEditor;
     private bool _receiptFiltersOpen;
     private bool ReceiptDirectoryIsBusy => _receiptDirectoryBusy || _isLoading;
 
@@ -98,21 +99,27 @@ public partial class AccountingWorkspaceHost
         if (Workspace.ActiveTab?.EntityId == id && CanPrintActive) await PrintActiveVoucherAsync();
     }
 
-    private async Task OpenReceiptDirectoryHistoryAsync()
+    private Task OpenReceiptRowAllocationAsync(Guid id)
     {
-        try
-        {
-            await LoadPaymentAllocationsForVoucherSectionAsync(AccountingEntityType.ReceiptVouchers);
-            _receiptHistoryOpen = true;
-        }
-        catch (ApiClientException ex) { ShowAccountingError(ex.Error); }
-        catch (Exception) { ApiFeedback.ShowUnexpected(); }
+        var voucher = _receiptsPage.Items.FirstOrDefault(v => v.Id == id);
+        if (voucher is null || voucher.Status != ReceiptVoucherStatus.Posted ||
+            !_receiptDirectoryAmounts.TryGetValue(id, out var amount) || amount.IsReversed || !amount.HasPostedJournal ||
+            !voucher.Lines.Any(l => l.CustomerId.HasValue)) return Task.CompletedTask;
+        _receiptRowAllocation = new() { InitialVoucherId = id, PaymentSourceType = PaymentSourceType.ReceiptVoucher, TargetDocumentType = AllocationTargetDocumentType.SalesInvoice };
+        return Task.CompletedTask;
     }
 
-    private async Task OpenReceiptHistoryRecordAsync(Guid id)
+    private void CloseReceiptRowAllocation()
     {
-        _receiptHistoryOpen = false;
-        await OpenExistingAllocationAsync(id);
+        if (_receiptRowAllocationEditor?.HasUnfinishedWork == true) { Snackbar.Warning("احفظ التخصيصات المحددة أو ألغها قبل إغلاق النافذة."); return; }
+        _receiptRowAllocation = null;
+        _receiptRowAllocationEditor = null;
+    }
+
+    private async Task OpenReceiptRowAllocationDetailAsync(Guid id)
+    {
+        CloseReceiptRowAllocation();
+        if (_receiptRowAllocation is null) await OpenExistingAllocationAsync(id);
     }
 
     private async Task ExportReceiptDirectoryAsync()

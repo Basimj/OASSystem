@@ -46,6 +46,38 @@ public partial class PaymentAllocationEditor
     }
 
     [Parameter] public bool LockVoucher { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    private string _compactSearch = "";
+    private bool _compactBalanceReady;
+    private bool CompactReceipt => LockVoucher && IsNew && IsReceipt;
+    private IEnumerable<SourceLine> CompactEligibleLines => _sourceLines.Where(x => x.PartyId.HasValue && x.CurrencyId.HasValue && x.ExchangeRate > 0m);
+    private IEnumerable<InvoiceRow> CompactInvoices => _invoiceRows.Where(x => string.IsNullOrWhiteSpace(_compactSearch) || x.Code.Contains(_compactSearch.Trim(), StringComparison.OrdinalIgnoreCase));
+    private decimal CompactRemaining => (SelectedLine?.Available ?? 0m) - PendingTotal;
+    private bool CanApplyCompact => !_busy && !_loadingInvoices && _compactBalanceReady && SelectedLine is not null && PendingTotal > 0m && CompactRemaining >= 0m && !_invoiceRows.Any(x => !x.Saved && x.Amount > x.MaxSourceAmount);
+    private bool CanAutoAllocate => !_busy && !_loadingInvoices && _compactBalanceReady && SelectedLine is { Available: > 0m } && !_invoiceRows.Any(x => !x.Saved && x.RequestKey is not null);
+    private async Task CompactSearchAsync()
+    {
+        if (_busy || _loadingInvoices || SelectedLine is null || string.IsNullOrWhiteSpace(_compactSearch)) return;
+        _loadingInvoices = true;
+        try { await SearchAdditionalCustomerInvoicesAsync(_compactSearch, CancellationToken.None); }
+        finally { _loadingInvoices = false; }
+    }
+    private async Task AutoAllocateAsync()
+    {
+        if (!CanAutoAllocate) return;
+        var left = SelectedLine!.Available;
+        foreach (var row in _invoiceRows.Where(x => !x.Saved).OrderBy(x => x.Date).ThenBy(x => x.Code))
+        {
+            row.Amount = Math.Min(left, row.MaxSourceAmount);
+            left -= row.Amount;
+        }
+        await NotifyDraftChangedAsync();
+    }
+    private async Task CancelCompactAsync()
+    {
+        if (PendingTotal > 0m) await ClearDraftAmountsAsync();
+        if (!HasUnfinishedWork) await OnCancel.InvokeAsync();
+    }
     public bool HasUnfinishedWork => _busy || _loadingInvoices || PendingTotal > 0m;
     [Parameter] public FormModel Model { get; set; } = new();
     [Parameter] public bool IsEditable { get; set; }
@@ -109,7 +141,7 @@ public partial class PaymentAllocationEditor
     private decimal PendingTotal => _invoiceRows.Where(x => !x.Saved).Sum(x => x.Amount);
     private decimal ProgressPercent => SelectedLine is { Available: > 0m } line
         ? Math.Min(100m, Math.Max(0m, 100m * PendingTotal / line.Available)) : 0m;
-    private static string Amount(decimal value) => value.ToString("N2");
+    private static string Amount(decimal value) => value.ToString(value == Math.Round(value, 2) ? "N2" : "N4");
 
     protected override async Task OnParametersSetAsync()
     {
@@ -206,7 +238,7 @@ public partial class PaymentAllocationEditor
             if (id != _selectedLineId)
             {
                 var line = _sourceLines.FirstOrDefault(x => x.Id == id);
-                if (line is not null) await SelectLineAsync(line);
+                if (line is not null && (!CompactReceipt || CompactEligibleLines.Any(x => x.Id == line.Id))) await SelectLineAsync(line);
             }
             return;
         }
@@ -355,6 +387,8 @@ public partial class PaymentAllocationEditor
             return;
         }
         _selectedLineId = line.Id;
+        _compactBalanceReady = false;
+        _compactSearch = "";
         _invoiceRows.Clear();
         _invoiceLookupValue = null;
         _selectedAllocations.Clear();
@@ -376,6 +410,7 @@ public partial class PaymentAllocationEditor
                 if (pageNo == 20) throw new InvalidOperationException("عدد التخصيصات كبير جدًا لإظهار الرصيد الموثوق؛ يرجى تضييق النطاق.");
             }
             line.Applied = applied;
+            _compactBalanceReady = true;
             if (line.PartyId is null) { await ShowNoticeAsync(UiOperationStatus.Warning, "الطرف غير محدد", "يجب أن يكون سطر السند مرتبطًا بعميل في القبض أو مورد في الصرف."); return; }
             if (line.Available <= 0m) { await ShowNoticeAsync(UiOperationStatus.Information, "المبلغ المتاح", "لا يوجد مبلغ غير مخصص في هذا السطر."); return; }
             if (line.ExchangeRate <= 0m || !line.CurrencyId.HasValue) { await ShowNoticeAsync(UiOperationStatus.Warning, "بيانات العملة", "عملة السطر أو سعر صرفه غير صالح."); return; }
@@ -385,7 +420,7 @@ public partial class PaymentAllocationEditor
             else
                 await LoadSupplierInvoicesAsync(line);
         }
-        catch (Exception ex) { await ShowNoticeAsync(UiOperationStatus.Failure, "تحميل الأرصدة", $"تعذر تحميل أرصدة التخصيص: {ex.Message}"); }
+        catch (Exception ex) { if (CompactReceipt) _compactBalanceReady = false; await ShowNoticeAsync(UiOperationStatus.Failure, "تحميل الأرصدة", $"تعذر تحميل أرصدة التخصيص: {ex.Message}"); }
         finally { _loadingInvoices = false; }
     }
 
@@ -511,7 +546,7 @@ public partial class PaymentAllocationEditor
     private async Task SaveAllocationsAsync()
     {
         var source = SelectedLine;
-        if (source is null || !source.CurrencyId.HasValue || PendingTotal <= 0m || PendingTotal > source.Available ||
+        if ((CompactReceipt && !_compactBalanceReady) || source is null || !source.CurrencyId.HasValue || PendingTotal <= 0m || PendingTotal > source.Available ||
             _invoiceRows.Any(x => !x.Saved && x.Amount > x.MaxSourceAmount)) return;
         var count = _invoiceRows.Count(x => !x.Saved && x.Amount > 0m);
         var confirmed = await Dialog.ConfirmAsync(
@@ -536,6 +571,7 @@ public partial class PaymentAllocationEditor
                         invoice.Id, invoice.Amount, null, invoice.RequestKey));
                     if (created is null) throw new InvalidOperationException("لم يُعد الخادم نتيجة التخصيص.");
                     invoice.Saved = true;
+                    if (CompactReceipt) source.Applied += created.AllocatedAmount;
                     successCount++;
                 }
                 catch (Exception ex)
@@ -554,7 +590,10 @@ public partial class PaymentAllocationEditor
         if (failureMessage is not null)
             await ShowNoticeAsync(UiOperationStatus.Warning, "حفظ جزئي", failureMessage);
         else if (successCount > 0)
-            await ShowNoticeAsync(UiOperationStatus.Success, "تم حفظ التخصيصات", $"حُفظ {successCount} تخصيص بنجاح. يمكن تحديث الأرصدة للتحقق من المتاح النهائي.");
+        {
+            if (CompactReceipt) await SelectLineAsync(source);
+            await ShowNoticeAsync(UiOperationStatus.Success, "تم حفظ التخصيصات", $"حُفظ {successCount} تخصيص بنجاح.");
+        }
     }
 
     private async Task ClearDraftAmountsAsync()

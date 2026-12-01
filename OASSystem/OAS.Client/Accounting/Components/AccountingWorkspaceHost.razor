@@ -114,13 +114,6 @@
                           title="طباعة الصفحة الحالية من القائمة" OnClick="PrintReceiptDirectoryListAsync" />
                 <UiButton Text="تصدير" IconCssClass="fa-solid fa-file-export" Size="ControlSize.Small" Variant="ButtonVariant.Secondary"
                           Loading="@_spreadsheetBusy" Disabled="@(ReceiptDirectoryIsBusy || _receiptDirectoryFailed || _spreadsheetBusy)" OnClick="ExportReceiptDirectoryAsync" />
-                <details class="invoice-toolbar-menu">
-                    <summary>إجراءات <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
-                    <div class="invoice-toolbar-menu-content">
-                        <UiButton Text="تخصيص دفعة" IconCssClass="fa-solid fa-link" Size="ControlSize.Small" Disabled="@ReceiptDirectoryIsBusy" OnClick="OpenNewAllocationForSectionAsync" />
-                        <UiButton Text="تخصيصات السداد" IconCssClass="fa-solid fa-list" Size="ControlSize.Small" Disabled="@ReceiptDirectoryIsBusy" OnClick="OpenReceiptDirectoryHistoryAsync" />
-                    </div>
-                </details>
                 <div class="order-toolbar-search rv-header-search">
                     <UiSearchInput Value="@CurrentSearch" ValueChanged="SetReceiptSearchText" OnSearch="SearchReceiptDirectoryAsync"
                                    Placeholder="رقم السند أو البيان..." AriaLabel="بحث في سندات القبض" Disabled="@ReceiptDirectoryIsBusy" />
@@ -1270,16 +1263,12 @@
                                          ShowFilters="@_receiptFiltersOpen" PartyName="@ReceiptDirectoryParty"
                                          OnApply="ApplyReceiptAdvancedFiltersAsync" OnPage="GoToReceiptDirectoryPageAsync"
                                          OnPageSize="ChangeReceiptDirectoryPageSizeAsync" OnOpen="OpenCurrentRecordAsync"
-                                         OnPrintVoucher="PrintReceiptDirectoryVoucherAsync" />
-                @if (_receiptHistoryOpen)
+                                         OnAllocate="OpenReceiptRowAllocationAsync" />
+                @if (_receiptRowAllocation is not null)
                 {
-                    <div class="rv-history-backdrop" @onclick="@(() => _receiptHistoryOpen = false)">
-                        <UiDialog Title="تخصيصات سندات القبض" Size="UiDialogSize.Large" OnClose="@(() => _receiptHistoryOpen = false)">
-                            <ChildContent>
-                            <UiAccountingRecordList Items="@BuildAllocationItems()" EmptyTitle="لا توجد تخصيصات سداد" OnOpen="OpenReceiptHistoryRecordAsync" />
-                            <UiPagination PageNumber="@_allocationsPage.PageNumber" TotalPages="@_allocationsPage.TotalPages" TotalCount="@_allocationsPage.TotalCount"
-                                          OnPrevious="@(() => ChangeAllocationPageAsync(-1))" OnNext="@(() => ChangeAllocationPageAsync(1))" />
-                            </ChildContent>
+                    <div class="rv-entry-backdrop rv-entry-allocation">
+                        <UiDialog Title="تخصيص سند القبض" Size="UiDialogSize.Large" OnClose="CloseReceiptRowAllocation">
+                            <PaymentAllocationEditor @key="_receiptRowAllocation.InitialVoucherId" @ref="_receiptRowAllocationEditor" Model="@_receiptRowAllocation" IsEditable="true" IsNew="true" LockVoucher="true" OnAllocationsChanged="RefreshAllocationListAfterChangeAsync" OnOpenAllocation="OpenReceiptRowAllocationDetailAsync" OnCancel="CloseReceiptRowAllocation" />
                         </UiDialog>
                     </div>
                 }

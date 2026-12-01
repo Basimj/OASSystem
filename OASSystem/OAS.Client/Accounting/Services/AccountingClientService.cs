@@ -67,6 +67,7 @@ public sealed class AccountingClientService(
         if (normalized.ReceiptPartyType.HasValue) query += $"&receiptPartyType={normalized.ReceiptPartyType.Value}";
         if (!string.IsNullOrWhiteSpace(normalized.ReceiptPartySearch)) query += $"&receiptPartySearch={Uri.EscapeDataString(normalized.ReceiptPartySearch)}";
         if (!string.IsNullOrWhiteSpace(normalized.ReceiptCurrencyCode)) query += $"&receiptCurrencyCode={Uri.EscapeDataString(normalized.ReceiptCurrencyCode)}";
+        if (!string.IsNullOrWhiteSpace(normalized.ReceiptAllocationStatus)) query += $"&receiptAllocationStatus={Uri.EscapeDataString(normalized.ReceiptAllocationStatus)}";
         if (normalized.PaymentMethod.HasValue)
             query += $"&paymentMethod={normalized.PaymentMethod.Value}";
         if (normalized.ExchangeRateCurrencyId.HasValue)

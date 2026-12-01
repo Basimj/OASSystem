@@ -162,7 +162,7 @@
     {
         <div class="rv-entry-backdrop rv-entry-allocation">
             <UiDialog Title="تخصيص سند القبض" Size="UiDialogSize.Large" OnClose="CloseAllocation">
-                <PaymentAllocationEditor @ref="_allocationEditor" Model="@_allocationModel" IsEditable="true" IsNew="true" LockVoucher="true" OnAllocationsChanged="AllocationChangedAsync" OnOpenAllocation="OpenAllocationDetailAsync" />
+                <PaymentAllocationEditor @ref="_allocationEditor" Model="@_allocationModel" IsEditable="true" IsNew="true" LockVoucher="true" OnAllocationsChanged="AllocationChangedAsync" OnOpenAllocation="OpenAllocationDetailAsync" OnCancel="CloseAllocation" />
             </UiDialog>
         </div>
     }
