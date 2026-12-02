@@ -46,7 +46,7 @@ public sealed class GetReceiptVouchersQueryHandler(
                 cancellationToken);
         var linesByVoucher = lines.ToLookup(x => x.ReceiptVoucherId);
 
-        var eligible = lines.Where(x => x.CustomerId.HasValue && x.CurrencyId.HasValue && x.ExchangeRate > 0m && x.Amount > 0m).ToLookup(x => x.ReceiptVoucherId);
+        var eligible = lines.Where(x => x.PartyType == SettlementPartyType.Customer && x.CustomerId.HasValue && x.CustomerId != Guid.Empty && x.CurrencyId.HasValue && x.ExchangeRate > 0m && x.Amount > 0m).ToLookup(x => x.ReceiptVoucherId);
         var applied = await VoucherAllocationListStatus.AppliedAsync(allocationRepository,
             PaymentSourceType.ReceiptVoucher, eligible.SelectMany(x => x).Select(x => x.Id), cancellationToken);
         var journalStates = await VoucherAllocationListStatus.JournalStatesAsync(journalRepository,

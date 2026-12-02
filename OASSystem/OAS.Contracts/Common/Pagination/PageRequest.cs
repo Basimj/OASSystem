@@ -24,7 +24,7 @@ public sealed record PageRequest
     public string? PostingModule { get; init; }
     public string? PostingDocumentType { get; init; }
     public int? PaymentMethod { get; init; }
-    // Receipt voucher directory line filters.
+    // Voucher directory line filters (receipt-prefixed names retained for wire compatibility).
     public int? ReceiptPartyType { get; init; }
     public string? ReceiptPartySearch { get; init; }
     public string? ReceiptCurrencyCode { get; init; }

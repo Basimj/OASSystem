@@ -6,7 +6,7 @@
 @if (CompactReceipt && HasSingleParty)
 {
     <div class="rv-entry" dir="rtl">
-        <section class="rv-entry-card rv-entry-header-card" aria-label="بيانات سند القبض">
+        <section class="rv-entry-card rv-entry-header-card" aria-label="@($"بيانات سند {CompactVoucherDirection}")">
             <div class="rv-entry-header-fields">
                 @CompactHeader
                 @if (Lines.FirstOrDefault() is { } partyLine)
@@ -87,7 +87,7 @@
                 @CompactDescription
             </div>
         </section>
-        <section class="rv-entry-card rv-entry-payments" aria-label="دفعات سند القبض">
+        <section class="rv-entry-card rv-entry-payments" aria-label="@($"دفعات سند {CompactVoucherDirection}")">
             <div class="rv-entry-card-head">
                 @CompactFooter
                 @if (IsEditable) { <button type="button" class="rv-entry-primary" @onclick="AddAsync"><i class="fa-solid fa-plus"></i> إضافة دفعة</button> }
@@ -164,14 +164,22 @@
 
 </td>
                             <td dir="ltr"><button type="button" class="rv-entry-rate" title="خيارات سعر الصرف" @onclick="() => _detailLine = paymentLine">@(paymentLine.ManualRatePending ? "—" : (paymentLine.CurrencyId.HasValue && paymentLine.CurrencyId == BaseCurrencyId ? "1" : paymentLine.EffectiveExchangeRate?.ToString("0.########") ?? "—"))</button></td>
-                            <td><UiAccountingNumberField Value="@paymentLine.Amount" ValueChanged="@(v => AmountChangedAsync(paymentLine, v))" Min="0.0001" Step="0.0001" Disabled="@(!IsEditable)" Error="@paymentLine.FundsError" /></td>
+                            <td>
+                                <div class="rv-entry-amount-cell">
+                                    <UiAccountingNumberField SelectAllOnFocus="true" Value="@paymentLine.Amount" ValueChanged="@(v => AmountChangedAsync(paymentLine, v))" Min="0.0001" Step="0.0001" Disabled="@(!IsEditable)" />
+                                    @if (CompactFundsWarning(paymentLine) is { } warning)
+                                    {
+                                        <span class="rv-entry-amount-warning" tabindex="0" title="@warning" aria-label="@warning" role="img"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i></span>
+                                    }
+                                </div>
+                            </td>
                             <td class="rv-entry-base" dir="ltr">@FormatLineBase(paymentLine)</td>
                             <td><UiInputText Value="@paymentLine.Description" ValueExpression="@(() => paymentLine.Description)" ValueChanged="@(v => DescriptionChangedAsync(paymentLine, v))" Disabled="@(!IsEditable)" /></td>
-                            <td><div class="rv-entry-row-actions"><button type="button" title="تفاصيل الدفعة" aria-label="تفاصيل الدفعة" @onclick="() => _detailLine = paymentLine"><i class="fa-solid fa-ellipsis"></i></button>
+                            <td><div class="rv-entry-row-actions"><button type="button" class="rv-entry-info" title="تفاصيل الدفعة" aria-label="تفاصيل الدفعة" @onclick="() => _detailLine = paymentLine"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button>
                                 @if (IsEditable) { <button type="button" class="rv-entry-delete" title="حذف الدفعة" aria-label="حذف الدفعة" disabled="@(Lines.Count <= 1)" @onclick="() => RemoveAsync(paymentLine)"><i class="fa-solid fa-trash-can"></i></button> }
                             </div></td>
                         </tr>
-                        @if (!string.IsNullOrWhiteSpace(paymentLine.ValidationError)) { <tr><td colspan="9" class="rv-entry-error" role="alert">@paymentLine.ValidationError</td></tr> }
+                        @if (HasSeparateCompactValidationError(paymentLine)) { <tr><td colspan="9" class="rv-entry-error" role="alert">@paymentLine.ValidationError</td></tr> }
                     }
                     @if (IsEditable)
                     {
@@ -191,10 +199,42 @@
             <div class="rv-entry-backdrop">
                 <section class="rv-entry-dialog" role="dialog" aria-modal="true" aria-label="تفاصيل الدفعة">
                     <header><strong>تفاصيل الدفعة</strong><button type="button" aria-label="إغلاق" @onclick="() => _detailLine = null">×</button></header>
-                    <div class="rv-entry-dialog-fields"><label>مصدر سعر الصرف<select value="@(UsesManualRate(detail) ? "manual" : "auto")" @onchange="@(e => ChangeRateModeAsync(detail, e.Value?.ToString()))" disabled="@(!IsEditable)"><option value="auto">تلقائي</option><option value="manual">يدوي</option></select></label>
-@if (UsesManualRate(detail)) { <UiAccountingNumberField Label="سعر الصرف اليدوي" Value="@(detail.ManualExchangeRate ?? 0m)" ValueChanged="@(v => RateChangedAsync(detail, v))" Min="0.00000001" Step="0.00000001" Disabled="@(!IsEditable)" /> }
-<UiInputText Label="رقم المرجع" Value="@detail.ReferenceNumber" ValueExpression="@(() => detail.ReferenceNumber)" ValueChanged="@(v => ReferenceNumberChangedAsync(detail, v))" Required="@(detail.PaymentMethod == PaymentMethodKind.Cheque)" Disabled="@(!IsEditable)" />
-<UiInputDate Label="تاريخ المرجع" Value="@detail.ReferenceDate" ValueExpression="@(() => detail.ReferenceDate)" ValueChanged="@(v => ReferenceDateChangedAsync(detail, v))" Disabled="@(!IsEditable)" Size="ControlSize.Small" /></div>
+                    <div class="rv-entry-dialog-body">
+                        <div class="rv-entry-dialog-fields rv-entry-dialog-filter-panel">
+                            <label class="rv-entry-dialog-select-label"><span><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> مصدر سعر الصرف</span><select value="@(UsesManualRate(detail) ? "manual" : "auto")" @onchange="@(e => ChangeRateModeAsync(detail, e.Value?.ToString()))" disabled="@(!IsEditable)"><option value="auto">تلقائي</option><option value="manual">يدوي</option></select></label>
+                            @if (UsesManualRate(detail))
+                            {
+                                <UiAccountingNumberField Label="سعر الصرف اليدوي" Value="@(detail.ManualExchangeRate ?? 0m)" ValueChanged="@(v => RateChangedAsync(detail, v))" Min="0.00000001" Step="0.00000001" Disabled="@(!IsEditable)" />
+                            }
+                            <UiInputText Label="رقم المرجع" Value="@detail.ReferenceNumber" ValueExpression="@(() => detail.ReferenceNumber)" ValueChanged="@(v => ReferenceNumberChangedAsync(detail, v))" Required="@(detail.PaymentMethod == PaymentMethodKind.Cheque)" Disabled="@(!IsEditable)" />
+                            <UiInputDate Label="تاريخ المرجع" Value="@detail.ReferenceDate" ValueExpression="@(() => detail.ReferenceDate)" ValueChanged="@(v => ReferenceDateChangedAsync(detail, v))" Disabled="@(!IsEditable)" Size="ControlSize.Small" />
+                        </div>
+                        <div class="rv-entry-detail-metrics">
+                            <article class="rv-entry-stat rv-entry-blue">
+                                <i class="fa-solid fa-money-bill" aria-hidden="true"></i><span>مبلغ الدفعة</span>
+                                <strong dir="ltr">@FormatFundsAmount(detail.CurrencyId.HasValue ? detail.Amount : (decimal?)null, detail.CurrencyCodeSnapshot)</strong>
+                            </article>
+                            <article class="rv-entry-stat rv-entry-blue">
+                                <i class="fa-solid fa-coins" aria-hidden="true"></i><span>المعادل بالعملة الأساسية</span>
+                                <strong dir="ltr">@FormatFundsAmount(GetLineBaseAmount(detail), CompactBaseCurrencyCode, BaseDecimalPlaces)</strong>
+                            </article>
+                            @if (HasCompactFundsAccount(detail))
+                            {
+                                <article class="rv-entry-stat rv-entry-green">
+                                    <i class="fa-solid fa-wallet" aria-hidden="true"></i><span>الرصيد المتاح</span>
+                                    <strong dir="ltr">@FormatFundsAmount(detail.AvailableFunds, detail.FundsCurrencyCode)</strong>
+                                </article>
+                                <article class="@(detail.RemainingFunds is < 0 ? "rv-entry-stat rv-entry-red" : "rv-entry-stat rv-entry-blue")">
+                                    <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i><span>المتبقي بعد جميع البنود</span>
+                                    <strong dir="ltr">@FormatFundsAmount(detail.RemainingFunds, detail.FundsCurrencyCode)</strong>
+                                </article>
+                            }
+                        </div>
+                        @if (HasCompactFundsAccount(detail) && detail.RemainingFunds is not < 0 && CompactFundsWarning(detail) is { } detailWarning)
+                        {
+                            <small role="alert" class="rv-entry-detail-warning">@detailWarning</small>
+                        }
+                    </div>
                     <footer><button type="button" class="rv-entry-primary" @onclick="() => _detailLine = null">تم</button></footer>
                 </section>
             </div>
@@ -315,7 +355,7 @@ else
                           MinimumSearchLength="0"
                           DebounceMilliseconds="250" />
 
-                <UiAccountingNumberField Label="المبلغ"
+                <UiAccountingNumberField Label="المبلغ" SelectAllOnFocus="@CompactReceipt"
                                          Value="@selectedLine.Amount"
                                          ValueChanged="@(value => AmountChangedAsync(selectedLine, value))"
                                          Min="0.0001"
@@ -677,6 +717,35 @@ else
     }
 
     [Parameter] public bool CompactReceipt { get; set; }
+    [Parameter] public string CompactVoucherDirection { get; set; } = "القبض";
+    [Parameter] public bool ShowCompactFunds { get; set; }
+
+    private bool HasCompactFundsAccount(EditableSettlementLine line) => ShowCompactFunds &&
+        (line.PaymentMethod == PaymentMethodKind.Cash && line.CashAccountId.HasValue ||
+         (line.PaymentMethod is PaymentMethodKind.BankTransfer or PaymentMethodKind.Card or PaymentMethodKind.Cheque) && line.BankAccountId.HasValue);
+
+    // Keep the compact row height fixed: one warning icon instead of inline error text.
+    private string? CompactFundsWarning(EditableSettlementLine line)
+    {
+        if (!ShowCompactFunds || string.IsNullOrWhiteSpace(line.FundsError)) return null;
+        if (line.RemainingFunds is < 0) return "الرصيد المتاح غير كافٍ";
+        if (line.Amount == 0 && !string.Equals(line.ValidationError, line.FundsError, StringComparison.Ordinal)) return null;
+        return line.FundsError;
+    }
+
+    private bool HasSeparateCompactValidationError(EditableSettlementLine line) =>
+        !string.IsNullOrWhiteSpace(line.ValidationError) &&
+        !(CompactFundsWarning(line) is not null && string.Equals(line.ValidationError, line.FundsError, StringComparison.Ordinal));
+
+    private static string FormatFundsAmount(decimal? amount, string? currency, int decimalPlaces = 4)
+    {
+        if (!amount.HasValue) return "—";
+        var places = Math.Clamp(decimalPlaces, 0, 6);
+        var format = places == 0 ? "#,0" : "#,0." + new string('#', places);
+        var number = amount.Value.ToString(format, System.Globalization.CultureInfo.InvariantCulture);
+        return string.IsNullOrWhiteSpace(currency) ? number : $"{number} {currency}";
+    }
+    [Parameter] public string? CompactBaseCurrencyCode { get; set; }
     [Parameter] public byte BaseDecimalPlaces { get; set; } = 2;
     [Parameter] public RenderFragment? CompactHeader { get; set; }
     [Parameter] public RenderFragment? CompactDescription { get; set; }
@@ -686,19 +755,20 @@ else
     private static object PartyKey(EditableSettlementLine line) => (line.PartyType, line.CustomerId, line.SupplierId, line.EmployeeId, line.PartyType == SettlementPartyKind.Other ? line.PartyName?.Trim() : null, line.PartyType == SettlementPartyKind.Other ? line.CounterpartyAccountId : null);
     public static bool SingleParty(IReadOnlyList<EditableSettlementLine> lines) => lines.Select(PartyKey).Distinct().Count() <= 1;
     private bool HasSingleParty => SingleParty(Lines);
-    private string FormatLineBase(EditableSettlementLine line)
+    private decimal? GetLineBaseAmount(EditableSettlementLine line)
     {
-        if (!line.CurrencyId.HasValue || !BaseCurrencyId.HasValue || line.ManualRatePending) return "—";
+        if (!line.CurrencyId.HasValue || !BaseCurrencyId.HasValue || line.ManualRatePending) return null;
         var rate = line.CurrencyId == BaseCurrencyId ? 1m : line.EffectiveExchangeRate;
-        if (rate is not > 0) return "—";
+        if (rate is not > 0) return null;
         var decimals = Math.Clamp((int)BaseDecimalPlaces, 0, 6);
         try
         {
-            var value = !IsEditable && line.BaseAmount.HasValue ? line.BaseAmount.Value : Math.Round(line.Amount * rate.Value, decimals, MidpointRounding.AwayFromZero);
-            return value.ToString($"N{decimals}");
+            return !IsEditable && line.BaseAmount.HasValue ? line.BaseAmount.Value : Math.Round(line.Amount * rate.Value, decimals, MidpointRounding.AwayFromZero);
         }
-        catch (OverflowException) { return "—"; }
+        catch (OverflowException) { return null; }
     }
+    private string FormatLineBase(EditableSettlementLine line) =>
+        GetLineBaseAmount(line)?.ToString($"N{Math.Clamp((int)BaseDecimalPlaces, 0, 6)}") ?? "—";
     private static void CopyParty(EditableSettlementLine source, EditableSettlementLine target)
     {
         target.PartyType = source.PartyType; target.CustomerId = source.CustomerId; target.SupplierId = source.SupplierId; target.EmployeeId = source.EmployeeId;
@@ -727,6 +797,7 @@ else
     [Parameter] public Func<string, CancellationToken, Task<IReadOnlyList<UiLookupItem>>>? EmployeeSearchAsync { get; set; }
     [Parameter] public Func<Guid?, string, CancellationToken, Task<IReadOnlyList<UiLookupItem>>>? CashAccountSearchAsync { get; set; }
     [Parameter] public Func<Guid?, string, CancellationToken, Task<IReadOnlyList<UiLookupItem>>>? BankAccountSearchAsync { get; set; }
+    [Parameter] public Func<Guid, PaymentMethodKind, CancellationToken, Task<UiLookupItem?>>? DefaultPaymentSourceAsync { get; set; }
     [Parameter] public Func<string, CancellationToken, Task<IReadOnlyList<UiLookupItem>>>? CurrencySearchAsync { get; set; }
     [Parameter] public Func<string, CancellationToken, Task<IReadOnlyList<UiLookupItem>>>? CounterpartyAccountSearchAsync { get; set; }
     [Parameter] public Func<string, CancellationToken, Task<IReadOnlyList<UiLookupItem>>>? SettlementAccountSearchAsync { get; set; }
@@ -778,6 +849,7 @@ else
         line.BankAccountId = null;
         line.SettlementAccountId = null;
         line.SettlementLookupItem = null;
+        await SelectDefaultPaymentSourceAsync(line);
         await ChangedAsync();
     }
 
@@ -907,7 +979,35 @@ else
                 RateDate,
                 CancellationToken.None);
 
+        if (oldCurrencyId != line.CurrencyId)
+            await SelectDefaultPaymentSourceAsync(line);
+
         await ChangedAsync();
+    }
+
+    // Optional, receipt-specific policy. Existing editors without the callback
+    // retain their manual selection behavior. Never replace a manual choice.
+    private async Task SelectDefaultPaymentSourceAsync(EditableSettlementLine line)
+    {
+        if (!IsEditable || DefaultPaymentSourceAsync is null || line.CurrencyId is not Guid currencyId ||
+            line.CashAccountId.HasValue || line.BankAccountId.HasValue || line.SettlementAccountId.HasValue)
+            return;
+
+        var method = line.PaymentMethod;
+        if (method is not (PaymentMethodKind.Cash or PaymentMethodKind.BankTransfer or PaymentMethodKind.Card or PaymentMethodKind.Cheque))
+            return;
+
+        var selected = await DefaultPaymentSourceAsync(currencyId, method, CancellationToken.None);
+        if (selected is null || selected.Disabled || !Guid.TryParse(selected.Value, out var accountId) ||
+            !IsEditable || !Lines.Contains(line) || line.CurrencyId != currencyId || line.PaymentMethod != method ||
+            line.CashAccountId.HasValue || line.BankAccountId.HasValue || line.SettlementAccountId.HasValue)
+            return;
+
+        if (method == PaymentMethodKind.Cash)
+            line.CashAccountId = accountId;
+        else
+            line.BankAccountId = accountId;
+        line.SettlementLookupItem = selected;
     }
 
     private async Task<IReadOnlyList<UiLookupItem>> SearchCashAccountsForLineAsync(

@@ -74,7 +74,7 @@ public partial class AccountingWorkspaceHost
     private async Task ApplyReceiptDirectoryFiltersAsync(PageRequest filter)
     {
         if (_receiptDirectoryBusy) return;
-        _receiptDirectoryFilter = filter.Normalize();
+        _receiptDirectoryFilter = (filter with { ReceiptPartySearch = null }).Normalize();
         _searchByEntity[AccountingEntityType.ReceiptVouchers] = _receiptDirectoryFilter.Search ?? string.Empty;
         _pageByEntity[AccountingEntityType.ReceiptVouchers] = 1;
         await LoadEntityListAsync(AccountingEntityType.ReceiptVouchers);
@@ -105,7 +105,7 @@ public partial class AccountingWorkspaceHost
         var voucher = _receiptsPage.Items.FirstOrDefault(v => v.Id == id);
         if (voucher is null || voucher.Status != ReceiptVoucherStatus.Posted ||
             !_receiptDirectoryAmounts.TryGetValue(id, out var amount) || amount.IsReversed || !amount.HasPostedJournal ||
-            !voucher.Lines.Any(l => l.CustomerId.HasValue)) return Task.CompletedTask;
+            !voucher.CanAllocate) return Task.CompletedTask;
         _receiptRowAllocationChanged = false;
         _receiptRowAllocation = new() { InitialVoucherId = id, PaymentSourceType = PaymentSourceType.ReceiptVoucher, TargetDocumentType = AllocationTargetDocumentType.SalesInvoice };
         return Task.CompletedTask;

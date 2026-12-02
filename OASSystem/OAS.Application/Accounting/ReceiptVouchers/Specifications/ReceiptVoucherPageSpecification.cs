@@ -28,7 +28,11 @@ public sealed class ReceiptVoucherPageSpecification
             (status != "posted" || x.Status == ReceiptVoucherStatus.Posted) &&
             (status != "cancelled" || x.Status == ReceiptVoucherStatus.Cancelled) &&
             (search == string.Empty || x.VoucherNumber.Contains(search) ||
-                (x.Description != null && x.Description.Contains(search))) &&
+                (x.Description != null && x.Description.Contains(search)) ||
+                x.Lines.Any(l => l.PartyNameSnapshot != null && l.PartyNameSnapshot.Contains(search))) &&
+            (normalized.ReceiptAllocationStatus != "not-applicable" ||
+                (x.Lines.Any() && x.Lines.All(l => l.PartyType == SettlementPartyType.Supplier ||
+                    l.PartyType == SettlementPartyType.Employee || l.PartyType == SettlementPartyType.Other))) &&
             (!dateFrom.HasValue || x.VoucherDate >= dateFrom.Value) &&
             (!dateTo.HasValue || x.VoucherDate <= dateTo.Value) &&
             ((!partyType.HasValue && !payment.HasValue && party == string.Empty && currency == string.Empty) ||

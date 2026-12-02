@@ -6,6 +6,7 @@
 @using OAS.UiLib.Components.Inputs
 @using OAS.UiLib.Core.Models
 @using OAS.Contracts.Accounting.PaymentAllocations
+@using OAS.Contracts.Accounting.CashAccounts
 @inject IAccountingClientService Accounting
 @inject IUiSnackbarService Snackbar
 
@@ -24,6 +25,7 @@
     }
     <UiVoucherSettlementLinesEditor CompactReceipt="true" BaseDecimalPlaces="@(Model.BaseCurrencyDecimalPlaces ?? 2)" Lines="@Model.Lines"
                                     BaseCurrencyId="@Model.BaseCurrencyId"
+                                    CompactBaseCurrencyCode="@Model.BaseCurrencyCode"
                                     IsEditable="@IsEditable"
                                     ShowDetailContent="@(_activePane == "details")"
                                     DefaultPartyType="@(UiVoucherSettlementLinesEditor.SettlementPartyKind.Customer)"
@@ -34,6 +36,7 @@
                                     EmployeeSearchAsync="EmployeeSearchAsync"
                                     CashAccountSearchAsync="CashAccountSearchAsync"
                                     BankAccountSearchAsync="BankAccountSearchAsync"
+                                    DefaultPaymentSourceAsync="FindDefaultReceiptPaymentSourceAsync"
                                     CurrencySearchAsync="CurrencySearchAsync"
                                     CounterpartyAccountSearchAsync="CounterpartyAccountSearchAsync"
                                     SettlementAccountSearchAsync="SettlementAccountSearchAsync"
@@ -55,15 +58,18 @@
             </div>
         </CompactFooter>
         <CompactSummary>
-            <div class="rv-entry-summary">
+            <div class="@(HasCustomerParty ? "rv-entry-summary" : "rv-entry-summary rv-entry-summary--no-allocation")">
                 <article class="rv-entry-stat rv-entry-blue"><i class="fa-solid fa-layer-group"></i><span>الإجمالي الأساسي</span><strong dir="ltr">@FormatMoney(PreviewTotal)</strong></article>
                 <article class="rv-entry-stat rv-entry-teal"><i class="fa-solid fa-coins"></i><span>عدد العملات</span><strong>@Model.Lines.Where(l => l.CurrencyId.HasValue).Select(l => l.CurrencyId).Distinct().Count()</strong></article>
                 <article class="rv-entry-stat rv-entry-blue"><i class="fa-solid fa-list"></i><span>عدد الدفعات</span><strong>@Model.Lines.Count</strong></article>
+                @if (HasCustomerParty)
+                {
                 <article class="rv-entry-stat rv-entry-green"><i class="fa-regular fa-circle-check"></i><span>المخصص</span><strong dir="ltr">@FormatMoney(AllocatedBase)</strong></article>
                 <article class="rv-entry-stat rv-entry-red"><i class="fa-solid fa-gauge"></i><span>غير المخصص</span><strong dir="ltr">@FormatMoney(UnallocatedBase)</strong></article>
                 <button type="button" class="rv-entry-primary rv-entry-allocate" @onclick="OpenAllocation" disabled="@(!CanAllocateInvoices)" title="@(CanAllocateInvoices ? "تخصيص فواتير العميل" : "يتاح تخصيص فواتير العميل بعد ترحيل السند")"><i class="fa-solid fa-link"></i> تخصيص الفواتير</button>
+                }
             </div>
-            @if (Model.Status != ReceiptVoucherStatus.Posted) { <small class="rv-entry-hint">التخصيص الفعلي متاح بعد ترحيل سند القبض.</small> }
+            @if (HasCustomerParty && Model.Status != ReceiptVoucherStatus.Posted) { <small class="rv-entry-hint">التخصيص الفعلي متاح بعد ترحيل سند القبض.</small> }
         </CompactSummary>
         <VoucherHeader>
             <div class="oas-voucher-editor__identity-heading">
@@ -204,7 +210,8 @@
     private PaymentAllocationEditor.FormModel? _allocationModel;
     private PaymentAllocationEditor? _allocationEditor;
     private bool _allocationChanged;
-    private bool CanAllocateInvoices => AllowAllocation && VoucherId.HasValue && Model.Lines.Any(l => l.CustomerId.HasValue) && Model.Status == ReceiptVoucherStatus.Posted && Model.ReversalJournalId is null;
+    private bool HasCustomerParty => Model.Lines.Any(l => l.PartyType == UiVoucherSettlementLinesEditor.SettlementPartyKind.Customer);
+    private bool CanAllocateInvoices => HasCustomerParty && AllowAllocation && VoucherId.HasValue && Model.Lines.Any(l => l.PartyType == UiVoucherSettlementLinesEditor.SettlementPartyKind.Customer && l.CustomerId.HasValue && l.CustomerId != Guid.Empty) && Model.Status == ReceiptVoucherStatus.Posted && Model.ReversalJournalId is null;
     private (Guid? Id, string Version, ReceiptVoucherStatus Status, bool Allowed) _allocationKey;
     private decimal? _allocatedBase;
     private decimal? AllocatedBase => Model.Status == ReceiptVoucherStatus.Posted ? _allocatedBase : (Model.Status is ReceiptVoucherStatus.Draft or ReceiptVoucherStatus.Approved ? 0m : null);
@@ -233,13 +240,13 @@
     private async Task LoadAllocatedBaseAsync()
     {
         _allocatedBase = null;
-        if (!AllowAllocation || VoucherId is not Guid id || Model.Status != ReceiptVoucherStatus.Posted || Model.ReversalJournalId.HasValue) return;
+        if (!HasCustomerParty || !AllowAllocation || VoucherId is not Guid id || Model.Status != ReceiptVoucherStatus.Posted || Model.ReversalJournalId.HasValue) return;
         var key = _allocationKey;
         try
         {
             var voucher = await Accounting.GetReceiptVoucherByIdAsync(id);
             if (voucher is null || voucher.Status != ReceiptVoucherStatus.Posted || voucher.Lines.Count == 0 || !voucher.BaseTotalAmount.HasValue) return;
-            var sources = voucher.Lines.Select(l => l.Id).Append(id).ToHashSet();
+            var sources = voucher.Lines.Where(l => l.PartyType == SettlementPartyType.Customer).Select(l => l.Id).Append(id).ToHashSet();
             var allocations = new Dictionary<Guid, PaymentAllocationDto>();
             foreach (var source in sources)
             {
@@ -300,6 +307,60 @@
 
     private string _activePane = "details";
     private void SetPane(string pane) => _activePane = pane;
+
+    // Cash accounts have a persisted, per-currency default. Bank accounts do
+    // not yet have an IsDefault setting: select only a uniquely eligible bank.
+    private async Task<UiLookupItem?> FindDefaultReceiptPaymentSourceAsync(
+        Guid currencyId, UiVoucherSettlementLinesEditor.PaymentMethodKind method, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (method == UiVoucherSettlementLinesEditor.PaymentMethodKind.Cash)
+            {
+                var page = await Accounting.GetCashAccountsPageAsync(new PageRequest
+                {
+                    PageNumber = 1, PageSize = PageRequest.MaximumPageSize,
+                    Status = "active", CashCurrencyId = currencyId, CashReceipt = true,
+                    SortBy = "IsDefault", SortDirection = SortDirection.Descending
+                }, cancellationToken);
+                var defaults = page.Items.Where(x => x.IsDefault && x.IsActive && x.CurrencyId == currencyId &&
+                    x.MovementType != CashAccountMovementType.PaymentOnly).ToArray();
+                if (defaults.Length != 1) return null;
+                var cash = defaults[0];
+                var account = await Accounting.GetAccountByIdAsync(cash.AccountId, cancellationToken);
+                var lookup = AccountingLookupEligibility.ToCashAccountLookup(cash, account, currencyId);
+                return lookup.Disabled ? null : lookup;
+            }
+
+            if (method is not (UiVoucherSettlementLinesEditor.PaymentMethodKind.BankTransfer or
+                UiVoucherSettlementLinesEditor.PaymentMethodKind.Card or UiVoucherSettlementLinesEditor.PaymentMethodKind.Cheque))
+                return null;
+
+            UiLookupItem? selected = null;
+            for (var pageNumber = 1; ; pageNumber++)
+            {
+                var page = await Accounting.GetBankAccountsPageAsync(new PageRequest
+                {
+                    PageNumber = pageNumber, PageSize = PageRequest.MaximumPageSize, Status = "active"
+                }, cancellationToken);
+                foreach (var bank in page.Items.Where(x => x.IsActive && x.CurrencyId == currencyId))
+                {
+                    var account = await Accounting.GetAccountByIdAsync(bank.AccountId, cancellationToken);
+                    var lookup = AccountingLookupEligibility.ToBankAccountLookup(bank, account, currencyId);
+                    if (lookup.Disabled) continue;
+                    if (selected is not null) return null; // No arbitrary bank selection.
+                    selected = lookup;
+                }
+                if (!page.HasNextPage) return selected;
+            }
+        }
+        catch (OperationCanceledException) { return null; }
+        catch (Exception)
+        {
+            Snackbar.Warning("تعذر تحديد الصندوق أو البنك تلقائيًا. اختر الحساب يدويًا.");
+            return null;
+        }
+    }
 
     private Task OnChanged() => OnModelChanged.InvokeAsync();
 

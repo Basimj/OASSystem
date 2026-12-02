@@ -30,6 +30,11 @@ public sealed class PaymentVouchersController(ISender sender) : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("directory")]
+    public async Task<ActionResult<PaymentVoucherDirectoryDto>> GetDirectory(
+        [FromQuery] PageRequest request, [FromQuery] bool includeSummary = true, CancellationToken cancellationToken = default)
+        => Ok(await sender.Send(new GetPaymentVoucherDirectoryQuery(request, includeSummary), cancellationToken));
+
     [HttpGet("balance")]
     public async Task<ActionResult<PaymentVoucherBalanceDto>> GetBalance(
         [FromQuery] Guid definitionId, [FromQuery] bool isBank, [FromQuery] DateOnly date, CancellationToken cancellationToken)

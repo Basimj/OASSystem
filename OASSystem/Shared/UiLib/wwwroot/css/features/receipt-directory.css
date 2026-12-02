@@ -194,6 +194,7 @@
 .oas-shell .oas-main-inner .rv-entry-table .rv-entry-delete {color:#d62836!important;}
 .rv-entry-table .rv-entry-error {text-align:right;color:#b91c1c;font-weight:750;background:#fff0f0;}
 .rv-entry-summary {display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) minmax(125px,1.05fr);gap:6px;align-items:stretch;margin-top:4px;}
+.rv-entry-summary.rv-entry-summary--no-allocation {grid-template-columns:repeat(3,minmax(0,1fr));}
 .rv-entry-stat {position:relative;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:68px;padding:8px 6px;border-radius:9px;color:white!important;border:1px solid #fff;box-shadow:0 3px 6px #153e6e20;}
 .rv-entry-stat>i {position:absolute;inset-inline-start:7px;top:7px;font-size:14px;color:white!important;}
 .rv-entry-stat>span {font-size:12px;font-weight:750;color:white!important;}
@@ -231,3 +232,28 @@
 .rv-entry-backdrop.rv-entry-allocation>.ui-dialog {width:min(930px,100%);max-height:86vh;}
 .rv-entry-backdrop.rv-entry-allocation>.ui-dialog>.ui-dialog__body {padding:12px;}
 .rv-directory .rv-row-actions button {min-width:32px;min-height:28px;padding:3px 7px;font-size:13px;}
+
+
+/* Receipt/payment shared compact amount warning and payment-details dialog. */
+.rv-entry-table .rv-entry-amount-cell {display:flex;align-items:center;gap:4px;min-width:0;}
+.rv-entry-amount-cell>.ui-acc-number-field {flex:1 1 0;min-width:0;margin:0;}
+.rv-entry-amount-warning {display:inline-flex;align-items:center;justify-content:center;flex:0 0 16px;width:16px;height:24px;color:var(--oas-color-danger,#d62836)!important;font-size:14px;cursor:help;}
+.rv-entry-amount-warning i {color:inherit!important;}
+.rv-entry-amount-warning:focus-visible {outline:2px solid currentColor;outline-offset:1px;border-radius:4px;}
+.rv-entry-dialog {width:min(580px,100%);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;color:var(--rve-text);}
+.rv-entry-dialog>header,.rv-entry-dialog>footer {flex:none;}
+.rv-entry-dialog>header {min-height:46px;}
+.rv-entry-dialog-body {display:flex;flex-direction:column;gap:12px;padding:12px;min-height:0;overflow:auto;}
+.rv-entry-dialog .rv-entry-dialog-filter-panel {grid-template-columns:repeat(auto-fit,minmax(148px,1fr));align-items:end;gap:9px;padding:10px;background:var(--rve-panel);border:1px solid var(--rve-border);border-radius:9px;}
+.rv-entry-dialog-filter-panel>* {min-width:0;margin:0;}
+.rv-entry-dialog-filter-panel .rv-entry-dialog-select-label {font-size:12px;font-weight:750;gap:5px;color:var(--rve-text);}
+.rv-entry-dialog-select-label i {color:var(--rve-blue);margin-inline-end:4px;}
+.oas-shell .oas-main-inner .rv-entry-dialog-filter-panel :is(select,.ui-input-text__control,.ui-input-date__control,.ui-acc-number-field__input) {width:100%;min-width:0;box-sizing:border-box;min-height:34px;height:34px;border:1px solid var(--rve-border)!important;border-radius:7px!important;background:var(--rve-input)!important;color:var(--rve-text)!important;font-size:12px!important;padding:4px 7px;}
+.oas-shell .oas-main-inner .rv-entry-dialog-filter-panel :is(.ui-text-label,.ui-acc-number-field__label) {color:var(--rve-text)!important;font-size:12px!important;font-weight:750;background:transparent!important;}
+.rv-entry-detail-metrics {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.rv-entry-detail-metrics .rv-entry-stat {min-height:76px;padding:12px 20px 10px;box-shadow:none;}
+.rv-entry-detail-metrics .rv-entry-stat>strong {font-size:17px;line-height:1.4;}
+.rv-entry-detail-metrics .rv-entry-stat>span {text-align:center;line-height:1.4;}
+.rv-entry-detail-warning {color:var(--oas-color-danger,#d62836);font-size:12px;}
+.rv-entry-dialog>footer {display:flex;justify-content:flex-start;padding:9px 12px;}
+@media(max-width:480px) {.rv-entry-dialog .rv-entry-dialog-filter-panel {grid-template-columns:1fr;}.rv-entry-detail-metrics .rv-entry-stat {padding:12px 8px;}.rv-entry-detail-metrics .rv-entry-stat>strong {font-size:14px;}.rv-entry-detail-metrics .rv-entry-stat>i {display:none;}}

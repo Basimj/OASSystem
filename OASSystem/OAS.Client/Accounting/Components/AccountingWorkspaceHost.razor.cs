@@ -634,6 +634,7 @@ public partial class AccountingWorkspaceHost : IDisposable
                 CurrencyCodeSnapshot = invoice.CurrencyCode,
                 CurrencyLookupItem = new UiLookupItem(invoice.CurrencyId.ToString("D"),
                     invoice.CurrencyCode ?? "العملة"),
+                ResolvedExchangeRate = await ResolveEffectiveRatePreviewAsync(invoice.CurrencyId, model.VoucherDate, CancellationToken.None),
                 Amount = payment.OutstandingAmount,
                 ReferenceType = "PurchaseInvoice",
                 ReferenceId = invoice.Id,
@@ -841,6 +842,10 @@ public partial class AccountingWorkspaceHost : IDisposable
 
     private PaymentAllocationEditor.FormModel? _voucherAllocationModel;
     private PaymentAllocationEditor? _voucherAllocationEditor;
+    private PaymentVoucherEditor? _paymentVoucherEditor;
+
+    private Task OpenPaymentFinancialReviewAsync(PaymentVoucherEditor.FormModel model) =>
+        _paymentVoucherEditor?.OpenFinancialReviewAsync(model) ?? Task.CompletedTask;
     private bool _voucherAllocationChanged;
 
     private Task OpenAllocationForActiveVoucherAsync()
@@ -866,8 +871,6 @@ public partial class AccountingWorkspaceHost : IDisposable
 
     private Task VoucherModalAllocationsChangedAsync()
     {
-        if (_voucherAllocationModel?.PaymentSourceType != PaymentSourceType.ReceiptVoucher)
-            return RefreshAllocationListAfterChangeAsync();
         _voucherAllocationChanged = true;
         return Task.CompletedTask;
     }
@@ -979,6 +982,17 @@ public partial class AccountingWorkspaceHost : IDisposable
                 break;
             case PaymentVoucherEditor.FormModel model:
                 model.VoucherNumber = (await AccountingService.ReservePaymentVoucherNumberAsync(model.VoucherDate))?.Number ?? string.Empty;
+                try
+                {
+                    var settings = await AccountingService.GetAccountingSettingsAsync();
+                    if (settings is not null)
+                    {
+                        model.BaseCurrencyId = settings.BaseCurrencyId;
+                        model.BaseCurrencyCode = settings.BaseCurrencyCode;
+                        model.BaseCurrencyDecimalPlaces = (await AccountingService.GetCurrencyByIdAsync(settings.BaseCurrencyId))?.DecimalPlaces;
+                    }
+                }
+                catch (Exception) { /* Save still resolves authoritative base currency on the server. */ }
                 break;
             case ExpenseEditor.FormModel model:
                 model.ExpenseNumber = (await AccountingService.ReserveExpenseNumberAsync(model.ExpenseDate))?.Number ?? string.Empty;
@@ -1301,13 +1315,7 @@ public partial class AccountingWorkspaceHost : IDisposable
                 await LoadReceiptDirectoryAsync();
                 break;
             case AccountingEntityType.PaymentVouchers:
-                _paymentsPage = await AccountingService.GetPaymentVouchersPageAsync(request);
-                if (request.PageNumber > Math.Max(1, _paymentsPage.TotalPages))
-                {
-                    _pageByEntity[type] = Math.Max(1, _paymentsPage.TotalPages);
-                    _paymentsPage = await AccountingService.GetPaymentVouchersPageAsync(request with { PageNumber = _pageByEntity[type] });
-                }
-                RememberPaymentSourceLookups(_paymentsPage.Items);
+                await LoadPaymentDirectoryAsync();
                 break;
             case AccountingEntityType.PaymentAllocations:
                 _allocationsPage = await AccountingService.GetPaymentAllocationsPageAsync(request);

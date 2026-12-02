@@ -47,7 +47,7 @@ internal static class PaymentVoucherFundsPreview
     }
 
     internal static bool Apply(IReadOnlyList<Line> lines,
-        IReadOnlyDictionary<(Guid Id, bool Bank), PaymentVoucherBalanceDto?> balances, bool forPosting = false)
+        IReadOnlyDictionary<(Guid Id, bool Bank), PaymentVoucherBalanceDto?> balances, bool forPosting = false, bool allowZeroAmounts = false)
     {
         Clear(lines);
         var groups = lines.Select(l => (Line: l, Key: Key(l))).Where(x => x.Key.HasValue)
@@ -62,10 +62,11 @@ internal static class PaymentVoucherFundsPreview
             decimal? available = balance?.AvailableAmount;
             decimal? remaining = null;
             if (balance is null || available is null || balance.DecimalPlaces is not byte decimals || decimals > 4)
-                error = balance?.Error ?? "تعذر جلب الرصيد الدفتري. حدّث الرصيد وحاول مرة أخرى.";
+                error = balance?.Error ?? "تعذر جلب الرصيد الدفتري. أعد اختيار الحساب أو حاول الحفظ مجددًا.";
             else if (members.Any(l => l.CurrencyId != balance.CurrencyId))
                 error = "عملة السطر لا تطابق عملة حساب الصرف.";
-            else if (members.Any(l => l.Amount <= 0 || l.Amount >= 1000000000000000m))
+            // Zero is a normal initial value in the live preview; save/post still reject it.
+            else if (members.Any(l => l.Amount < 0 || (l.Amount == 0 && (!allowZeroAmounts || forPosting)) || l.Amount >= 1000000000000000m))
                 error = "أدخل مبلغًا صالحًا وأكبر من صفر لكل بند.";
             else
             {

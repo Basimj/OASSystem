@@ -31,11 +31,36 @@ public sealed class ReceiptVoucherDirectorySpecificationTests
         Assert.That(Match(request with { DateFrom = date.AddDays(1), DateTo = null }), Is.False);
         Assert.That(Match(request with { Status = "approved" }), Is.False);
         Assert.That(Match(request with { Search = "unmatched" }), Is.False);
+        Assert.That(Match(request with { Search = "علي", ReceiptPartySearch = null }), Is.True);
+        Assert.That(Match(request with { Search = "محمد", ReceiptPartySearch = null }), Is.True);
+        Assert.That(Match(request with { ReceiptAllocationStatus = "not-applicable" }), Is.True);
     }
 
-    private static ReceiptVoucherLine Line(ReceiptVoucher voucher, int n, string party, string code, PaymentMethod method) =>
-        ReceiptVoucherLine.CreateSettlement(Guid.NewGuid(), voucher.Id, n, SettlementPartyType.Other,
-            null, null, null, party, Guid.NewGuid(), method,
+    [Test]
+    public void NotApplicable_ExcludesCustomerAndMixedReceipts()
+    {
+        var date = new DateOnly(2026, 11, 30);
+        var currency = Guid.NewGuid();
+        var factory = new ReceiptVoucherPageSpecification();
+        var match = factory.CreatePageSpecification(new PageRequest { ReceiptAllocationStatus = "not-applicable" }).Criteria!.Compile();
+        foreach (var party in new[] { SettlementPartyType.Supplier, SettlementPartyType.Employee, SettlementPartyType.Other, SettlementPartyType.Customer })
+        {
+            var voucher = ReceiptVoucher.CreateSettlementDocument(Guid.NewGuid(), "RV-TEST", date, currency, "YER", 2, 150m, "test");
+            voucher.AddLine(Line(voucher, 1, "طرف", "YER", PaymentMethod.Cash, party));
+            Assert.That(match(voucher), Is.EqualTo(party != SettlementPartyType.Customer));
+            if (party != SettlementPartyType.Customer)
+            {
+                voucher.AddLine(Line(voucher, 2, "عميل", "YER", PaymentMethod.Cash, SettlementPartyType.Customer));
+                Assert.That(match(voucher), Is.False);
+            }
+        }
+    }
+
+    private static ReceiptVoucherLine Line(ReceiptVoucher voucher, int n, string party, string code, PaymentMethod method, SettlementPartyType partyType = SettlementPartyType.Other) =>
+        ReceiptVoucherLine.CreateSettlement(Guid.NewGuid(), voucher.Id, n, partyType,
+            partyType == SettlementPartyType.Customer ? Guid.NewGuid() : null,
+            partyType == SettlementPartyType.Supplier ? Guid.NewGuid() : null,
+            partyType == SettlementPartyType.Employee ? Guid.NewGuid() : null, party, Guid.NewGuid(), method,
             method == PaymentMethod.Cash ? Guid.NewGuid() : null,
             method == PaymentMethod.BankTransfer ? Guid.NewGuid() : null,
             Guid.NewGuid(), Guid.NewGuid(), code, code, 2, 150m, 1m, voucher.VoucherDate,

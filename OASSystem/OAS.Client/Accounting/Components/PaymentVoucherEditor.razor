@@ -5,26 +5,31 @@
 @using OAS.UiLib.Components.Accounting.Workspace
 @using OAS.UiLib.Components.Inputs
 @using OAS.UiLib.Core.Models
+@using OAS.Contracts.Accounting.PaymentAllocations
+@using OAS.Contracts.Accounting.CashAccounts
 @using OAS.Client.Services.Http
 @inject OasApiClient FundsApi
 @implements IDisposable
+@inject IAccountingClientService Accounting
+@inject IUiSnackbarService Snackbar
 
-<div class="oas-voucher-editor oas-voucher-editor--form oas-voucher-editor--reference" dir="rtl">
+<div class="@(CompactMode ? "rv-entry-host" : "oas-voucher-editor oas-voucher-editor--form oas-voucher-editor--reference")" dir="rtl">
+    @if (!CompactMode)
+    {
     <div class="oas-voucher-editor__heading">
         <div>
             <span class="oas-voucher-editor__eyebrow">المحاسبة <i class="fa-solid fa-angle-left" aria-hidden="true"></i> سندات الصرف <i class="fa-solid fa-angle-left" aria-hidden="true"></i> @(IsNew ? "إضافة سند" : "عرض سند")</span>
             <h2><i class="fa-solid fa-file-circle-plus" aria-hidden="true"></i> @(IsNew ? "إضافة سند جديد" : "سند صرف " + Model.VoucherNumber)</h2>
             <p>إدخال سند صرف ومراجعة أسطره ومبالغه قبل الحفظ والاعتماد والترحيل.</p>
         </div>
-        @if (IsEditable || Model.Status is PaymentVoucherStatus.Draft or PaymentVoucherStatus.Approved)
-        {
-            <button type="button" class="oas-voucher-lines__toggle" @onclick="ForceRefreshFundsAsync" disabled="@_fundsLoading">تحديث أرصدة الصرف</button>
-        }
         <span class="oas-voucher-editor__status"><i class="fa-solid fa-circle" aria-hidden="true"></i> @(IsNew ? "مسودة" : Model.ReversalJournalId.HasValue ? (Model.ReversalPosted ? "معكوس" : "عكس غير مكتمل") : AccountingArabicPresenter.GetPaymentVoucherStatusText(Model.Status))</span>
     </div>
 
-    <UiVoucherSettlementLinesEditor Lines="@Model.Lines"
+    }
+    <UiVoucherSettlementLinesEditor CompactReceipt="true" CompactVoucherDirection="الصرف" BaseDecimalPlaces="@(Model.BaseCurrencyDecimalPlaces ?? 2)" Lines="@Model.Lines"
                                     BaseCurrencyId="@Model.BaseCurrencyId"
+                                    CompactBaseCurrencyCode="@Model.BaseCurrencyCode"
+                                    ShowCompactFunds="@(IsEditable || Model.Status is PaymentVoucherStatus.Draft or PaymentVoucherStatus.Approved)"
                                     IsEditable="@IsEditable"
                                     ShowDetailContent="@(_activePane == "details")"
                                     DefaultPartyType="@(UiVoucherSettlementLinesEditor.SettlementPartyKind.Supplier)"
@@ -35,12 +40,34 @@
                                     EmployeeSearchAsync="EmployeeSearchAsync"
                                     CashAccountSearchAsync="CashAccountSearchAsync"
                                     BankAccountSearchAsync="BankAccountSearchAsync"
+                                    DefaultPaymentSourceAsync="FindDefaultPaymentSourceAsync"
                                     CurrencySearchAsync="CurrencySearchAsync"
                                     CounterpartyAccountSearchAsync="CounterpartyAccountSearchAsync"
                                     SettlementAccountSearchAsync="SettlementAccountSearchAsync"
                                     EffectiveRateAsync="EffectiveRateAsync"
                                     RateDate="@Model.VoucherDate"
                                     OnLinesChanged="OnChanged">
+        <CompactHeader>
+            <UiInputText Label="رقم السند" Value="@Model.VoucherNumber" ValueExpression="@(() => Model.VoucherNumber)" ReadOnly="true" Placeholder="يُولّد تلقائيًا" Size="ControlSize.Small" />
+            <UiInputDate Label="التاريخ" Value="@Model.VoucherDateInput" ValueExpression="@(() => Model.VoucherDateInput)" ValueChanged="OnVoucherDateChanged" Required="true" Disabled="@(!IsEditable)" Size="ControlSize.Small" />
+        </CompactHeader>
+        <CompactDescription>
+            <div class="rv-entry-description"><UiInputText Label="البيان" Value="@Model.Description" ValueExpression="@(() => Model.Description)" ValueChanged="OnDescriptionChanged" Disabled="@(!IsEditable)" Size="ControlSize.Small" /></div>
+        </CompactDescription>
+        <CompactSummary>
+            <div class="@(HasSupplierParty ? "rv-entry-summary" : "rv-entry-summary rv-entry-summary--no-allocation")">
+                <article class="rv-entry-stat rv-entry-blue"><i class="fa-solid fa-layer-group"></i><span>الإجمالي الأساسي</span><strong dir="ltr">@FormatMoney(PreviewTotal)</strong></article>
+                <article class="rv-entry-stat rv-entry-teal"><i class="fa-solid fa-coins"></i><span>عدد العملات</span><strong>@Model.Lines.Where(l => l.CurrencyId.HasValue).Select(l => l.CurrencyId).Distinct().Count()</strong></article>
+                <article class="rv-entry-stat rv-entry-blue"><i class="fa-solid fa-list"></i><span>عدد الدفعات</span><strong>@Model.Lines.Count</strong></article>
+                @if (HasSupplierParty)
+                {
+                <article class="rv-entry-stat rv-entry-green"><i class="fa-regular fa-circle-check"></i><span>المخصص</span><strong dir="ltr">@FormatMoney(AllocatedBase)</strong></article>
+                <article class="rv-entry-stat rv-entry-red"><i class="fa-solid fa-gauge"></i><span>غير المخصص</span><strong dir="ltr">@FormatMoney(UnallocatedBase)</strong></article>
+                <button type="button" class="rv-entry-primary rv-entry-allocate" @onclick="OpenAllocation" disabled="@(!CanAllocateInvoices)" title="@(CanAllocateInvoices ? "تخصيص فواتير المورد" : "يتاح تخصيص فواتير المورد بعد ترحيل السند")"><i class="fa-solid fa-link"></i> تخصيص الفواتير</button>
+                }
+            </div>
+            @if (HasSupplierParty && Model.Status != PaymentVoucherStatus.Posted) { <small class="rv-entry-hint">التخصيص الفعلي متاح بعد ترحيل سند الصرف.</small> }
+        </CompactSummary>
         <VoucherHeader>
             <div class="oas-voucher-editor__identity-heading">
                 <nav class="oas-voucher-editor__nav" aria-label="أقسام سند صرف">
@@ -118,6 +145,9 @@
             </span>
         </div>
     }
+
+    @if (!CompactMode)
+    {
     <UiVoucherFinancialReview Lines="@Model.Lines"
                               BaseCurrencyId="@Model.BaseCurrencyId"
                               BaseCurrencyCode="@Model.BaseCurrencyCode"
@@ -130,6 +160,23 @@
             <strong>المراجعة قبل الاعتماد أو الترحيل</strong>
             <p>المؤشرات في الأسفل إرشادية ولا تغني عن تحقق الخادم. احتُفظ بمدخلات جميع الأسطر أثناء الانتقال بين التبويبين.</p>
             <button type="button" class="oas-voucher-lines__toggle" @onclick='() => SetPane("details")'>العودة إلى بيانات السند والأسطر</button>
+        </div>
+    }
+    }
+    @if (_reviewOpen && CompactMode)
+    {
+        <div class="rv-entry-backdrop rv-entry-review">
+            <UiDialog Title="المراجعة المالية" Size="UiDialogSize.Large" OnClose="() => _reviewOpen = false">
+                <UiVoucherFinancialReview Lines="@Model.Lines" BaseCurrencyId="@Model.BaseCurrencyId" BaseCurrencyCode="@Model.BaseCurrencyCode" BaseCurrencyDecimalPlaces="@(Model.BaseCurrencyDecimalPlaces ?? 2)" SavedBaseTotal="@Model.BaseTotalAmount" IsNew="@IsNew" />
+            </UiDialog>
+        </div>
+    }
+    @if (_allocationModel is { } allocationModel && CanAllocateInvoices)
+    {
+        <div class="rv-entry-backdrop rv-entry-allocation">
+            <UiDialog Title="تخصيص سند الصرف" Size="UiDialogSize.Large" OnClose="CloseAllocation">
+                <PaymentAllocationEditor @key="allocationModel" @ref="_allocationEditor" Model="@allocationModel" IsEditable="true" IsNew="true" LockVoucher="true" OnAllocationsChanged="AllocationChangedAsync" OnOpenAllocation="OpenAllocationDetailAsync" OnCancel="CloseAllocation" />
+            </UiDialog>
         </div>
     }
 </div>
@@ -161,6 +208,102 @@
             [new UiVoucherSettlementLinesEditor.EditableSettlementLine { PartyType = UiVoucherSettlementLinesEditor.SettlementPartyKind.Supplier }];
     }
 
+    [Parameter] public Guid? VoucherId { get; set; }
+    [Parameter] public bool AllowAllocation { get; set; }
+    [Parameter] public EventCallback OnAllocationsChanged { get; set; }
+    [Parameter] public EventCallback<Guid> OnOpenAllocation { get; set; }
+    private bool CompactMode => UiVoucherSettlementLinesEditor.SingleParty(Model.Lines);
+    private bool _reviewOpen;
+    public Task OpenFinancialReviewAsync(FormModel model)
+    {
+        if (!ReferenceEquals(Model, model)) return Task.CompletedTask;
+        if (CompactMode) _reviewOpen = true;
+        else SetPane("review");
+        return InvokeAsync(StateHasChanged);
+    }
+    private PaymentAllocationEditor.FormModel? _allocationModel;
+    private PaymentAllocationEditor? _allocationEditor;
+    private bool _allocationChanged;
+    private bool HasSupplierParty => Model.Lines.Any(l => l.PartyType == UiVoucherSettlementLinesEditor.SettlementPartyKind.Supplier);
+    private bool CanAllocateInvoices => HasSupplierParty && AllowAllocation && VoucherId.HasValue && Model.Lines.Any(l => l.PartyType == UiVoucherSettlementLinesEditor.SettlementPartyKind.Supplier && l.SupplierId.HasValue && l.SupplierId != Guid.Empty) && Model.Status == PaymentVoucherStatus.Posted && Model.ReversalJournalId is null;
+    private (Guid? Id, string Version, PaymentVoucherStatus Status, bool Allowed) _allocationKey;
+    private decimal? _allocatedBase;
+    private decimal? AllocatedBase => Model.Status == PaymentVoucherStatus.Posted ? _allocatedBase : (Model.Status is PaymentVoucherStatus.Draft or PaymentVoucherStatus.Approved ? 0m : null);
+    private decimal? UnallocatedBase => PreviewTotal is decimal total && AllocatedBase is decimal allocated ? total - allocated : null;
+    private decimal? PreviewTotal
+    {
+        get
+        {
+            if (!IsEditable && Model.BaseTotalAmount.HasValue) return Model.BaseTotalAmount;
+            if (!Model.BaseCurrencyId.HasValue || Model.Lines.Count == 0 || Model.Lines.Any(l => !l.CurrencyId.HasValue || l.Amount <= 0 || l.ManualRatePending || (l.CurrencyId != Model.BaseCurrencyId && l.EffectiveExchangeRate is not > 0))) return null;
+            var decimals = Math.Clamp((int)(Model.BaseCurrencyDecimalPlaces ?? 2), 0, 6);
+            try { return Model.Lines.Sum(l => Math.Round(l.Amount * (l.CurrencyId == Model.BaseCurrencyId ? 1m : l.EffectiveExchangeRate!.Value), decimals, MidpointRounding.AwayFromZero)); }
+            catch (OverflowException) { return null; }
+        }
+    }
+    private string FormatMoney(decimal? amount) => amount.HasValue && !string.IsNullOrWhiteSpace(Model.BaseCurrencyCode)
+        ? amount.Value.ToString($"N{Math.Clamp((int)(Model.BaseCurrencyDecimalPlaces ?? 2), 0, 6)}") + " " + Model.BaseCurrencyCode : "—";
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = (VoucherId, Model.RowVersion, Model.Status, AllowAllocation);
+        await RefreshFundsOnModelChangeAsync();
+        if (key == _allocationKey) return;
+        if (key.Item1 != _allocationKey.Id) { _allocationModel = null; _allocationEditor = null; _allocationChanged = false; _reviewOpen = false; }
+        _allocationKey = key;
+        await LoadAllocatedBaseAsync();
+    }
+    private async Task LoadAllocatedBaseAsync()
+    {
+        _allocatedBase = null;
+        if (!HasSupplierParty || !AllowAllocation || VoucherId is not Guid id || Model.Status != PaymentVoucherStatus.Posted || Model.ReversalJournalId.HasValue) return;
+        var key = _allocationKey;
+        try
+        {
+            var voucher = await Accounting.GetPaymentVoucherByIdAsync(id);
+            if (voucher is null || voucher.Status != PaymentVoucherStatus.Posted || voucher.Lines.Count == 0 || !voucher.BaseTotalAmount.HasValue) return;
+            var sources = voucher.Lines.Where(l => l.PartyType == SettlementPartyType.Supplier).Select(l => l.Id).Append(id).ToHashSet();
+            var allocations = new Dictionary<Guid, PaymentAllocationDto>();
+            foreach (var source in sources)
+            {
+                for (var page = 1; ; page++)
+                {
+                    var result = await Accounting.GetPaymentAllocationsPageAsync(new PageRequest { Search = source.ToString("D"), PageNumber = page, PageSize = 200 });
+                    foreach (var a in result.Items.Where(a => !a.IsReversed && a.PaymentSourceType == PaymentSourceType.PaymentVoucher && a.TargetDocumentType == AllocationTargetDocumentType.PurchaseInvoice && sources.Contains(a.PaymentVoucherLineId ?? a.PaymentSourceId))) allocations[a.Id] = a;
+                    if (!result.HasNextPage) break;
+                    if (page >= 100) return;
+                }
+            }
+            if (key == _allocationKey && allocations.Values.All(a => a.BaseAllocatedAmount.HasValue)) _allocatedBase = allocations.Values.Sum(a => a.BaseAllocatedAmount!.Value);
+        }
+        catch (Exception) { /* Unknown allocation amounts must not appear as zero. */ }
+    }
+    private void OpenAllocation()
+    {
+        if (!CanAllocateInvoices) return;
+        _allocationChanged = false;
+        _allocationModel = new PaymentAllocationEditor.FormModel { InitialVoucherId = VoucherId, PaymentSourceType = PaymentSourceType.PaymentVoucher, TargetDocumentType = AllocationTargetDocumentType.PurchaseInvoice };
+    }
+    private async Task CloseAllocation()
+    {
+        if (_allocationModel is null) return;
+        if (_allocationEditor?.HasUnfinishedWork == true) { Snackbar.Warning("احفظ التخصيصات المحددة أو ألغها قبل إغلاق النافذة."); return; }
+        var refresh = _allocationChanged;
+        _allocationChanged = false;
+        _allocationModel = null; _allocationEditor = null;
+        if (refresh)
+        {
+            // Close the modal before reloading the document and list, only once per session.
+            _allocatedBase = null;
+            await LoadAllocatedBaseAsync();
+            await OnAllocationsChanged.InvokeAsync();
+        }
+    }
+    private async Task OpenAllocationDetailAsync(Guid id)
+    {
+        await CloseAllocation();
+        if (_allocationModel is null) await OnOpenAllocation.InvokeAsync(id);
+    }
+    private void AllocationChangedAsync() => _allocationChanged = true;
     [Parameter] public FormModel Model { get; set; } = new();
     [Parameter] public bool IsEditable { get; set; }
     [Parameter] public bool IsNew { get; set; }
@@ -188,14 +331,67 @@
     private string _activePane = "details";
     private void SetPane(string pane) => _activePane = pane;
 
+    // Cash accounts have a persisted, per-currency default. Bank accounts do
+    // not yet have an IsDefault setting: select only a uniquely eligible bank.
+    private async Task<UiLookupItem?> FindDefaultPaymentSourceAsync(
+        Guid currencyId, UiVoucherSettlementLinesEditor.PaymentMethodKind method, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (method == UiVoucherSettlementLinesEditor.PaymentMethodKind.Cash)
+            {
+                var page = await Accounting.GetCashAccountsPageAsync(new PageRequest
+                {
+                    PageNumber = 1, PageSize = PageRequest.MaximumPageSize,
+                    Status = "active", CashCurrencyId = currencyId, CashReceipt = false,
+                    SortBy = "IsDefault", SortDirection = SortDirection.Descending
+                }, cancellationToken);
+                var defaults = page.Items.Where(x => x.IsDefault && x.IsActive && x.CurrencyId == currencyId &&
+                    x.MovementType != CashAccountMovementType.ReceiptOnly).ToArray();
+                if (defaults.Length != 1) return null;
+                var cash = defaults[0];
+                var account = await Accounting.GetAccountByIdAsync(cash.AccountId, cancellationToken);
+                var lookup = AccountingLookupEligibility.ToCashAccountLookup(cash, account, currencyId);
+                return lookup.Disabled ? null : lookup;
+            }
+
+            if (method is not (UiVoucherSettlementLinesEditor.PaymentMethodKind.BankTransfer or
+                UiVoucherSettlementLinesEditor.PaymentMethodKind.Card or UiVoucherSettlementLinesEditor.PaymentMethodKind.Cheque))
+                return null;
+
+            UiLookupItem? selected = null;
+            for (var pageNumber = 1; ; pageNumber++)
+            {
+                var page = await Accounting.GetBankAccountsPageAsync(new PageRequest
+                {
+                    PageNumber = pageNumber, PageSize = PageRequest.MaximumPageSize, Status = "active"
+                }, cancellationToken);
+                foreach (var bank in page.Items.Where(x => x.IsActive && x.CurrencyId == currencyId))
+                {
+                    var account = await Accounting.GetAccountByIdAsync(bank.AccountId, cancellationToken);
+                    var lookup = AccountingLookupEligibility.ToBankAccountLookup(bank, account, currencyId);
+                    if (lookup.Disabled) continue;
+                    if (selected is not null) return null; // No arbitrary bank selection.
+                    selected = lookup;
+                }
+                if (!page.HasNextPage) return selected;
+            }
+        }
+        catch (OperationCanceledException) { return null; }
+        catch (Exception)
+        {
+            Snackbar.Warning("تعذر تحديد الصندوق أو البنك تلقائيًا. اختر الحساب يدويًا.");
+            return null;
+        }
+    }
+
     private CancellationTokenSource? _fundsCancellation;
     private FormModel? _fundsModel;
-    private bool _fundsLoading;
     private DateOnly? _fundsDate;
     private (Guid Id, bool Bank)[] _fundsKeys = [];
     private Dictionary<(Guid Id, bool Bank), OAS.Contracts.Accounting.PaymentVouchers.PaymentVoucherBalanceDto?>? _fundsSnapshot;
 
-    protected override async Task OnParametersSetAsync()
+    private async Task RefreshFundsOnModelChangeAsync()
     {
         if (!ReferenceEquals(_fundsModel, Model))
         {
@@ -223,7 +419,7 @@
             // Typing descriptions or amounts must not restart the balance request.
             // Apply the cached balance to the latest amounts instead.
             if (_fundsSnapshot is not null)
-                PaymentVoucherFundsPreview.Apply(model.Lines, _fundsSnapshot);
+                PaymentVoucherFundsPreview.Apply(model.Lines, _fundsSnapshot, allowZeroAmounts: true);
             return;
         }
         _fundsCancellation?.Cancel();
@@ -233,7 +429,6 @@
         PaymentVoucherFundsPreview.Clear(model.Lines);
         var request = new CancellationTokenSource();
         _fundsCancellation = request;
-        _fundsLoading = true;
         try
         {
             var snapshot = await PaymentVoucherFundsPreview.LoadAsync(FundsApi, keys, date, request.Token);
@@ -241,12 +436,12 @@
                 request.IsCancellationRequested || model.VoucherDate != date ||
                 !PaymentVoucherFundsPreview.Keys(model.Lines).SequenceEqual(keys)) return;
             _fundsSnapshot = snapshot;
-            PaymentVoucherFundsPreview.Apply(model.Lines, snapshot);
+            PaymentVoucherFundsPreview.Apply(model.Lines, snapshot, allowZeroAmounts: true);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         finally
         {
-            if (ReferenceEquals(_fundsCancellation, request)) { _fundsLoading = false; _fundsCancellation = null; }
+            if (ReferenceEquals(_fundsCancellation, request)) _fundsCancellation = null;
             request.Dispose();
         }
     }
@@ -258,6 +453,8 @@
     }
 
     public void Dispose() => _fundsCancellation?.Cancel();
+
+
 
     private async Task OnVoucherDateChanged(DateOnly? value)
     {
@@ -286,7 +483,7 @@
     private async Task OnDescriptionChanged(string? value)
     {
         Model.Description = value ?? string.Empty;
-        await OnModelChanged.InvokeAsync();
+        await OnChanged();
     }
 
     private string FormatBaseTotal()

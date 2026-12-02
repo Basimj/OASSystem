@@ -92,6 +92,7 @@ public interface IAccountingClientService
     Task<AccountingNumberReservationDto?> ReserveCashShiftNumberAsync(CancellationToken cancellationToken = default);
 
     Task<PagedResult<ReceiptVoucherDto>> GetReceiptVouchersPageAsync(PageRequest request, CancellationToken cancellationToken = default);
+    Task<PaymentVoucherDirectoryDto> GetPaymentVoucherDirectoryAsync(PageRequest request, bool includeSummary = true, CancellationToken cancellationToken = default);
     Task<ReceiptVoucherDirectoryDto> GetReceiptVoucherDirectoryAsync(PageRequest request, bool includeSummary = true, CancellationToken cancellationToken = default);
     Task<ReceiptVoucherDto?> GetReceiptVoucherByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<ReceiptVoucherDto?> CreateReceiptVoucherAsync(CreateReceiptVoucherRequest request, CancellationToken cancellationToken = default);

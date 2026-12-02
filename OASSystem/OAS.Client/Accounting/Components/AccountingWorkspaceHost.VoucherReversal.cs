@@ -25,7 +25,11 @@ public partial class AccountingWorkspaceHost
         _ => false
     };
     private bool CanAllocateActiveVoucher => IsActivePostedVoucher && ActiveVoucherJournalLoaded &&
-        ActiveVoucherReversalId is null && Workspace.ActiveTab is { IsNew: false, IsDirty: false, IsSaving: false, IsLoading: false };
+        ActiveVoucherReversalId is null && Workspace.ActiveTab is { IsNew: false, IsDirty: false, IsSaving: false, IsLoading: false } &&
+        (Workspace.ActiveTab.Model is not ReceiptVoucherEditor.FormModel receipt ||
+            receipt.Lines.Any(l => l.PartyType == UiVoucherSettlementLinesEditor.SettlementPartyKind.Customer && l.CustomerId.HasValue && l.CustomerId != Guid.Empty && l.CurrencyId.HasValue && l.Amount > 0m && l.EffectiveExchangeRate is > 0m)) &&
+        (Workspace.ActiveTab.Model is not PaymentVoucherEditor.FormModel payment ||
+            payment.Lines.Any(l => l.PartyType == UiVoucherSettlementLinesEditor.SettlementPartyKind.Supplier && l.SupplierId.HasValue && l.SupplierId != Guid.Empty && l.CurrencyId.HasValue && l.Amount > 0m && l.EffectiveExchangeRate is > 0m));
 
     private async Task<JournalEntryDto?> LoadVoucherJournalAsync(Guid? id)
     {

@@ -51,7 +51,7 @@ public partial class PaymentAllocationEditor
     private bool _compactBalanceReady;
     private bool _compactNeedsRefresh;
     private readonly Dictionary<Guid, decimal?> _compactTargetRates = new();
-    private bool CompactReceipt => LockVoucher && IsNew && IsReceipt;
+    private bool CompactVoucher => LockVoucher && IsNew;
     private IEnumerable<SourceLine> CompactEligibleLines => EligibleLines;
     private IEnumerable<InvoiceRow> CompactInvoices => _invoiceRows.Where(x => string.IsNullOrWhiteSpace(_compactSearch) || x.Code.Contains(_compactSearch.Trim(), StringComparison.OrdinalIgnoreCase));
     private decimal CompactRemaining => (SelectedLine?.Available ?? 0m) - PendingTotal;
@@ -61,7 +61,7 @@ public partial class PaymentAllocationEditor
     {
         if (_busy || _loadingInvoices || SelectedLine is null || string.IsNullOrWhiteSpace(_compactSearch)) return;
         _loadingInvoices = true;
-        try { await SearchAdditionalCustomerInvoicesAsync(_compactSearch, CancellationToken.None); }
+        try { if (IsReceipt) await SearchAdditionalCustomerInvoicesAsync(_compactSearch, CancellationToken.None); }
         finally { _loadingInvoices = false; }
     }
     private async Task AutoAllocateAsync()
@@ -90,7 +90,7 @@ public partial class PaymentAllocationEditor
     private bool _confirmSave;
     private bool _confirmClose;
     private bool _balancesVerified;
-    private IReadOnlyList<SourceLine> EligibleLines => _sourceLines.Where(x => x.PartyId.HasValue && x.CurrencyId.HasValue && x.ExchangeRate > 0m && x.Amount > 0m).ToArray();
+    private IReadOnlyList<SourceLine> EligibleLines => _sourceLines.Where(x => x.PartyId.HasValue && x.PartyId != Guid.Empty && x.CurrencyId.HasValue && x.ExchangeRate > 0m && x.Amount > 0m).ToArray();
     private bool CanSavePending => !_busy && !_loadingInvoices && !_showHistory && _balancesVerified && PendingTotal > 0m && SelectedLine is { } line && PendingTotal <= line.Available && !_invoiceRows.Any(x => !x.Saved && x.Amount > x.MaxSourceAmount);
     public Task<bool> CanCloseAsync()
     {
@@ -206,7 +206,7 @@ public partial class PaymentAllocationEditor
             if (IsReceipt)
             {
                 var page = await Accounting.GetReceiptVouchersPageAsync(request, cancellationToken);
-                return page.Items.Where(x => x.Status == ReceiptVoucherStatus.Posted)
+                return page.Items.Where(x => x.Status == ReceiptVoucherStatus.Posted && x.CanAllocate)
                     .Select(x => new UiLookupItem(x.Id.ToString("D"), x.VoucherNumber,
                         $"{x.VoucherDate:yyyy/MM/dd} · {x.Description}"))
                     .ToArray();
@@ -267,7 +267,7 @@ public partial class PaymentAllocationEditor
             if (id != _selectedLineId)
             {
                 var line = _sourceLines.FirstOrDefault(x => x.Id == id);
-                if (line is not null && (!CompactReceipt || CompactEligibleLines.Any(x => x.Id == line.Id))) await SelectLineAsync(line);
+                if (line is not null && (!CompactVoucher || CompactEligibleLines.Any(x => x.Id == line.Id))) await SelectLineAsync(line);
             }
             return;
         }
@@ -373,7 +373,7 @@ public partial class PaymentAllocationEditor
                 _voucherDate = voucher.VoucherDate;
                 _sourceLines = voucher.Lines.Select(x => new SourceLine
                 {
-                    Id = x.Id, PartyId = x.CustomerId, PartyName = x.PartyNameSnapshot,
+                    Id = x.Id, PartyId = x.PartyType == SettlementPartyType.Customer ? x.CustomerId : null, PartyName = x.PartyNameSnapshot,
                     CurrencyId = x.CurrencyId, Currency = x.CurrencyCodeSnapshot ?? "—",
                     Method = MethodLabel(x.PaymentMethod), Amount = x.Amount, ExchangeRate = x.ExchangeRate ?? 0m
                 }).ToList();
@@ -397,7 +397,7 @@ public partial class PaymentAllocationEditor
                 _voucherDate = voucher.VoucherDate;
                 _sourceLines = voucher.Lines.Select(x => new SourceLine
                 {
-                    Id = x.Id, PartyId = x.SupplierId, PartyName = x.PartyNameSnapshot,
+                    Id = x.Id, PartyId = x.PartyType == SettlementPartyType.Supplier ? x.SupplierId : null, PartyName = x.PartyNameSnapshot,
                     CurrencyId = x.CurrencyId, Currency = x.CurrencyCodeSnapshot ?? "—",
                     Method = MethodLabel(x.PaymentMethod), Amount = x.Amount, ExchangeRate = x.ExchangeRate ?? 0m
                 }).ToList();
@@ -469,7 +469,7 @@ public partial class PaymentAllocationEditor
                 await LoadSupplierInvoicesAsync(line);
             _balancesVerified = true;
         }
-        catch (Exception ex) { if (CompactReceipt) _compactBalanceReady = false; await ShowNoticeAsync(UiOperationStatus.Failure, "تحميل الأرصدة", $"تعذر تحميل أرصدة التخصيص: {ex.Message}"); }
+        catch (Exception ex) { if (CompactVoucher) _compactBalanceReady = false; await ShowNoticeAsync(UiOperationStatus.Failure, "تحميل الأرصدة", $"تعذر تحميل أرصدة التخصيص: {ex.Message}"); }
         finally { _loadingInvoices = false; }
     }
 
@@ -542,7 +542,7 @@ public partial class PaymentAllocationEditor
 
     private async Task<decimal> ResolveInvoicePreviewRateAsync(SourceLine source, Guid currencyId, decimal historicalRate)
     {
-        if (!CompactReceipt || source.CurrencyId == currencyId) return historicalRate;
+        if (!CompactVoucher || !IsReceipt || source.CurrencyId == currencyId) return historicalRate;
         if (!_compactTargetRates.TryGetValue(currencyId, out var rate))
         {
             // Match SalesPaymentAllocationTargetValidator: current UTC accounting-date target rate.
@@ -618,7 +618,7 @@ public partial class PaymentAllocationEditor
     private async Task SaveAllocationsAsync()
     {
         var source = SelectedLine;
-        if (!CanSavePending || (CompactReceipt && !_compactBalanceReady) || source is null || !source.CurrencyId.HasValue) return;
+        if (!CanSavePending || (CompactVoucher && !_compactBalanceReady) || source is null || !source.CurrencyId.HasValue) return;
         var count = _invoiceRows.Count(x => !x.Saved && x.Amount > 0m);
         if (InVoucherModal)
         {
@@ -649,7 +649,7 @@ public partial class PaymentAllocationEditor
                     {
                         _selectedAllocations.Add(created);
                         source.Applied += created.AllocatedAmount;
-                        if (CompactReceipt)
+                        if (CompactVoucher)
                         {
                             // Use the server-confirmed target amount, not a client FX estimate.
                             if (created.TargetDocumentAmount is decimal settled && settled > 0m)
@@ -680,7 +680,7 @@ public partial class PaymentAllocationEditor
             await ShowNoticeAsync(UiOperationStatus.Warning, "حفظ جزئي", failureMessage);
         else if (successCount > 0)
         {
-            if (CompactReceipt)
+            if (CompactVoucher)
             {
                 // The confirmed POST responses already updated source/history/invoice balances.
                 // Do not reload all invoices or the directory on every successful save.

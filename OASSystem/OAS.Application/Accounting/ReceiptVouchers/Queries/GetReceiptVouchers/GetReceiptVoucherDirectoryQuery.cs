@@ -8,6 +8,7 @@ using OAS.Contracts.Accounting.ReceiptVouchers;
 using OAS.Contracts.Common.Pagination;
 using OAS.Domain.Accounting.Entities;
 using OAS.Domain.Accounting.Enums;
+using ContractPartyType = OAS.Contracts.Accounting.Enums.SettlementPartyType;
 
 namespace OAS.Application.Accounting.ReceiptVouchers.Queries.GetReceiptVouchers;
 
@@ -57,6 +58,7 @@ public sealed class GetReceiptVoucherDirectoryQueryHandler(ISender sender,
                     var a = balances[row.Id];
                     if (a.IsReversed) continue;
                     if (a.HasPostedJournal) posted++;
+                    if (row.Lines.Count > 0 && row.Lines.All(l => l.PartyType is ContractPartyType.Supplier or ContractPartyType.Employee or ContractPartyType.Other)) continue;
                     if (a.UnallocatedBase is not decimal amount || string.IsNullOrWhiteSpace(row.BaseCurrencyCodeSnapshot))
                     { unknown++; continue; }
                     var code = row.BaseCurrencyCodeSnapshot;
@@ -141,14 +143,26 @@ public sealed class GetReceiptVoucherDirectoryQueryHandler(ISender sender,
                 result.Add(new(row.Id, null, null, reversed, validJournal));
                 continue;
             }
-            var linked = row.Lines.SelectMany(l => byLine[l.Id]).Concat(byLine[row.Id]).DistinctBy(a => a.Id).ToArray();
-            if (!validJournal || row.BaseTotalAmount is not decimal total ||
-                string.IsNullOrWhiteSpace(row.BaseCurrencyCodeSnapshot) || row.Lines.Count == 0 || linked.Any(a => !a.BaseAllocatedAmount.HasValue))
+            var customerLines = row.Lines.Where(l => l.PartyType == ContractPartyType.Customer).ToArray();
+            if (row.Lines.Count > 0 && row.Lines.All(l => l.PartyType is ContractPartyType.Supplier or ContractPartyType.Employee or ContractPartyType.Other))
+            { result.Add(new(row.Id, null, null, false, validJournal, "not-applicable")); continue; }
+            var legacy = byLine[row.Id].ToArray();
+            var mixed = customerLines.Length != row.Lines.Count;
+            // Legacy allocations without line linkage cannot be attributed safely on a mixed receipt.
+            var linked = customerLines.SelectMany(l => byLine[l.Id]).Concat(legacy).DistinctBy(a => a.Id).ToArray();
+            decimal? total = mixed
+                ? (customerLines.All(l => l.BaseAmount.HasValue) ? customerLines.Sum(l => l.BaseAmount!.Value) : (decimal?)null)
+                : row.BaseTotalAmount;
+            if (!validJournal || total is not decimal customerTotal || customerLines.Length == 0 || row.Lines.Any(l => !l.PartyType.HasValue) ||
+                string.IsNullOrWhiteSpace(row.BaseCurrencyCodeSnapshot) || (mixed && legacy.Length != 0) ||
+                customerLines.Any(l => !l.CustomerId.HasValue || l.CustomerId == Guid.Empty || !l.CurrencyId.HasValue || l.ExchangeRate is not > 0m || l.Amount <= 0m) ||
+                linked.Any(a => !a.BaseAllocatedAmount.HasValue))
             { result.Add(new(row.Id, null, null, false, validJournal)); continue; }
             var allocated = linked.Sum(a => a.BaseAllocatedAmount!.Value);
-            // Do not conceal invalid historical over-allocation with a zero clamp.
-            var state = ClassifyAllocationState(row, linked, allocated, total);
-            result.Add(new(row.Id, allocated, total - allocated, false, true, state));
+            var state = ClassifyAllocationState(customerLines, linked, allocated, customerTotal);
+            if (state is null || (state != "full" && allocated > customerTotal))
+            { result.Add(new(row.Id, null, null, false, validJournal)); continue; }
+            result.Add(new(row.Id, allocated, state == "full" ? 0m : customerTotal - allocated, false, true, state));
         }
         return result;
     }
@@ -156,11 +170,11 @@ public sealed class GetReceiptVoucherDirectoryQueryHandler(ISender sender,
     // Classify modern documents in the original currencies of each payment line.
     // Comparing only base amounts can misclassify fully allocated lines because
     // each separate allocation is rounded independently during posting.
-    private static string? ClassifyAllocationState(ReceiptVoucherDto voucher,
+    private static string? ClassifyAllocationState(IReadOnlyList<ReceiptVoucherLineDto> customerLines,
         IReadOnlyList<PaymentAllocation> active, decimal allocatedBase, decimal totalBase)
     {
         if (totalBase <= 0m || allocatedBase < 0m || active.Any(a => a.AllocatedAmount <= 0m)) return null;
-        var lineIds = voucher.Lines.Select(l => l.Id).ToHashSet();
+        var lineIds = customerLines.Select(l => l.Id).ToHashSet();
         if (active.Any(a => !lineIds.Contains(a.ReceiptVoucherLineId ?? a.PaymentSourceId)))
         {
             // Historical voucher-level allocations have no line linkage.
@@ -168,9 +182,9 @@ public sealed class GetReceiptVoucherDirectoryQueryHandler(ISender sender,
         }
         var allocatedByLine = active.GroupBy(a => a.ReceiptVoucherLineId ?? a.PaymentSourceId)
             .ToDictionary(g => g.Key, g => g.Sum(a => a.AllocatedAmount));
-        if (voucher.Lines.Any(l => l.Amount <= 0m || allocatedByLine.GetValueOrDefault(l.Id) > l.Amount)) return null;
+        if (customerLines.Any(l => l.Amount <= 0m || allocatedByLine.GetValueOrDefault(l.Id) > l.Amount)) return null;
         if (active.Count == 0) return "none";
-        return voucher.Lines.All(l => allocatedByLine.GetValueOrDefault(l.Id) == l.Amount) ? "full" : "partial";
+        return customerLines.All(l => allocatedByLine.GetValueOrDefault(l.Id) == l.Amount) ? "full" : "partial";
     }
 
 }

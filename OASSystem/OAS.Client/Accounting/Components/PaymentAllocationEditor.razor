@@ -13,7 +13,7 @@
 @inject IPurchasingClientService Purchasing
 @inject ISalesClientService Sales
 
-@if (LockVoucher && IsNew && IsReceipt)
+@if (LockVoucher && IsNew)
 {
     <div class="oas-allocation ra-compact" dir="rtl" aria-busy="@(_busy || _loadingInvoices)">
         <section class="ra-card">
@@ -22,7 +22,7 @@
                 <div><small>رقم السند</small><strong>@_voucherNumber</strong></div>
                 <div><small>التاريخ</small><strong><bdi>@_voucherDate.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)</bdi></strong></div>
                 <div><small>الطرف</small><strong>@(SelectedLine?.PartyName ?? _partyName ?? "—")</strong></div>
-                <div><small>النوع</small><strong>قبض</strong></div>
+                <div><small>النوع</small><strong>@(IsReceipt ? "قبض" : "صرف")</strong></div>
                 <div><small>@(_sourceLines.Count > 1 ? "مبلغ الدفعة" : "مبلغ السند")</small><strong><bdi>@(SelectedLine is null ? "—" : Amount(SelectedLine.Amount)) @(SelectedLine?.Currency)</bdi></strong></div>
             </div>
             @if (CompactEligibleLines.Count() > 1)
@@ -47,7 +47,7 @@
                 {
                     <div class="ra-tools">
                         <input class="ra-search" type="search" placeholder="ابحث برقم الفاتورة..." aria-label="بحث برقم الفاتورة" @bind="_compactSearch" @bind:event="oninput" disabled="@_busy" />
-                        <button type="button" class="oas-allocation__btn" title="بحث في جميع فواتير العميل" disabled="@(_busy || _loadingInvoices || SelectedLine is null)" @onclick="CompactSearchAsync"><i class="fa-solid fa-magnifying-glass"></i></button>
+                        @if (IsReceipt) { <button type="button" class="oas-allocation__btn" title="بحث في الفواتير المستحقة" disabled="@(_busy || _loadingInvoices || SelectedLine is null)" @onclick="CompactSearchAsync"><i class="fa-solid fa-magnifying-glass"></i></button> }
                         <button type="button" class="oas-allocation__btn" disabled="@(!CanAutoAllocate)" @onclick="AutoAllocateAsync">تلقائي</button>
                         <button type="button" class="oas-allocation__btn" title="مسح التحديد" disabled="@(_busy || PendingTotal <= 0m)" @onclick="ClearDraftAmountsAsync"><i class="fa-solid fa-eraser"></i></button>
                     </div>
@@ -82,7 +82,7 @@
             </div>
             @if (!_showHistory && SelectedLine is not null && _invoiceRows.Any(r => r.CurrencyId != SelectedLine.CurrencyId))
             {
-                <small class="ra-note">المتبقي بعملة الدفعة تقديري للفواتير بعملة أخرى، بسعر صرف المحاسبة بتاريخ التخصيص؛ يتحقق الخادم عند الحفظ. (—) يعني عدم توفر سعر صرف صالح.</small>
+                <small class="ra-note">المتبقي بعملة الدفعة تقديري للفواتير بعملة أخرى، @(IsReceipt ? "بسعر صرف المحاسبة بتاريخ التخصيص" : "بسعر الصرف التاريخي للفاتورة وسعر الدفعة")؛ يتحقق الخادم عند الحفظ. (—) يعني عدم توفر سعر صرف صالح.</small>
             }
         </section>
         <div class="ra-totals">

@@ -926,6 +926,12 @@ public sealed class AccountingClientService(
                 cancellationToken);
 
 
+    public async Task<PaymentVoucherDirectoryDto> GetPaymentVoucherDirectoryAsync(PageRequest request,
+        bool includeSummary = true, CancellationToken cancellationToken = default)
+        => await apiClient.GetAsync<PaymentVoucherDirectoryDto>(
+            $"api/accounting/payment-vouchers/directory{Query(request)}&includeSummary={includeSummary.ToString().ToLowerInvariant()}", cancellationToken)
+            ?? throw new InvalidOperationException("Payment voucher directory response is missing.");
+
     public async Task<ReceiptVoucherDirectoryDto> GetReceiptVoucherDirectoryAsync(PageRequest request,
         bool includeSummary = true, CancellationToken cancellationToken = default)
         => await apiClient.GetAsync<ReceiptVoucherDirectoryDto>(

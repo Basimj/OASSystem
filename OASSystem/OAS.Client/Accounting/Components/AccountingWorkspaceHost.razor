@@ -15,14 +15,14 @@
 }
 
 <UiAccountingWorkspace ShowTabs="@Section.HasValue"
-                       DocumentHeadingTitle='@(Section == AccountingEntityType.ReceiptVouchers ? (activeTab?.Model is ReceiptVoucherEditor.FormModel ? (activeTab.IsNew ? "إضافة سند قبض" : "عرض سند قبض") : "سندات القبض") : null)'
+                       DocumentHeadingTitle='@(Section == AccountingEntityType.ReceiptVouchers ? (activeTab?.Model is ReceiptVoucherEditor.FormModel ? (activeTab.IsNew ? "إضافة سند قبض" : "عرض سند قبض") : "سندات القبض") : Section == AccountingEntityType.PaymentVouchers ? (activeTab?.Model is PaymentVoucherEditor.FormModel ? (activeTab.IsNew ? "إضافة سند صرف" : "عرض سند صرف") : "سندات الصرف") : null)'
                        DocumentHeadingIcon="fa-solid fa-file-invoice-dollar"
                        InlineTabsWithActions="@(Section is AccountingEntityType.Accounts or AccountingEntityType.Journals or AccountingEntityType.ReceiptVouchers or AccountingEntityType.PaymentVouchers or AccountingEntityType.CashAccounts or AccountingEntityType.BankAccounts or AccountingEntityType.CashShifts or AccountingEntityType.FiscalYears or AccountingEntityType.CostCenters or AccountingEntityType.PostingProfiles)"
-                       AdditionalCssClass='@(Section == AccountingEntityType.Accounts ? "ui-acc-workspace--account-management" : Section == AccountingEntityType.Journals ? "ui-acc-workspace--journals" : Section == AccountingEntityType.ReceiptVouchers && isList ? "ui-acc-workspace--vouchers ui-acc-workspace--receipt-directory" : Section == AccountingEntityType.ReceiptVouchers ? "ui-acc-workspace--vouchers ui-acc-workspace--receipt-entry" : Section == AccountingEntityType.PaymentVouchers ? "ui-acc-workspace--vouchers" : Section is AccountingEntityType.CashAccounts or AccountingEntityType.BankAccounts or AccountingEntityType.CashShifts ? "ui-acc-workspace--cashbank" : Section == AccountingEntityType.FiscalYears ? "ui-acc-workspace--fiscal" : Section == AccountingEntityType.CostCenters ? "ui-acc-workspace--cost-centers" : Section == AccountingEntityType.PostingProfiles ? "ui-acc-workspace--posting-profiles" : null)'>
+                       AdditionalCssClass='@(Section == AccountingEntityType.Accounts ? "ui-acc-workspace--account-management" : Section == AccountingEntityType.Journals ? "ui-acc-workspace--journals" : (Section is AccountingEntityType.ReceiptVouchers or AccountingEntityType.PaymentVouchers) && isList ? "ui-acc-workspace--vouchers ui-acc-workspace--receipt-directory" : Section is AccountingEntityType.ReceiptVouchers or AccountingEntityType.PaymentVouchers ? "ui-acc-workspace--vouchers ui-acc-workspace--receipt-entry" : Section is AccountingEntityType.CashAccounts or AccountingEntityType.BankAccounts or AccountingEntityType.CashShifts ? "ui-acc-workspace--cashbank" : Section == AccountingEntityType.FiscalYears ? "ui-acc-workspace--fiscal" : Section == AccountingEntityType.CostCenters ? "ui-acc-workspace--cost-centers" : Section == AccountingEntityType.PostingProfiles ? "ui-acc-workspace--posting-profiles" : null)'>
 
     <Actions>
 
-        <UiWorkspaceActionBar AdditionalCssClass='@(Section == AccountingEntityType.ReceiptVouchers ? "invoice-main-toolbar" : null)'>
+        <UiWorkspaceActionBar AdditionalCssClass='@(Section is AccountingEntityType.ReceiptVouchers or AccountingEntityType.PaymentVouchers ? "invoice-main-toolbar" : null)'>
 
             @if (Section is null)
             {
@@ -115,7 +115,27 @@
                           Loading="@_spreadsheetBusy" Disabled="@(ReceiptDirectoryIsBusy || _receiptDirectoryFailed || _spreadsheetBusy)" OnClick="ExportReceiptDirectoryAsync" />
                 <div class="order-toolbar-search rv-header-search">
                     <UiSearchInput Value="@CurrentSearch" ValueChanged="SetReceiptSearchText" OnSearch="SearchReceiptDirectoryAsync"
-                                   Placeholder="رقم السند أو البيان..." AriaLabel="بحث في سندات القبض" Disabled="@ReceiptDirectoryIsBusy" />
+                                   Placeholder="رقم السند، اسم الطرف أو البيان..." AriaLabel="بحث في سندات القبض" Disabled="@ReceiptDirectoryIsBusy" />
+                </div>
+            }
+            else if (isList && Section == AccountingEntityType.PaymentVouchers)
+            {
+                <UiButton Text="جديد" IconCssClass="fa-solid fa-plus" Size="ControlSize.Small"
+                          Disabled="@PaymentDirectoryIsBusy" OnClick="@(() => OpenNewRecord(AccountingEntityType.PaymentVouchers))" />
+                <UiButton Text="تحديث" IconCssClass="fa-solid fa-rotate" AdditionalCssClass="order-list-refresh"
+                          Size="ControlSize.Small" Disabled="@PaymentDirectoryIsBusy" OnClick="RefreshPaymentDirectoryAsync" />
+                <UiButton Text="فلاتر" IconCssClass="fa-solid fa-filter" AdditionalCssClass="order-list-filter"
+                          Size="ControlSize.Small" Variant="ButtonVariant.Secondary"
+                          aria-expanded="@(_paymentFiltersOpen ? "true" : "false")" aria-controls="payment-list-filters"
+                          OnClick="TogglePaymentFilters" />
+                <UiButton Text="طباعة" IconCssClass="fa-solid fa-print" Size="ControlSize.Small" Variant="ButtonVariant.Secondary"
+                          Disabled="@(PaymentDirectoryIsBusy || _paymentDirectoryFailed || _paymentsPage.Items.Count == 0)"
+                          title="طباعة الصفحة الحالية من القائمة" OnClick="PrintPaymentDirectoryListAsync" />
+                <UiButton Text="تصدير" IconCssClass="fa-solid fa-file-export" Size="ControlSize.Small" Variant="ButtonVariant.Secondary"
+                          Loading="@_spreadsheetBusy" Disabled="@(PaymentDirectoryIsBusy || _paymentDirectoryFailed || _spreadsheetBusy)" OnClick="ExportPaymentDirectoryAsync" />
+                <div class="order-toolbar-search rv-header-search">
+                    <UiSearchInput Value="@CurrentSearch" ValueChanged="SetPaymentSearchText" OnSearch="SearchPaymentDirectoryAsync"
+                                   Placeholder="رقم السند، اسم الطرف أو البيان..." AriaLabel="بحث في سندات الصرف" Disabled="@PaymentDirectoryIsBusy" />
                 </div>
             }
             else if (isList)
@@ -227,6 +247,29 @@
                     {
                         <UiButton Text="عرض القيد" IconCssClass="fa-solid fa-book-open" Size="ControlSize.Small" Disabled="@(!CanViewGeneratedJournal)" OnClick="ViewGeneratedJournalAsync" />
                         @if (!UiVoucherSettlementLinesEditor.SingleParty(receiptForm.Lines) && CanAllocateActiveVoucher) { <UiButton Text="تخصيص دفعة" IconCssClass="fa-solid fa-link" Size="ControlSize.Small" OnClick="OpenAllocationForActiveVoucherAsync" /> }
+                        @if (ActiveVoucherReversalId.HasValue) { <UiButton Text="عرض القيد العكسي" Size="ControlSize.Small" OnClick="ViewVoucherReversalAsync" /> }
+                        else { <UiButton Text="عكس السند" IconCssClass="fa-solid fa-arrow-rotate-left" Variant="ButtonVariant.Danger" Size="ControlSize.Small" Disabled="@(activeTab.IsSaving || activeTab.IsLoading || !ActiveVoucherJournalLoaded)" OnClick="ReverseActiveVoucherAsync" /> }
+                    }
+                    <UiButton Text="إغلاق" IconCssClass="fa-solid fa-xmark" Size="ControlSize.Small" Disabled="@(!CanCloseActive)" OnClick="CloseActiveTabAsync" />
+                </div></details>
+            }
+            else if (activeTab is { EntityType: AccountingEntityType.PaymentVouchers, Model: PaymentVoucherEditor.FormModel paymentForm })
+            {
+                <UiButton Text="حفظ" IconCssClass="fa-solid fa-floppy-disk" Size="ControlSize.Small" Disabled="@(!CanSaveActive)" Loading="@activeTab.IsSaving" OnClick="SaveActiveAsync" />
+                <UiButton Text="اعتماد" IconCssClass="fa-solid fa-check" Size="ControlSize.Small" Disabled="@(!CanApproveActiveVoucher)" OnClick="@(() => ChangePaymentStatusAsync(PaymentVoucherStatus.Approved))" />
+                <UiButton Text="ترحيل" IconCssClass="fa-solid fa-play" Size="ControlSize.Small" Disabled="@(!CanPostActiveVoucher)" OnClick="@(() => ChangePaymentStatusAsync(PaymentVoucherStatus.Posted))" />
+                <UiButton Text="طباعة" IconCssClass="fa-solid fa-print" Size="ControlSize.Small" Disabled="@(!CanPrintActive || _isPrinting)" Loading="@_isPrinting" OnClick="PrintActiveVoucherAsync" />
+                @if (activeTab.IsNew || activeTab.IsEditMode) { <UiButton Text="إلغاء" IconCssClass="fa-solid fa-xmark" Variant="ButtonVariant.Danger" Size="ControlSize.Small" Disabled="@(!CanCancelActive)" OnClick="CancelActiveEdit" /> }
+                else { <UiButton Text="إلغاء السند" IconCssClass="fa-solid fa-ban" Variant="ButtonVariant.Danger" Size="ControlSize.Small" Disabled="@(!CanCancelActiveVoucher)" OnClick="@(() => ChangePaymentStatusAsync(PaymentVoucherStatus.Cancelled))" /> }
+                <details class="invoice-toolbar-menu"><summary>إجراءات <i class="fa-solid fa-chevron-down"></i></summary><div class="invoice-toolbar-menu-content">
+                    <UiButton Text="جديد" IconCssClass="fa-solid fa-plus" Size="ControlSize.Small" OnClick="OpenNewRecord" />
+                    <UiButton Text="تعديل" IconCssClass="fa-solid fa-pen" Size="ControlSize.Small" Disabled="@(!CanEditActive)" OnClick="BeginEditActive" />
+                    <UiButton Text="تحديث" IconCssClass="fa-solid fa-rotate" Size="ControlSize.Small" Disabled="@activeTab.IsNew" OnClick="RefreshActiveAsync" />
+                    <UiButton Text="المراجعة المالية" IconCssClass="fa-solid fa-scale-balanced" Size="ControlSize.Small" OnClick="@(() => OpenPaymentFinancialReviewAsync(paymentForm))" />
+                    @if (IsActivePostedVoucher)
+                    {
+                        <UiButton Text="عرض القيد" IconCssClass="fa-solid fa-book-open" Size="ControlSize.Small" Disabled="@(!CanViewGeneratedJournal)" OnClick="ViewGeneratedJournalAsync" />
+                        @if (!UiVoucherSettlementLinesEditor.SingleParty(paymentForm.Lines) && CanAllocateActiveVoucher) { <UiButton Text="تخصيص دفعة" IconCssClass="fa-solid fa-link" Size="ControlSize.Small" OnClick="OpenAllocationForActiveVoucherAsync" /> }
                         @if (ActiveVoucherReversalId.HasValue) { <UiButton Text="عرض القيد العكسي" Size="ControlSize.Small" OnClick="ViewVoucherReversalAsync" /> }
                         else { <UiButton Text="عكس السند" IconCssClass="fa-solid fa-arrow-rotate-left" Variant="ButtonVariant.Danger" Size="ControlSize.Small" Disabled="@(activeTab.IsSaving || activeTab.IsLoading || !ActiveVoucherJournalLoaded)" OnClick="ReverseActiveVoucherAsync" /> }
                     }
@@ -876,7 +919,7 @@
                 case AccountingEntityType.PaymentVouchers
                     when activeTab.Model is PaymentVoucherEditor.FormModel model:
 
-                    <PaymentVoucherEditor Model="@model"
+                    <PaymentVoucherEditor @key="activeTab.TabId" @ref="_paymentVoucherEditor" Model="@model" VoucherId="@activeTab.EntityId" AllowAllocation="@CanAllocateActiveVoucher" OnAllocationsChanged="RefreshAllocationListAfterChangeAsync" OnOpenAllocation="OpenExistingAllocationAsync"
                                           IsEditable="@(activeTab.IsNew || activeTab.IsEditMode)"
                                           IsNew="@activeTab.IsNew"
                                           CustomerSearchAsync="SearchVoucherCustomersAsync"
@@ -1264,30 +1307,20 @@
             }
             else if (Section == AccountingEntityType.PaymentVouchers)
             {
-                <UiAccountingFormSection Title='@(Section == AccountingEntityType.ReceiptVouchers ? "سندات القبض" : "سندات الصرف")'
-                                         IconCssClass='@(Section == AccountingEntityType.ReceiptVouchers ? "fa-solid fa-money-bill-trend-up" : "fa-solid fa-money-bill-transfer")'>
-
-                    <VoucherDocumentsList IsReceipt="@(Section == AccountingEntityType.ReceiptVouchers)"
-                                          Rows="@BuildVoucherDocumentRows()"
-                                          StatusFilter="@CurrentVoucherStatusFilter"
-                                          StatusFilterChanged="SetVoucherStatusFilter"
-                                          AllocationFilter="@CurrentVoucherAllocationFilter"
-                                          AllocationFilterChanged="SetVoucherAllocationFilter"
-                                          OnAllocate="OpenVoucherAllocationAsync"
-                                          TotalCount="@CurrentTotalCount"
-                                          PageNumber="@CurrentPageNumber"
-                                          TotalPages="@CurrentTotalPages"
-                                          OnOpen="OpenCurrentRecordAsync" />
-
-                    <UiPagination PageNumber="@CurrentPageNumber"
-                                  TotalPages="@CurrentTotalPages"
-                                  TotalCount="@CurrentTotalCount"
-                                  OnPrevious="@(() => ChangePageAsync(CurrentListEntity, -1))"
-                                  OnNext="@(() => ChangePageAsync(CurrentListEntity, 1))" />
-
-                </UiAccountingFormSection>
-
-
+                <PaymentVoucherDirectory Page="@_paymentsPage" Summary="@_paymentDirectorySummary" Amounts="@_paymentDirectoryAmounts"
+                                         Filters="@_paymentDirectoryFilter" IsBusy="@(_paymentDirectoryBusy || _isLoading)" Failed="@_paymentDirectoryFailed"
+                                         ShowFilters="@_paymentFiltersOpen" PartyName="@PaymentDirectoryParty"
+                                         OnApply="ApplyPaymentAdvancedFiltersAsync" OnPage="GoToPaymentDirectoryPageAsync"
+                                         OnPageSize="ChangePaymentDirectoryPageSizeAsync" OnOpen="OpenCurrentRecordAsync"
+                                         OnAllocate="OpenPaymentRowAllocationAsync" />
+                @if (_paymentRowAllocation is { } paymentRowAllocation)
+                {
+                    <div class="rv-entry-backdrop rv-entry-allocation">
+                        <UiDialog Title="تخصيص سند الصرف" Size="UiDialogSize.Large" OnClose="ClosePaymentRowAllocation">
+                            <PaymentAllocationEditor @key="paymentRowAllocation" @ref="_paymentRowAllocationEditor" Model="@paymentRowAllocation" IsEditable="true" IsNew="true" LockVoucher="true" OnAllocationsChanged="MarkPaymentRowAllocationChanged" OnOpenAllocation="OpenPaymentRowAllocationDetailAsync" OnCancel="ClosePaymentRowAllocation" />
+                        </UiDialog>
+                    </div>
+                }
             }
             else if (Section == AccountingEntityType.CostCenters)
             {
@@ -1464,7 +1497,7 @@
                      IconCssClass="fa-solid fa-link" AdditionalCssClass="ui-document-modal--wide" HideFooter="true"
                      OnCancel="CloseVoucherAllocationAsync">
         <PaymentAllocationEditor @ref="_voucherAllocationEditor"
-                                 Model="@voucherAllocationModel" IsNew="true" IsEditable="true" InVoucherModal="true" LockVoucher="@(Section == AccountingEntityType.ReceiptVouchers)" OnCancel="CloseVoucherAllocationAsync"
+                                 Model="@voucherAllocationModel" IsNew="true" IsEditable="true" InVoucherModal="true" LockVoucher="true" OnCancel="CloseVoucherAllocationAsync"
                                  OnClose="CloseVoucherAllocationAsync" OnAllocationsChanged="VoucherModalAllocationsChangedAsync"
                                  OnOpenAllocation="OpenVoucherAllocationHistoryAsync" />
     </UiDocumentModal>
