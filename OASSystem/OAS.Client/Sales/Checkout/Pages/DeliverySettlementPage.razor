@@ -3,11 +3,45 @@
 @namespace OAS.Client.Sales.Checkout.Pages
 @using OAS.UiLib.Components.Sales.Checkout
 
-<UiDeliverySettlementSurface Model="@_model"
-                             IsBusy="@_busy"
-                             SearchCurrenciesAsync="SearchCurrenciesAsync"
-                             SearchCashAccountsAsync="SearchCashAccountsAsync"
-                             SearchBankAccountsAsync="SearchBankAccountsAsync"
-                             SearchSettlementAccountsAsync="SearchSettlementAccountsAsync"
-                             OnDeliver="DeliverAsync"
-                             OnChanged="ModelChangedAsync" />
+@if (Embedded)
+{
+    <UiDocumentModal Title="التسوية والتسليم" IconCssClass="fa-solid fa-truck-fast" AdditionalCssClass="ui-document-modal--wide oas-delivery-modal" Busy="@_busy" OnCancel="CloseAsync">
+        <ChildContent>
+            @SettlementContent
+        </ChildContent>
+        <Footer>
+            <UiButton Text="@DeliveryActionText" IconCssClass="fa-solid fa-check" AdditionalCssClass="ui-document-primary" Loading="@_busy" Disabled="@(!CanDeliver)" OnClick="_ => DeliverAsync()" />
+            <UiButton Text="إلغاء" IconCssClass="fa-solid fa-xmark" Variant="ButtonVariant.Secondary" Disabled="@_busy" OnClick="_ => CloseAsync()" />
+        </Footer>
+    </UiDocumentModal>
+}
+else
+{
+    <div class="oas-delivery-page ui-document-style" dir="rtl">
+        <UiDocumentPageHeader Title="التسوية والتسليم" IconCssClass="fa-solid fa-truck-fast">
+            <UiButton Text="@DeliveryActionText" IconCssClass="fa-solid fa-check" AdditionalCssClass="ui-document-primary" Loading="@_busy" Disabled="@(!CanDeliver)" OnClick="_ => DeliverAsync()" />
+        </UiDocumentPageHeader>
+        @SettlementContent
+    </div>
+}
+
+@code {
+    private RenderFragment SettlementContent => @<div>
+        @if (_loadedOrderId == OrderId)
+        {
+            <UiDeliverySettlementSurface Model="@_model" IsBusy="@(_busy || !_readyForDelivery)" ErrorText="@_loadError" SuccessText="@_successText"
+                SearchCurrenciesAsync="SearchCurrenciesAsync" SearchCashAccountsAsync="SearchCashAccountsAsync"
+                SearchBankAccountsAsync="SearchBankAccountsAsync" SearchSettlementAccountsAsync="SearchSettlementAccountsAsync"
+                OnDeliver="DeliverAsync" OnChanged="ModelChangedAsync" HideAction="true" />
+        }
+        else if (_busy)
+        {
+            <div class="oas-delivery-state" role="status">جارٍ تحميل بيانات التسليم...</div>
+        }
+        else
+        {
+            <div class="oas-delivery-state" role="alert">@(_loadError ?? "تعذر تحميل بيانات التسليم.")</div>
+            <UiButton Text="إعادة المحاولة" IconCssClass="fa-solid fa-rotate" OnClick="_ => LoadAsync()" />
+        }
+    </div>;
+}

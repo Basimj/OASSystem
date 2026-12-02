@@ -36,6 +36,16 @@ public sealed class SalesInvoiceBalanceService(
                 x.TargetSalesInvoiceId == invoice.Id &&
                 x.Status == CustomerCreditApplicationStatus.Active), cancellationToken);
 
+        return Calculate(invoice, postedReturns, allocationRows, creditRows);
+    }
+
+    // Shared calculation for the single invoice service and batched order tracking.
+    // Callers supply posted returns, non-reversed allocations and active credits.
+    public static SalesInvoiceBalance Calculate(SalesInvoice invoice,
+        IEnumerable<SalesReturn> postedReturns,
+        IEnumerable<PaymentAllocation> allocationRows,
+        IEnumerable<CustomerCreditApplication> creditRows)
+    {
         // Original invoice return already posted Cr AR; do NOT count it as a credit
         // application to this SAME invoice. Only cross-invoice applications enter here.
         var returnedBase = Math.Min(invoice.BaseTotalAmount,

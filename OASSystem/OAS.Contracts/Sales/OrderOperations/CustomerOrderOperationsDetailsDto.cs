@@ -17,4 +17,7 @@ public sealed record CustomerOrderOperationsDetailsDto(
     Guid? OpticalJobId,
     string? OpticalJobCode,
     IReadOnlyList<CustomerOrderLineOperationsDto> Lines,
-    IReadOnlyList<CustomerOrderOperationalTimelineItemDto> Timeline);
+    IReadOnlyList<CustomerOrderOperationalTimelineItemDto> Timeline)
+{
+    public CustomerOrderPaymentSummaryDto Payment { get; init; } = CustomerOrderPaymentSummaryDto.Empty;
+}

@@ -176,3 +176,178 @@
 }
 
 .oas-ordertrack__metric.is-selected {outline:2px solid var(--ot-blue)!important;outline-offset:-2px;}
+
+/* Document identity: compact toolbar, full-width filters, aligned list/details
+   headers and operational metrics at the bottom of the workspace. */
+.oas-ordertrack.ui-document-style {
+    --ot-blue:var(--doc-accent,#0752b4); --ot-blue-dark:var(--doc-accent,#0752b4);
+    --ot-text:var(--doc-text,#12233e); --ot-line:var(--doc-border,#c3d4eb);
+    --ot-surface:var(--doc-surface,#fff);
+    padding:6px 9px 10px;gap:7px;background:var(--ot-surface);
+}
+.oas-ordertrack .ui-document-page-header {padding:2px 0 4px;gap:8px;align-items:center}
+.oas-ordertrack .ui-document-page-header__actions {gap:6px}
+.oas-ordertrack .oas-ordertrack__search {flex:0 1 340px;min-width:180px}
+.oas-ordertrack .oas-ordertrack__button {min-width:72px;height:34px;border-radius:7px!important;background:var(--doc-neutral)!important;box-shadow:var(--doc-shadow);color:var(--doc-ink)!important}
+.oas-ordertrack .oas-ordertrack__button.is-primary {background:var(--doc-primary)!important;color:#fff!important;border-color:#0752b4!important}
+.oas-ordertrack .oas-ordertrack__button.is-primary i {color:#fff!important}
+.oas-ordertrack .oas-ordertrack__button.is-active {outline:1px solid var(--doc-accent)}
+.oas-ordertrack .oas-ordertrack__advanced {padding:0;border:0;border-radius:0;background:transparent;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:7px 9px}
+.oas-ordertrack .oas-ordertrack__advanced>div {min-width:0}
+.oas-ordertrack .oas-ordertrack__advanced label {font-size:12px;font-weight:650}
+.oas-ordertrack .oas-ordertrack__filter-foot {padding:0 3px;font-size:10px}
+.oas-ordertrack .oas-ordertrack__card-title {padding:4px 7px 0;min-height:26px}
+.oas-ordertrack .oas-ordertrack__workarea {grid-template-columns:minmax(0,1fr) minmax(250px,28%);gap:8px;align-items:start}
+.oas-ordertrack .oas-ordertrack__workarea.is-list-only {grid-template-columns:minmax(0,1fr)}
+.oas-ordertrack .oas-ordertrack__list-card,.oas-ordertrack .oas-ordertrack__details {border-radius:9px;box-shadow:var(--doc-shadow)}
+.oas-ordertrack .oas-ordertrack__table-wrap {padding:0;overflow-x:auto}
+.oas-ordertrack .oas-ordertrack__table {min-width:680px;font-size:12px}
+.oas-ordertrack .oas-ordertrack__table th {height:36px;box-sizing:border-box;padding:5px 6px;background:var(--doc-primary)!important;border-bottom:0;text-align:center;border-inline-end:1px solid #ffffff36;font-weight:750}
+.oas-ordertrack .oas-ordertrack__table td {padding:6px;border-inline-end:1px solid var(--ot-line);text-align:center;line-height:1.45}
+.oas-ordertrack .oas-ordertrack__table tbody tr:nth-child(even) {background:var(--doc-stripe)!important}
+.oas-ordertrack .oas-ordertrack__table tbody tr.is-selected {background:var(--doc-selected)!important}
+.oas-ordertrack .oas-ordertrack__updated {white-space:nowrap;font-size:10px;direction:ltr}
+.oas-ordertrack .oas-ordertrack__details-head {box-sizing:border-box;height:36px;min-height:36px;padding:0 9px;background:var(--doc-primary);border-bottom:0}
+.oas-ordertrack .oas-ordertrack__details-head>div {display:flex;align-items:center;gap:6px;min-width:0}
+.oas-ordertrack .oas-ordertrack__details-head h2 {margin:0;font-size:13px;white-space:nowrap}
+.oas-ordertrack .oas-ordertrack__details-head button {padding:2px 5px!important}
+.oas-ordertrack .oas-ordertrack__details-actions {padding:6px;gap:5px;border:0;border-bottom:1px solid var(--ot-line);background:var(--doc-panel)}
+.oas-ordertrack .oas-ordertrack__action {min-height:28px;padding:4px 6px!important;background:var(--doc-neutral)!important;color:var(--doc-ink)!important;box-shadow:var(--doc-shadow)!important}
+.oas-ordertrack .oas-ordertrack__action.is-primary {background:var(--doc-primary)!important;color:white!important;border-color:#0752b4!important;box-shadow:var(--doc-shadow)!important}
+.oas-ordertrack .oas-ordertrack__details-body {padding:6px;gap:6px}
+.oas-ordertrack .oas-ordertrack__details-body section {padding:6px 8px;border-radius:8px;background:var(--doc-panel);box-shadow:var(--doc-shadow)}
+.oas-ordertrack .oas-ordertrack__details-body h3 {margin-bottom:5px;padding-bottom:4px;border-bottom:1px solid var(--ot-line);color:var(--doc-ink)}
+.oas-ordertrack .oas-ordertrack__details-body dl {gap:4px}
+.oas-ordertrack .oas-ordertrack__detail-line {padding:5px 7px;background:var(--doc-stripe);border-radius:6px}
+.oas-ordertrack .oas-ordertrack__timeline {gap:7px}
+.oas-ordertrack .oas-ordertrack__pill.is-warning {background:#ffedc5;color:#854c00}
+.oas-ordertrack .oas-ordertrack__metrics {margin-top:1px;gap:6px;grid-template-columns:repeat(7,minmax(0,1fr))}
+.oas-ordertrack .oas-ordertrack__metric {height:62px!important;padding:7px 9px!important;border:0!important;border-radius:8px!important;color:#fff!important;box-shadow:var(--doc-raised)!important}
+.oas-ordertrack .oas-ordertrack__metric.is-all {background:var(--doc-primary)!important}
+.oas-ordertrack .oas-ordertrack__metric.is-today {background:linear-gradient(180deg,#0796b6,#005365)!important}
+.oas-ordertrack .oas-ordertrack__metric.is-stock {background:linear-gradient(180deg,#0876d9,#064180)!important}
+.oas-ordertrack .oas-ordertrack__metric.is-lab {background:linear-gradient(180deg,#c58c0a,#795000)!important}
+.oas-ordertrack .oas-ordertrack__metric.is-production {background:linear-gradient(180deg,#7843b9,#462076)!important}
+.oas-ordertrack .oas-ordertrack__metric.is-delivery {background:linear-gradient(180deg,#269a42,#09622c)!important}
+.oas-ordertrack .oas-ordertrack__metric.is-overdue {background:linear-gradient(180deg,#e33b42,#990d1a)!important}
+.oas-ordertrack .oas-ordertrack__metric .oas-ordertrack__metric-icon {color:#fff!important;background:#ffffff20;width:30px;height:30px}
+.oas-ordertrack .oas-ordertrack__metric .oas-ordertrack__metric-text :is(span,strong) {color:#fff!important}
+.oas-ordertrack .oas-ordertrack__metric .oas-ordertrack__metric-text strong {font-size:22px!important}
+.oas-ordertrack .oas-ordertrack__metric.is-selected {outline:2px solid #fff!important;outline-offset:-4px;box-shadow:0 0 0 2px var(--doc-accent)!important}
+@media(max-width:1100px) { .oas-ordertrack .oas-ordertrack__metrics {grid-template-columns:repeat(4,minmax(0,1fr))} }
+@media(max-width:800px) { .oas-ordertrack .oas-ordertrack__workarea {grid-template-columns:minmax(0,1fr)} .oas-ordertrack .oas-ordertrack__details {order:-1} }
+@media(max-width:520px) { .oas-ordertrack .oas-ordertrack__metrics {grid-template-columns:repeat(2,minmax(0,1fr))} .oas-ordertrack .oas-ordertrack__search {flex:1 1 100%} }
+
+
+/* Match the actual customer-order toolbar and extra fields, without a second
+   heading, filter chips, or a redundant list title. Scoped to tracking only. */
+.oas-shell .oas-main-inner .oas-ordertrack .oas-ordertrack__controls {
+    display:flex; flex-direction:column; flex:none; gap:6px; min-width:0;
+    width:100%; height:auto; padding:0; background:transparent;
+}
+.oas-shell .oas-main-inner .oas-ordertrack .oas-ordertrack__controls .oas-invoice-page-heading {
+    padding:3px 0 5px; gap:0; margin:0;
+}
+.oas-shell .oas-main-inner .oas-ordertrack .oas-ordertrack__controls .oas-invoice-page-heading__top {
+    align-items:center; justify-content:space-between; gap:8px; flex-direction:row; flex-wrap:nowrap;
+}
+.oas-shell .oas-main-inner .oas-ordertrack .oas-ordertrack__controls .invoice-main-toolbar {
+    flex:0 1 auto; justify-content:flex-start; gap:6px; flex-wrap:nowrap;
+}
+.oas-shell .oas-main-inner .oas-ordertrack .oas-ordertrack__controls .order-toolbar-search {
+    width:clamp(220px,26vw,360px); flex:0 1 auto; min-width:0;
+}
+.oas-shell .oas-main-inner .oas-ordertrack .oas-ordertrack__controls .invoice-extra-fields.oas-ordertrack__filter-row {
+    display:grid; grid-template-columns:minmax(100px,1.2fr) minmax(100px,1fr) minmax(77px,.8fr) minmax(110px,1fr) minmax(110px,1fr) minmax(78px,.8fr) minmax(87px,1fr) minmax(66px,.7fr) minmax(110px,1fr) minmax(87px,1fr) auto auto;
+    align-items:end; gap:5px; padding:6px; overflow-x:auto; scrollbar-width:thin;
+    min-width:0; max-width:100%;
+}
+.oas-shell .oas-main-inner .oas-ordertrack .oas-ordertrack__filter-row .invoice-extra-field {
+    min-width:0;
+}
+.oas-shell .oas-main-inner .oas-ordertrack .oas-ordertrack__filter-row :is(.ui-select,.ui-input-date,.ui-lookup) {
+    min-width:0; gap:3px;
+}
+.oas-shell .oas-main-inner .oas-ordertrack .oas-ordertrack__filter-row :is(.ui-text-label,.ui-lookup__label) {
+    font-size:11px!important; gap:3px; white-space:nowrap;
+}
+.oas-shell .oas-main-inner .oas-ordertrack .oas-ordertrack__filter-row :is(.ui-input-date__control,.ui-select__control,.ui-lookup__popover-trigger) {
+    height:32px; min-height:32px; padding-inline:4px; font-size:11px!important;
+}
+.oas-shell .oas-main-inner .oas-ordertrack .oas-ordertrack__filter-row .ui-lookup__popover-trigger {gap:3px;}
+.oas-shell .oas-main-inner .oas-ordertrack .oas-ordertrack__filter-row .ui-lookup__popover-value {font-size:11px; min-width:0;}
+.oas-shell .oas-main-inner .oas-ordertrack .oas-ordertrack__filter-row .oas-ordertrack__checkbox {
+    min-height:32px; gap:3px; font-size:11px; white-space:nowrap; margin:0;
+}
+.oas-shell .oas-main-inner .oas-ordertrack .oas-ordertrack__filter-row .oas-order-clear {
+    height:32px; min-height:32px; padding-inline:6px; font-size:11px; gap:4px;
+}
+.oas-ordertrack .oas-ordertrack__pager-update {white-space:nowrap;}
+@media(max-width:650px) {
+    .oas-shell .oas-main-inner .oas-ordertrack .oas-ordertrack__controls .oas-invoice-page-heading__top {flex-wrap:wrap; flex-direction:row;}
+    .oas-shell .oas-main-inner .oas-ordertrack .oas-ordertrack__controls .invoice-main-toolbar {flex:1 1 100%;}
+    .oas-shell .oas-main-inner .oas-ordertrack .oas-ordertrack__controls .order-toolbar-search {flex:1 1 150px; width:auto;}
+}
+
+/* Compact order-dashboard metric strip; same position as Orders, immediately
+   after the optional filter row. Do not affect other document pages. */
+.oas-ordertrack.ui-document-style .oas-ordertrack__metrics {flex:none; margin:0; gap:6px;}
+.oas-ordertrack.ui-document-style .oas-ordertrack__metric {height:56px!important; min-height:56px; padding:5px 7px!important;}
+.oas-ordertrack.ui-document-style .oas-ordertrack__metric .oas-ordertrack__metric-text strong {font-size:20px!important;}
+.oas-ordertrack.ui-document-style .oas-ordertrack__metric .oas-ordertrack__metric-text span {font-size:11px!important;}
+@media(max-width:650px) {
+    .oas-shell .oas-main-inner .oas-ordertrack .oas-ordertrack__controls .invoice-main-toolbar {flex-wrap:wrap;}
+    .oas-shell .oas-main-inner .oas-ordertrack .oas-ordertrack__controls .oas-invoice-page-heading__title {order:0;}
+}
+
+/* Order tracking status badges. */
+.oas-ordertrack .oas-ordertrack__table tbody tr {cursor:pointer;}
+.oas-ordertrack .oas-ordertrack__table tbody tr:hover {background:var(--doc-selected)!important;}
+.oas-ordertrack .oas-ordertrack__status {display:inline-flex;align-items:center;justify-content:center;padding:4px 7px;border-radius:5px;font-size:11px;font-weight:750;line-height:1.35;color:#fff!important;white-space:nowrap;}
+.oas-ordertrack .oas-ordertrack__status.is-ready,.oas-ordertrack .oas-ordertrack__status.is-paid {background:#146b35;}
+.oas-ordertrack .oas-ordertrack__status.is-awaiting,.oas-ordertrack .oas-ordertrack__status.is-partial {background:#96520a;}
+.oas-ordertrack .oas-ordertrack__status.is-partial-stock {background:#a15d08;}
+.oas-ordertrack .oas-ordertrack__status.is-lab-ready {background:#826000;}
+.oas-ordertrack .oas-ordertrack__status.is-production {background:#5d368f;}
+.oas-ordertrack .oas-ordertrack__status.is-cancelled,.oas-ordertrack .oas-ordertrack__status.is-unpaid {background:#a51f2b;}
+.oas-ordertrack .oas-ordertrack__status.is-draft,.oas-ordertrack .oas-ordertrack__status.is-no-invoice {background:#475569;}
+.oas-ordertrack .oas-ordertrack__status.is-confirmed {background:#064b99;}
+/* Compact, consistent badges for supply lines and lab references. */
+.oas-ordertrack .oas-ordertrack__status.is-success {background:#146b35;}
+.oas-ordertrack .oas-ordertrack__status.is-danger {background:#a51f2b;}
+.oas-ordertrack .oas-ordertrack__status.is-info {background:#064b99;}
+.oas-ordertrack .oas-ordertrack__status.is-warning {background:#96520a;}
+.oas-ordertrack .oas-ordertrack__status.is-neutral {background:#475569;}
+.oas-ordertrack .oas-ordertrack__table .oas-ordertrack__status.is-no-invoice {font-size:9px;padding:3px 4px;white-space:nowrap;}
+.oas-ordertrack .oas-ordertrack__table .oas-ordertrack__shortage-count {font-size:10px;color:#a51f2b;font-weight:650;margin-top:1px;}
+/* Two summary fields per row, without squeezing or hiding long values. */
+.oas-ordertrack .oas-ordertrack__details-body {padding:4px;gap:4px;}
+.oas-ordertrack .oas-ordertrack__details-body section {padding:5px 6px;border-radius:6px;}
+.oas-ordertrack .oas-ordertrack__details-body h3 {font-size:11px;margin:0 0 3px;padding-bottom:3px;}
+.oas-ordertrack .oas-ordertrack__details-body .oas-ordertrack__summary-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;align-items:stretch;}
+.oas-ordertrack .oas-ordertrack__summary-grid>div {min-width:0;display:flex;flex-direction:column;gap:2px;padding:3px 4px;border-radius:4px;background:var(--doc-stripe);}
+.oas-ordertrack .oas-ordertrack__summary-grid dt {font-size:10px;line-height:1.25;}
+.oas-ordertrack .oas-ordertrack__summary-grid dd {font-size:11px;line-height:1.35;min-width:0;overflow-wrap:anywhere;}
+.oas-ordertrack .oas-ordertrack__details .oas-ordertrack__status {font-size:10px;padding:2px 5px;line-height:1.3;border-radius:4px;}
+.oas-ordertrack .oas-ordertrack__summary-grid .oas-ordertrack__status {max-width:100%;white-space:normal;text-align:center;}
+.oas-ordertrack .oas-ordertrack__details-actions {padding:4px;gap:4px;}
+.oas-ordertrack .oas-ordertrack__details-actions .oas-ordertrack__action {min-height:24px;padding:3px 5px!important;font-size:10px!important;}
+.oas-ordertrack .oas-ordertrack__line {padding:4px 0;}
+.oas-ordertrack .oas-ordertrack__line-title {gap:4px;line-height:1.35;}
+.oas-ordertrack .oas-ordertrack__product-text {min-width:0;overflow-wrap:anywhere;}
+.oas-ordertrack .oas-ordertrack__line-title .oas-ordertrack__status {flex-shrink:0;}
+.oas-ordertrack .oas-ordertrack__line-quantities {display:flex;flex-wrap:wrap;gap:2px 5px;margin-top:3px;font-size:10px;color:var(--ot-muted);line-height:1.3;}
+.oas-ordertrack .oas-ordertrack__line-quantities>span {white-space:nowrap;}
+.oas-ordertrack .oas-ordertrack__line-quantities bdi {font-weight:650;color:var(--ot-text);}
+.oas-ordertrack .oas-ordertrack__line-quantities .is-shortage,.oas-ordertrack .oas-ordertrack__line-quantities .is-shortage bdi {color:#a51f2b;font-weight:700;}
+.oas-ordertrack .oas-ordertrack__line small {margin-top:2px;line-height:1.35;}
+.oas-ordertrack .oas-ordertrack__detail-line {padding:3px 5px;font-size:10px;line-height:1.4;}
+.oas-ordertrack .oas-ordertrack__lab-detail {display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;}
+.oas-ordertrack .oas-ordertrack__timeline {gap:4px;}
+.oas-ordertrack .oas-ordertrack__timeline>div {gap:1px;}
+.oas-ordertrack .oas-ordertrack__timeline strong {font-size:10px;line-height:1.3;}
+.oas-ordertrack .oas-ordertrack__timeline small {font-size:10px;line-height:1.3;}
+.oas-ordertrack .oas-ordertrack__timeline p {margin:0;font-size:10px;}
+@media(min-width:801px) {
+    .oas-ordertrack .oas-ordertrack__workarea:not(.is-list-only) {grid-template-columns:minmax(0,1fr) minmax(250px,25%);gap:6px;}
+}

@@ -89,10 +89,28 @@ public static class SalesWorkflowUiMapper
     }
 
     public static UiOrderOperationsRowModel ToUi(CustomerOrderOperationsItemDto x) => new(
-        x.CustomerOrderId,x.OrderCode,x.OrderDate.ToString("yyyy-MM-dd"),x.RequiredDate?.ToString("yyyy-MM-dd"),x.CustomerCode,x.CustomerName,x.Mobile,x.ItemsSummary,x.TotalLines,x.AvailableLines,x.ShortageLines,x.SupplySummary.SummaryText ?? SupplySummary(x.SupplySummary),OrderStatus(x.OperationalStatus),StatusCss(x.OperationalStatus.ToString()),x.RequiresProduction,x.OpticalJobCode,x.Technician,x.LastUpdatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
+        x.CustomerOrderId,x.OrderCode,x.OrderDate.ToString("yyyy-MM-dd"),x.RequiredDate?.ToString("yyyy-MM-dd"),x.CustomerCode,x.CustomerName,x.Mobile,x.ItemsSummary,x.TotalLines,x.AvailableLines,x.ShortageLines,x.SupplySummary.SummaryText ?? SupplySummary(x.SupplySummary),OrderStatus(x.OperationalStatus),StatusCss(x.OperationalStatus.ToString()),x.RequiresProduction,x.OpticalJobCode,x.Technician,x.LastUpdatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"))
+        { StatusKey = x.OperationalStatus.ToString(), PaymentText = PaymentText(x.PaymentStatus), PaymentCss = PaymentCss(x.PaymentStatus) };
+
+    private static string PaymentText(CustomerOrderPaymentStatus status) => status switch
+    {
+        CustomerOrderPaymentStatus.Paid => "مسدد بالكامل",
+        CustomerOrderPaymentStatus.PartiallyPaid => "مسدد جزئيًا",
+        CustomerOrderPaymentStatus.Unpaid => "غير مسدد",
+        _ => "لا توجد فاتورة مرحلة"
+    };
+    private static string PaymentCss(CustomerOrderPaymentStatus status) => status switch
+    {
+        CustomerOrderPaymentStatus.Paid => "is-paid",
+        CustomerOrderPaymentStatus.PartiallyPaid => "is-partial",
+        CustomerOrderPaymentStatus.Unpaid => "is-unpaid",
+        _ => "is-no-invoice"
+    };
 
     public static UiOrderOperationsDetailsModel ToUi(CustomerOrderOperationsDetailsDto x) => new()
     {
+        PaymentText=PaymentText(x.Payment.Status), PaymentCss=PaymentCss(x.Payment.Status),
+        PaymentCurrencies=x.Payment.Currencies.Select(c=>new UiOrderPaymentCurrencyModel(c.CurrencyCode,c.DecimalPlaces,c.Total,c.Settled,c.Remaining)).ToArray(),
         OrderId=x.CustomerOrderId, OrderCode=x.OrderCode, CustomerText=$"{x.CustomerCode} - {x.CustomerName}", Mobile=x.Mobile,
         StatusText=OrderStatus(x.Status), StatusKey=x.Status.ToString(), RequiredDate=x.RequiredDate?.ToString("yyyy-MM-dd"), Notes=x.Notes,
         SupplyText=x.SupplySummary.SummaryText ?? SupplySummary(x.SupplySummary), JobId=x.OpticalJobId, JobCode=x.OpticalJobCode,

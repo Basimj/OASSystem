@@ -22,4 +22,7 @@ public sealed record CustomerOrderOperationsItemDto(
     string? OpticalJobCode,
     Guid? TechnicianId,
     string? Technician,
-    DateTimeOffset LastUpdatedAt);
+    DateTimeOffset LastUpdatedAt)
+{
+    public CustomerOrderPaymentStatus PaymentStatus { get; init; }
+}

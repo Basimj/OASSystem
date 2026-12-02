@@ -7,6 +7,7 @@ using OAS.Client.Services.Http;
 using OAS.Contracts.Accounting.Enums;
 using OAS.Contracts.Common.Pagination;
 using OAS.Contracts.Sales.Checkout;
+using OAS.Contracts.Sales.Enums;
 using OAS.UiLib.Core.Models;
 using OAS.UiLib.Core.Models.Sales;
 using OAS.UiLib.Services.Feedback;
@@ -22,6 +23,16 @@ public partial class DeliverySettlementPage : ComponentBase
     [Inject] private IApiFeedbackService ApiFeedback { get; set; } = default!;
 
     [Parameter] public Guid OrderId { get; set; }
+    [Parameter] public bool Embedded { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnDelivered { get; set; }
+    private bool _readyForDelivery;
+    private string? _loadError;
+    private string? _successText;
+    private bool CanDeliver => !_busy && _loadedOrderId == OrderId && _readyForDelivery;
+    private string DeliveryActionText => _model.PaymentPlan == "AccountCredit" || _model.Outstanding <= 0m
+        ? "تأكيد التسليم" : "تحصيل المتبقي وتسليم الطلب";
+    private Task CloseAsync() => _busy ? Task.CompletedTask : OnClose.InvokeAsync();
 
     private UiDeliverySettlementModel _model = new();
     private bool _busy;
@@ -38,12 +49,16 @@ public partial class DeliverySettlementPage : ComponentBase
     private async Task LoadAsync()
     {
         _busy = true;
+        _readyForDelivery = false;
+        _loadedOrderId = null;
+        _loadError = null;
         try
         {
             var context = await Checkout.GetCheckoutContextAsync(OrderId);
             if (context is null)
             {
-                Snackbar.Error("تعذر تحميل بيانات التسليم.");
+                _loadError = "تعذر تحميل بيانات التسليم.";
+                Snackbar.Error(_loadError);
                 return;
             }
             _orderCurrencyId = context.Order.CurrencyId;
@@ -62,20 +77,24 @@ public partial class DeliverySettlementPage : ComponentBase
                 PaymentPlan = context.Order.PaymentPlan.ToString(),
                 RowVersion = context.Order.RowVersion
             };
-            if (_model.Outstanding > 0m && _model.PaymentPlan != "AccountCredit")
+            _readyForDelivery = context.Order.Status == CustomerOrderStatus.ReadyForDelivery && context.SalesInvoiceId.HasValue;
+            if (!_readyForDelivery && context.Order.Status != CustomerOrderStatus.Completed)
+                _loadError = "يجب أن يكون الطلب جاهزًا للتسليم وأن توجد فاتورة مرتبطة به.";
+            if (_readyForDelivery && _model.Outstanding > 0m && _model.PaymentPlan != "AccountCredit")
                 _model.PaymentLines.Add(NewPayment(_model.Outstanding));
             _loadedOrderId = OrderId;
             _idempotencyKey = Guid.NewGuid().ToString("N");
         }
-        catch (ApiClientException ex) { ApiFeedback.Show(ex.Error); }
-        catch { ApiFeedback.ShowUnexpected(); }
+        catch (ApiClientException ex) { _loadError = "تعذر تحميل بيانات التسليم."; ApiFeedback.Show(ex.Error); }
+        catch { _loadError = "تعذر تحميل بيانات التسليم."; ApiFeedback.ShowUnexpected(); }
         finally { _busy = false; }
     }
 
     private async Task DeliverAsync()
     {
-        if (_busy) return;
+        if (!CanDeliver) return;
         _busy = true;
+        var delivered = false;
         try
         {
             if (!TryBuildPayments(out var payments, out var paymentError))
@@ -95,12 +114,15 @@ public partial class DeliverySettlementPage : ComponentBase
             var result = call.Value;
             var successMessage = result is null ? "تم التسليم بنجاح." : $"تم تسليم الطلب {result.OrderCode} بنجاح.";
             Snackbar.Success(successMessage);
-            _idempotencyKey = Guid.NewGuid().ToString("N");
-            await LoadAsync();
+            _readyForDelivery = false;
+            _successText = successMessage;
+            delivered = true;
+            if (!Embedded) await LoadAsync();
         }
         catch (ApiClientException ex) { ApiFeedback.Show(ex.Error); }
         catch { ApiFeedback.ShowUnexpected(); }
         finally { _busy = false; }
+        if (delivered && Embedded) await OnDelivered.InvokeAsync();
     }
 
     private bool TryBuildPayments(

@@ -23,7 +23,7 @@ public sealed class CustomerOrderOperationsClientService(OasApiClient api) : ICu
             $"pageSize={Math.Clamp(r.PageSize,1,PageRequest.MaximumPageSize)}"
         };
         Add(q,"search",r.Search); Add(q,"orderDateFrom",r.OrderDateFrom?.ToString("yyyy-MM-dd")); Add(q,"orderDateTo",r.OrderDateTo?.ToString("yyyy-MM-dd"));
-        Add(q,"status",r.Status?.ToString()); Add(q,"productType",r.ProductType?.ToString()); Add(q,"warehouseId",r.WarehouseId?.ToString());
+        Add(q,"status",r.Status?.ToString()); Add(q,"paymentStatus",r.PaymentStatus?.ToString()); Add(q,"productType",r.ProductType?.ToString()); Add(q,"warehouseId",r.WarehouseId?.ToString());
         Add(q,"requiresProduction",r.RequiresProduction?.ToString().ToLowerInvariant()); Add(q,"availability",r.Availability?.ToString());
         Add(q,"requiredDate",r.RequiredDate?.ToString("yyyy-MM-dd")); if(r.OverdueOnly) Add(q,"overdueOnly","true"); Add(q,"technicianId",r.TechnicianId?.ToString());
         Add(q,"sortBy",r.SortBy); Add(q,"sortDirection",r.SortDirection.ToString());

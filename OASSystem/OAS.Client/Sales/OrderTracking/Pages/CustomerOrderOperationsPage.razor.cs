@@ -32,6 +32,8 @@ public partial class CustomerOrderOperationsPage : ComponentBase
     private IReadOnlyList<UiOrderOperationsRowModel> _rows = [];
     private UiOrderOperationsDetailsModel? _selected;
     private bool _initialLoaded;
+    private Guid? _deliveryOrderId;
+    private bool _detailsClosed;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -40,9 +42,9 @@ public partial class CustomerOrderOperationsPage : ComponentBase
             _initialLoaded = true;
             await LoadAsync(resetPage: false);
         }
-        if (OrderId.HasValue && (_selected?.OrderId != OrderId.Value))
+        if (OrderId.HasValue && !_detailsClosed && (_selected?.OrderId != OrderId.Value))
             await OpenOrderIdAsync(OrderId.Value);
-        else if (!OrderId.HasValue && _selected is null && State.Selected is not null)
+        else if (!OrderId.HasValue && !_detailsClosed && _selected is null && State.Selected is not null)
             _selected = SalesWorkflowUiMapper.ToUi(State.Selected);
     }
 
@@ -63,11 +65,13 @@ public partial class CustomerOrderOperationsPage : ComponentBase
 
             // Keep the selected order if it remains visible; otherwise show the
             // first result in the compact details panel. Deep links take priority.
-            if (!OrderId.HasValue)
+            if (!OrderId.HasValue && !_detailsClosed)
             {
                 if (_selected is null && State.Selected is not null)
                     _selected = SalesWorkflowUiMapper.ToUi(State.Selected);
-                if (_selected is null || !State.Page.Items.Any(x => x.CustomerOrderId == _selected.OrderId))
+                if (_selected is not null && State.Page.Items.Any(x => x.CustomerOrderId == _selected.OrderId))
+                    await OpenOrderIdAsync(_selected.OrderId);
+                else
                 {
                     _selected = null;
                     State.Selected = null;
@@ -75,6 +79,8 @@ public partial class CustomerOrderOperationsPage : ComponentBase
                         await OpenOrderIdAsync(State.Page.Items[0].CustomerOrderId);
                 }
             }
+            else if (OrderId.HasValue && !_detailsClosed && _selected?.OrderId == OrderId.Value)
+                await OpenOrderIdAsync(OrderId.Value);
         }
         catch (ApiClientException ex)
         {
@@ -97,6 +103,7 @@ public partial class CustomerOrderOperationsPage : ComponentBase
         OrderDateFrom = _filter.OrderDateFrom,
         OrderDateTo = _filter.OrderDateTo,
         Status = Enum.TryParse<CustomerOrderStatus>(_filter.Status, out var status) ? status : null,
+        PaymentStatus = Enum.TryParse<CustomerOrderPaymentStatus>(_filter.PaymentStatus, out var paymentStatus) ? paymentStatus : null,
         ProductType = Enum.TryParse<SalesLineType>(_filter.ProductType, out var productType) ? productType : null,
         WarehouseId = ParseGuid(_filter.WarehouseId),
         RequiresProduction = bool.TryParse(_filter.RequiresProduction, out var production) ? production : null,
@@ -110,6 +117,7 @@ public partial class CustomerOrderOperationsPage : ComponentBase
 
     private static IReadOnlyList<UiWorkflowMetric> BuildMetrics(CustomerOrderOperationsSummaryDto? s) => s is null ? [] :
     [
+        new("all","كل الطلبات",s.Total,"fa-solid fa-layer-group"),
         new("today","طلبات اليوم",s.TodayOrders,"fa-solid fa-calendar-day"),
         new("AwaitingStock","بانتظار مخزون",s.AwaitingStock,"fa-solid fa-box-open","is-warning"),
         new("ReadyForProduction","جاهزة للمعمل",s.ReadyForProduction,"fa-solid fa-flask","is-info"),
@@ -119,7 +127,7 @@ public partial class CustomerOrderOperationsPage : ComponentBase
     ];
 
     private Task ApplyFiltersAsync() => LoadAsync(resetPage: true);
-    private async Task ClearFiltersAsync(){_filter.ActiveMetric=null;_filter.Search=null;_filter.OrderDateFrom=null;_filter.OrderDateTo=null;_filter.Status="";_filter.ProductType="";_filter.WarehouseId="";_filter.WarehouseDisplay=null;_filter.RequiresProduction="";_filter.Availability="";_filter.RequiredDate=null;_filter.TechnicianId="";_filter.TechnicianDisplay=null;_filter.OverdueOnly=false;await LoadAsync(true);}
+    private async Task ClearFiltersAsync(){_filter.ActiveMetric=null;_filter.Search=null;_filter.OrderDateFrom=null;_filter.OrderDateTo=null;_filter.Status="";_filter.PaymentStatus="";_filter.ProductType="";_filter.WarehouseId="";_filter.WarehouseDisplay=null;_filter.RequiresProduction="";_filter.Availability="";_filter.RequiredDate=null;_filter.TechnicianId="";_filter.TechnicianDisplay=null;_filter.OverdueOnly=false;await LoadAsync(true);}
     private async Task TabSelectedAsync(string key)
     {
         _filter.ActiveMetric = null;
@@ -137,7 +145,8 @@ public partial class CustomerOrderOperationsPage : ComponentBase
         _filter.OrderDateFrom = null;
         _filter.OrderDateTo = null;
         _filter.OverdueOnly = key == "overdue";
-        _filter.Status = key is "today" or "overdue" ? "" : key;
+        _filter.Status = key is "all" or "today" or "overdue" ? "" : key;
+        if (key == "all") _filter.Availability = "";
         if (key == "today")
         {
             var today = DateOnly.FromDateTime(DateTime.Today);
@@ -156,7 +165,7 @@ public partial class CustomerOrderOperationsPage : ComponentBase
 
     private async Task PreviousAsync(){if(State.Page.HasPreviousPage){State.Query=BuildQuery(State.Page.PageNumber-1);await LoadAsync();}}
     private async Task NextAsync(){if(State.Page.HasNextPage){State.Query=BuildQuery(State.Page.PageNumber+1);await LoadAsync();}}
-    private Task OpenAsync(UiOrderOperationsRowModel row)=>OpenOrderIdAsync(row.Id);
+    private Task OpenAsync(UiOrderOperationsRowModel row){_detailsClosed=false;return OpenOrderIdAsync(row.Id);}
     private async Task OpenOrderIdAsync(Guid id)
     {
         State.IsBusy=true;
@@ -164,7 +173,7 @@ public partial class CustomerOrderOperationsPage : ComponentBase
         catch(ApiClientException ex){ApiFeedback.Show(ex.Error);}
         finally{State.IsBusy=false;}
     }
-    private Task CloseDetailsAsync(){State.Selected=null;_selected=null;return Task.CompletedTask;}
+    private Task CloseDetailsAsync(){_detailsClosed=true;State.Selected=null;_selected=null;return Task.CompletedTask;}
     private Task OpenCustomerOrderAsync(Guid id)
     {
         Navigation.NavigateTo($"/sales/customer-orders?orderId={id:D}");
@@ -176,10 +185,21 @@ public partial class CustomerOrderOperationsPage : ComponentBase
 
     private Task OpenDeliveryAsync(Guid orderId)
     {
-        State.Selected = null;
-        _selected = null;
-        Navigation.NavigateTo($"/sales/delivery/{orderId:D}");
+        if (_selected?.OrderId == orderId && _selected.StatusKey == "ReadyForDelivery")
+            _deliveryOrderId = orderId;
         return Task.CompletedTask;
+    }
+
+    private Task CloseDeliveryAsync()
+    {
+        _deliveryOrderId = null;
+        return Task.CompletedTask;
+    }
+
+    private async Task DeliveryCompletedAsync()
+    {
+        _deliveryOrderId = null;
+        await LoadAsync();
     }
 
     private static Guid? ParseGuid(string? v) => Guid.TryParse(v, out var id) ? id : null;

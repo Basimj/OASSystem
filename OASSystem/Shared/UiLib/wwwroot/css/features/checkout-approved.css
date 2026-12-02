@@ -97,3 +97,35 @@
 .oas-checkout-payment-confirmed{color:var(--oas-color-success,#157449);font-size:11px;font-weight:700}
 .oas-checkout-open-order{flex-basis:100%;max-width:280px}
 @media(max-width:760px){.oas-checkout-heading__title{order:0}.oas-checkout-tabs{order:1;flex-basis:100%}.oas-checkout-open-order{max-width:none}}
+
+/* Delivery: reuse the same document modal and payment editor as other flows.
+   No delivery quantities/receiver fields: the existing endpoint settles and
+   completes the whole order. All displayed amounts are in order currency. */
+.oas-delivery-page {padding:8px;min-width:0;display:grid;gap:8px}
+.oas-delivery-settlement {display:grid;gap:9px;min-width:0;color:var(--doc-text)}
+.oas-delivery-meta {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;align-items:stretch}
+.oas-delivery-meta>div {display:grid;gap:4px;padding:5px 8px;border-inline-end:1px solid var(--doc-border);min-width:0;text-align:center}
+.oas-delivery-meta>div:last-child {border:0}
+.oas-delivery-meta span {font-size:12px;color:var(--doc-text)}
+.oas-delivery-meta strong {font-size:14px;color:var(--doc-ink);overflow-wrap:anywhere}
+.oas-delivery-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.oas-delivery-metrics>div {display:grid;gap:6px;min-width:0;padding:9px 8px;border-radius:8px;background:var(--doc-primary);box-shadow:var(--doc-raised);color:#fff;text-align:center}
+.oas-delivery-metrics>div.is-paid {background:linear-gradient(180deg,#2ea642,#146b24)}
+.oas-delivery-metrics>div.is-advance {background:linear-gradient(180deg,#0796b6,#005365)}
+.oas-delivery-metrics>div.is-due {background:linear-gradient(180deg,#df3540,#a10b19)}
+.oas-delivery-metrics>div :is(span,strong,i) {color:#fff!important;-webkit-text-fill-color:#fff!important}
+.oas-delivery-metrics span {font-size:12px;font-weight:650}
+.oas-delivery-metrics strong {font-size:17px;font-weight:800;overflow-wrap:anywhere}
+.oas-delivery-state {padding:10px;border:1px solid var(--doc-border);border-radius:8px;background:var(--doc-panel);color:var(--doc-text);font-size:12px}
+.oas-delivery-state.is-error {color:#a51b26;background:#fff0f1;border-color:#e6a8ae}
+.oas-delivery-state.is-success {color:#126b32;background:#e8f7eb;border-color:#acd5b8}
+.oas-delivery-settlement .ui-sales-payment-lines {margin:0;gap:7px}
+.oas-delivery-settlement .ui-sales-payment-lines__header {margin:0;gap:6px}
+.oas-delivery-settlement .ui-sales-payment-lines__header div>span {display:none}
+.oas-delivery-settlement .ui-sales-payment-line {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:8px;border:1px solid var(--doc-border);background:var(--doc-surface);border-radius:8px;min-width:0}
+.oas-delivery-settlement .ui-sales-payment-line>* {min-width:0}
+.oas-delivery-settlement .oas-checkout-payment-confirm {display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.oas-delivery-settlement .ui-sales-payment-lines__header .ui-button {background:var(--doc-primary)!important;color:#fff!important;border-color:#0752b4!important}
+.oas-delivery-settlement .ui-sales-payment-lines__header .ui-button :is(i,span) {color:#fff!important}
+@media(max-width:650px) { .oas-delivery-meta,.oas-delivery-metrics,.oas-delivery-settlement .ui-sales-payment-line {grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media(max-width:400px) { .oas-delivery-settlement .ui-sales-payment-line {grid-template-columns:minmax(0,1fr)} }

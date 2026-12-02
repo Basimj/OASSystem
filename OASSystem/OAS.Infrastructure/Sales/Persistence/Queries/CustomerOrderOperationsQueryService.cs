@@ -1,6 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using OAS.Application.Common.Exceptions;
 using OAS.Application.Sales.Abstractions;
+using OAS.Application.Sales.Services;
+using OAS.Domain.Accounting.Enums;
+using DomainInvoiceStatus = OAS.Domain.Sales.Enums.SalesInvoiceStatus;
+using DomainReturnStatus = OAS.Domain.Sales.Enums.SalesReturnStatus;
+using DomainCreditStatus = OAS.Domain.Sales.Enums.CustomerCreditApplicationStatus;
 using OAS.Contracts.Common.Pagination;
 using OAS.Contracts.Sales.CustomerOrders;
 using OAS.Contracts.Sales.Enums;
@@ -25,7 +30,7 @@ namespace OAS.Infrastructure.Sales.Persistence.Queries;
 /// <summary>
 /// Read model for customer-order operations. It projects the authoritative order,
 /// stock-reservation, CustomerDemand, PO/receipt and OpticalJob documents without
-/// introducing a tracking table or exposing finance fields.
+/// introducing a tracking table. Financial status is derived from posted invoices.
 /// </summary>
 public sealed class CustomerOrderOperationsQueryService(
     OasDbContext db,
@@ -55,7 +60,8 @@ public sealed class CustomerOrderOperationsQueryService(
         var page = request.ToPageRequest().Normalize();
         var today = DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
         var query = BuildBaseQuery(request, today);
-        query = ApplySort(query, request.SortBy, request.SortDirection);
+        var (filteredQuery, filteredPayments) = await ApplyPaymentFilterAsync(query, request.PaymentStatus, cancellationToken);
+        query = ApplySort(filteredQuery, request.SortBy, request.SortDirection);
 
         var total = await query.LongCountAsync(cancellationToken);
         var rows = await query
@@ -64,6 +70,7 @@ public sealed class CustomerOrderOperationsQueryService(
             .ToListAsync(cancellationToken);
 
         var orderIds = rows.Select(x => x.CustomerOrderId).ToArray();
+        var payments = filteredPayments ?? await BuildPaymentSummariesAsync(orderIds, cancellationToken);
         var itemsByOrder = await BuildItemsSummaryAsync(orderIds, cancellationToken);
         var supplyByOrder = await BuildSupplySummariesAsync(orderIds, today, cancellationToken);
 
@@ -89,7 +96,8 @@ public sealed class CustomerOrderOperationsQueryService(
                 x.OpticalJobCode,
                 x.TechnicianId,
                 x.TechnicianName,
-                x.LastUpdatedAt)).ToArray(),
+                x.LastUpdatedAt)
+                { PaymentStatus = GetPayment(payments, x.CustomerOrderId).Status }).ToArray(),
             PageNumber = page.PageNumber,
             PageSize = page.PageSize,
             TotalCount = total
@@ -112,6 +120,8 @@ public sealed class CustomerOrderOperationsQueryService(
             OrderDateTo = null
         };
         var query = BuildBaseQuery(baseRequest, today);
+        var (filteredQuery, _) = await ApplyPaymentFilterAsync(query, request.PaymentStatus, cancellationToken);
+        query = filteredQuery;
 
         var total = await query.CountAsync(cancellationToken);
         var todayOrders = await query.CountAsync(x => x.OrderDate == today, cancellationToken);
@@ -154,6 +164,7 @@ public sealed class CustomerOrderOperationsQueryService(
         var supply = (await BuildSupplySummariesAsync([customerOrderId], today, cancellationToken))
             .GetValueOrDefault(customerOrderId) ?? EmptySupplySummary();
         var timeline = await BuildTimelineAsync(order.Order, cancellationToken);
+        var payments = await BuildPaymentSummariesAsync([customerOrderId], cancellationToken);
 
         return new CustomerOrderOperationsDetailsDto(
             order.Order.Id,
@@ -170,7 +181,63 @@ public sealed class CustomerOrderOperationsQueryService(
             opticalJob?.Id,
             opticalJob?.JobCode,
             lines,
-            timeline);
+            timeline)
+        { Payment = GetPayment(payments, customerOrderId) };
+    }
+
+    private static CustomerOrderPaymentSummaryDto GetPayment(
+        Dictionary<Guid, CustomerOrderPaymentSummaryDto> payments, Guid orderId)
+        => payments.GetValueOrDefault(orderId) ?? CustomerOrderPaymentSummaryDto.Empty;
+
+    private async Task<(IQueryable<OrderRow> Query, Dictionary<Guid, CustomerOrderPaymentSummaryDto>? Payments)> ApplyPaymentFilterAsync(
+        IQueryable<OrderRow> query, CustomerOrderPaymentStatus? status, CancellationToken ct)
+    {
+        if (!status.HasValue) return (query, null);
+        // Filter the full matching result set before Count/Skip/Take, not just the current page.
+        var ids = await query.Select(x => x.CustomerOrderId).ToArrayAsync(ct);
+        var payments = await BuildPaymentSummariesAsync(ids, ct);
+        var matching = ids.Where(id => GetPayment(payments, id).Status == status.Value).ToArray();
+        return (query.Where(x => matching.Contains(x.CustomerOrderId)), payments);
+    }
+
+    private async Task<Dictionary<Guid, CustomerOrderPaymentSummaryDto>> BuildPaymentSummariesAsync(Guid[] orderIds, CancellationToken ct)
+    {
+        var result = new Dictionary<Guid, CustomerOrderPaymentSummaryDto>();
+        // Batch document reads; no per-row API calls or per-invoice database round trips.
+        foreach (var batch in orderIds.Distinct().Chunk(500))
+        {
+            var invoices = await db.Set<SalesInvoice>().AsNoTracking()
+                .Where(i => i.CustomerOrderId.HasValue && batch.Contains(i.CustomerOrderId.Value)
+                    && i.Status == DomainInvoiceStatus.Posted).ToListAsync(ct);
+            if (invoices.Count == 0) continue;
+            var invoiceIds = invoices.Select(i => i.Id).ToArray();
+            var returns = (await db.Set<SalesReturn>().AsNoTracking()
+                .Where(r => invoiceIds.Contains(r.SalesInvoiceId) && r.Status == DomainReturnStatus.Posted)
+                .ToListAsync(ct)).ToLookup(r => r.SalesInvoiceId);
+            var allocations = (await db.Set<PaymentAllocation>().AsNoTracking()
+                .Where(a => invoiceIds.Contains(a.TargetDocumentId) && a.TargetDocumentType == AllocationTargetDocumentType.SalesInvoice
+                    && a.ReversedAtUtc == null).ToListAsync(ct)).ToLookup(a => a.TargetDocumentId);
+            var credits = (await db.Set<CustomerCreditApplication>().AsNoTracking()
+                .Where(c => c.TargetSalesInvoiceId.HasValue && invoiceIds.Contains(c.TargetSalesInvoiceId.Value)
+                    && c.Status == DomainCreditStatus.Active).ToListAsync(ct)).ToLookup(c => c.TargetSalesInvoiceId!.Value);
+            foreach (var order in invoices.GroupBy(i => i.CustomerOrderId!.Value))
+            {
+                var currencies = order.Select(i => new
+                    {
+                        Invoice = i,
+                        Balance = SalesInvoiceBalanceService.Calculate(i, returns[i.Id], allocations[i.Id], credits[i.Id])
+                    })
+                    .GroupBy(x => x.Invoice.CurrencyCodeSnapshot)
+                    .Select(g => new CustomerOrderPaymentCurrencyDto(g.Key,
+                        g.Max(x => x.Invoice.CurrencyDecimalPlacesSnapshot),
+                        g.Sum(x => x.Balance.NetInvoiceAmount),
+                        g.Sum(x => x.Balance.NetInvoiceAmount - x.Balance.OutstandingAmount),
+                        g.Sum(x => x.Balance.OutstandingAmount)))
+                    .OrderBy(x => x.CurrencyCode).ToArray();
+                result[order.Key] = CustomerOrderPaymentSummaryDto.FromCurrencies(currencies);
+            }
+        }
+        return result;
     }
 
     private IQueryable<OrderRow> BuildBaseQuery(CustomerOrderOperationsQueryRequest request, DateOnly today)

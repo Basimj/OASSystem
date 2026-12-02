@@ -30,3 +30,10 @@
                                   OnNext="NextAsync"
                                   OnPageSizeChanged="PageSizeChangedAsync" />
 
+
+
+@if (_deliveryOrderId is Guid deliveryId)
+{
+    <OAS.Client.Sales.Checkout.Pages.DeliverySettlementPage @key="deliveryId" OrderId="@deliveryId" Embedded="true"
+        OnClose="CloseDeliveryAsync" OnDelivered="DeliveryCompletedAsync" />
+}

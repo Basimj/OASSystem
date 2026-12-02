@@ -11,6 +11,7 @@ public sealed record CustomerOrderOperationsQueryRequest
     public DateOnly? OrderDateFrom { get; init; }
     public DateOnly? OrderDateTo { get; init; }
     public CustomerOrderStatus? Status { get; init; }
+    public CustomerOrderPaymentStatus? PaymentStatus { get; init; }
     public SalesLineType? ProductType { get; init; }
     public Guid? WarehouseId { get; init; }
     public bool? RequiresProduction { get; init; }

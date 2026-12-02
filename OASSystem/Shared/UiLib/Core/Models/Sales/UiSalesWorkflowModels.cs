@@ -101,11 +101,20 @@ public sealed class UiCheckoutShortageModel
     public bool? HasRemake { get; set; }
 }
 
-public sealed record UiOrderOperationsRowModel(Guid Id,string OrderCode,string OrderDate,string? RequiredDate,string CustomerCode,string CustomerName,string? Mobile,string ItemsSummary,int TotalLines,int AvailableLines,int ShortageLines,string SupplyText,string StatusText,string StatusCss,bool RequiresProduction,string? JobCode,string? Technician,string LastUpdated);
+public sealed record UiOrderOperationsRowModel(Guid Id,string OrderCode,string OrderDate,string? RequiredDate,string CustomerCode,string CustomerName,string? Mobile,string ItemsSummary,int TotalLines,int AvailableLines,int ShortageLines,string SupplyText,string StatusText,string StatusCss,bool RequiresProduction,string? JobCode,string? Technician,string LastUpdated)
+{
+    public string StatusKey { get; init; } = string.Empty;
+    public string PaymentText { get; init; } = "لا توجد فاتورة مرحلة";
+    public string PaymentCss { get; init; } = "is-no-invoice";
+}
+public sealed record UiOrderPaymentCurrencyModel(string CurrencyCode, byte DecimalPlaces, decimal Total, decimal Settled, decimal Remaining);
 public sealed record UiOrderLineOperationsModel(int LineNumber,string TypeText,string ProductText,string? EyeText,decimal Quantity,string? WarehouseText,string AvailabilityText,string AvailabilityCss,decimal ReservedQuantity,decimal ShortageQuantity,string ProcurementText,string? Supplier,string? ExpectedDelivery,string? OpticalSummary,bool RequiresProduction);
 public sealed record UiTimelineItemModel(string Title,string OccurredAt,string? Meta);
 public sealed class UiOrderOperationsDetailsModel
 {
+    public string PaymentText { get; set; } = "لا توجد فاتورة مرحلة";
+    public string PaymentCss { get; set; } = "is-no-invoice";
+    public IReadOnlyList<UiOrderPaymentCurrencyModel> PaymentCurrencies { get; set; } = [];
     public Guid OrderId { get; set; }
     public string OrderCode { get; set; } = string.Empty;
     public string CustomerText { get; set; } = string.Empty;
@@ -260,6 +269,7 @@ public sealed class UiSalesCheckoutSelectionModel
 
 public sealed class UiOrderOperationsFilterModel
 {
+    public string PaymentStatus { get; set; } = string.Empty;
     public string? ActiveMetric { get; set; }
     public string? Search { get; set; }
     public DateOnly? OrderDateFrom { get; set; }
