@@ -10853,6 +10853,8 @@ namespace OAS.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("OAS.Domain.Sales.Entities.OpticalJobRemake", b =>
                 {
+                    b.Property<bool>("IsRework").HasColumnType("bit");
+                    b.Property<Guid?>("ReplacementWarehouseId").HasColumnType("uniqueidentifier");
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
@@ -10956,6 +10958,8 @@ namespace OAS.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("OAS.Domain.Sales.Entities.OpticalJobStatusHistory", b =>
                 {
+                    b.Property<Guid?>("TechnicianId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("TechnicianName").HasMaxLength(512).HasColumnType("nvarchar(512)");
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 

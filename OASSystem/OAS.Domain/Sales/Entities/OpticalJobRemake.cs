@@ -32,6 +32,18 @@ public sealed class OpticalJobRemake : AuditableEntity<Guid>
     public Guid? SourceBreakageId { get; private set; }
     public Guid OpticalJobLineId { get; private set; }
     public Guid? ProductVariantId { get; private set; }
+    public Guid? ReplacementWarehouseId { get; private set; }
+    public bool IsRework { get; private set; }
+
+    public void ConfigureTreatment(bool isRework, Guid? warehouseId)
+    {
+        if (Status is not (OpticalRemakeStatus.Open or OpticalRemakeStatus.Ready or OpticalRemakeStatus.AwaitingMaterials))
+            throw new DomainException("Treatment already started.");
+        if (warehouseId == Guid.Empty || (isRework && warehouseId.HasValue))
+            throw new DomainException("Invalid treatment warehouse.");
+        IsRework = isRework;
+        ReplacementWarehouseId = warehouseId;
+    }
     public decimal Quantity { get; private set; }
     public OpticalRemakeStatus Status { get; private set; }
     public string Reason { get; private set; } = string.Empty;
@@ -50,6 +62,14 @@ public sealed class OpticalJobRemake : AuditableEntity<Guid>
         if (purchaseRequestLineId == Guid.Empty) throw new DomainException("Purchase request line id cannot be empty.");
         ReplacementPurchaseRequestLineId = purchaseRequestLineId;
         Status = OpticalRemakeStatus.AwaitingMaterials;
+    }
+    public void ChangeWaitingWarehouse(Guid warehouseId)
+    {
+        if (Status != OpticalRemakeStatus.AwaitingMaterials || StartedAtUtc.HasValue || IsRework || !ProductVariantId.HasValue || warehouseId == Guid.Empty)
+            throw new DomainException("Replacement warehouse cannot be changed after treatment started or outside material waiting.");
+        ReplacementWarehouseId = warehouseId;
+        ReplacementPurchaseRequestLineId = null;
+        Status = OpticalRemakeStatus.Ready;
     }
     public void MarkReady() => Status = OpticalRemakeStatus.Ready;
     public void Start(DateTimeOffset atUtc) { if (Status is not (OpticalRemakeStatus.Open or OpticalRemakeStatus.Ready)) throw new DomainException("Remake is not ready to start."); Status = OpticalRemakeStatus.InProduction; StartedAtUtc ??= atUtc; }

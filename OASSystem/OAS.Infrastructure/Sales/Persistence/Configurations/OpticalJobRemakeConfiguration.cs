@@ -19,6 +19,8 @@ public sealed class OpticalJobRemakeConfiguration : IEntityTypeConfiguration<Opt
         builder.Property(x => x.SourceBreakageId);
         builder.Property(x => x.OpticalJobLineId).IsRequired();
         builder.Property(x => x.ProductVariantId);
+        builder.Property(x => x.ReplacementWarehouseId);
+        builder.Property(x => x.IsRework);
         builder.Property(x => x.Quantity).HasPrecision(18, 3).IsRequired();
         builder.Property(x => x.Status).HasConversion<byte>().IsRequired();
         builder.Property(x => x.Reason).HasMaxLength(1000).IsRequired();

@@ -26,6 +26,7 @@ public sealed record ProfileAccountingPostingRequest(
 
 public interface IProfileAccountingPostingService
 {
+    Task<(string Code, string Message)?> CheckOpticalPostingAsync(DateOnly postingDate, CancellationToken cancellationToken = default);
     Task ValidatePostingPeriodAsync(DateOnly postingDate, CancellationToken cancellationToken = default);
     Task ValidateSupplierSubledgerAsync(Guid supplierId, CancellationToken cancellationToken = default);
     Task<Guid> PostAsync(ProfileAccountingPostingRequest request, Guid postedBy, DateTime postedAtUtc, CancellationToken cancellationToken = default);

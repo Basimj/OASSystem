@@ -31,4 +31,6 @@ public sealed record OpticalJobDetailsDto(
     IReadOnlyList<OpticalJobTimelineItemDto>? Timeline = null,
     IReadOnlyList<OpticalJobBreakageDto>? OpenBreakages = null,
     IReadOnlyList<OpticalJobRemakeDto>? OpenRemakes = null,
-    OpticalQualityCheckDto? LatestQualityCheck = null);
+    OpticalQualityCheckDto? LatestQualityCheck = null,
+    IReadOnlyList<OpticalJobRemakeDto>? TreatmentHistory = null,
+    IReadOnlyList<OpticalQualityCheckDto>? QualityCheckHistory = null);

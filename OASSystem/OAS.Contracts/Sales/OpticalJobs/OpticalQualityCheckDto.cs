@@ -12,7 +12,8 @@ public sealed record OpticalQualityCheckDto(
     Guid? CheckedBy,
     DateTimeOffset? CheckedAtUtc,
     string RowVersion,
-    IReadOnlyList<OpticalQualityCheckItemDto> Items);
+    IReadOnlyList<OpticalQualityCheckItemDto> Items,
+    string? CheckedByName = null);
 
 public sealed record OpticalQualityCheckItemDto(
     Guid Id,

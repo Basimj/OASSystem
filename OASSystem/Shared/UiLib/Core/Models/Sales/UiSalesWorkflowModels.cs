@@ -168,11 +168,18 @@ public sealed class UiDemandTrackingDetailsModel
     public DateTimeOffset? ResupplyScheduledAt { get; set; }
 }
 
-public sealed record UiOpticalJobRowModel(Guid Id,string JobCode,string? OrderCode,string CustomerText,string? Mobile,string? RequiredDate,string? Frame,string? OD,string? OS,string? Technician,string StatusText,string StatusCss,bool HasOpenBreakage=false,bool HasOpenRemake=false,string StatusKey="");
+public sealed record UiOpticalJobRowModel(Guid Id,string JobCode,string? OrderCode,string CustomerText,string? Mobile,string? RequiredDate,string? Frame,string? OD,string? OS,string? Technician,string StatusText,string StatusCss,bool HasOpenBreakage=false,bool HasOpenRemake=false,string StatusKey="",string? Blocker=null,bool IsOverdue=false);
 
 public sealed record UiOpticalJobLineModel(
     Guid Id, Guid? ProductVariantId, Guid? GroupId, int LineNumber, string TypeText, string ProductText,
-    string? EyeText, decimal Quantity, string? OpticalSummary, string? Notes);
+    string? EyeText, decimal Quantity, string? OpticalSummary, string? Notes)
+{
+    public UiOpticalMeasurementsModel? Measurements { get; init; }
+}
+
+public sealed record UiOpticalMeasurementsModel(decimal? SPH, decimal? CYL, short? Axis, decimal? ADD,
+    decimal? PD, decimal? MonocularPD, decimal? FittingHeight, decimal? Prism, string? PrismBase,
+    string? VA, string? LensType, string? Material, string? Coating, decimal? RefractiveIndex);
 
 public sealed class UiOpticalQualityCheckItemModel
 {
@@ -191,12 +198,18 @@ public sealed class UiOpticalQualityCheckModel
     public string Result { get; set; } = string.Empty;
     public string? GeneralNotes { get; set; }
     public string RowVersion { get; set; } = string.Empty;
+    public DateTimeOffset? CheckedAtUtc { get; set; }
+    public string? Actor { get; set; }
+    public string? FailureAction { get; set; }
     public List<UiOpticalQualityCheckItemModel> Items { get; set; } = [];
 }
 
 public sealed record UiOpticalBreakageModel(Guid Id, Guid OpticalJobLineId, string Status, decimal Quantity, string Reason, string? Eye, DateTimeOffset RecordedAtUtc);
-public sealed record UiOpticalRemakeModel(Guid Id, Guid OpticalJobLineId, string Status, decimal Quantity, string Reason, Guid? ReplacementPurchaseRequestLineId, string RowVersion);
-public sealed record UiOpticalTimelineModel(string FromStatus, string ToStatus, string? Reason, DateTimeOffset ChangedAtUtc, string? Actor = null);
+public sealed record UiOpticalRemakeModel(Guid Id, Guid OpticalJobLineId, string Status, decimal Quantity, string Reason, Guid? ReplacementPurchaseRequestLineId, string RowVersion, Guid? SourceBreakageId = null,
+    bool IsRework = false, Guid? SourceQualityCheckId = null, Guid? ProductVariantId = null,
+    Guid? WarehouseId = null, string? WarehouseName = null, string? PurchaseRequestCode = null,
+    Guid? PurchaseRequestId = null, bool ReplacementIssued = false);
+public sealed record UiOpticalTimelineModel(string FromStatus, string ToStatus, string? Reason, DateTimeOffset ChangedAtUtc, string? Actor = null, string? Technician = null);
 
 public sealed class UiOpticalJobDetailsModel
 {
@@ -211,12 +224,20 @@ public sealed class UiOpticalJobDetailsModel
     public string StatusKey { get; set; } = string.Empty;
     public string? Technician { get; set; }
     public string TechnicianId { get; set; } = string.Empty;
+    public string SavedTechnicianId { get; set; } = string.Empty;
     public string RowVersion { get; set; } = string.Empty;
     public string? Notes { get; set; }
     public List<UiOpticalJobLineModel> Lines { get; set; } = [];
     public UiOpticalQualityCheckModel? LatestQualityCheck { get; set; }
     public List<UiOpticalBreakageModel> Breakages { get; set; } = [];
     public List<UiOpticalRemakeModel> Remakes { get; set; } = [];
+    public List<UiOpticalRemakeModel> TreatmentHistory { get; set; } = [];
+    public List<UiOpticalQualityCheckModel> QualityCheckHistory { get; set; } = [];
+    public bool TreatmentIsRework { get; set; }
+    public string? RemakeWarehouseQuantity { get; set; }
+    public string QcWarehouseId { get; set; } = string.Empty;
+    public string? QcWarehouseDisplay { get; set; }
+    public string? QcWarehouseQuantity { get; set; }
     public List<UiOpticalTimelineModel> Timeline { get; set; } = [];
 
     public string BreakageLineId { get; set; } = string.Empty;

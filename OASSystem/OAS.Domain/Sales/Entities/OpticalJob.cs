@@ -146,6 +146,14 @@ public sealed class OpticalJob : AuditableEntity<Guid>
         Status = OpticalJobStatus.InProduction;
     }
 
+    // Recovery of old orders with unfinished treatment after QC was opened/passed.
+    public void ReturnToProductionForTreatment()
+    {
+        if (Status is not (OpticalJobStatus.AwaitingQC or OpticalJobStatus.QCPassed))
+            throw new DomainException("Only QC-stage jobs can return to production.");
+        Status = OpticalJobStatus.InProduction;
+    }
+
     public void ResumeAfterReplacement()
     {
         if (Status is not (OpticalJobStatus.AwaitingMaterials or OpticalJobStatus.InProduction))

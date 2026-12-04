@@ -157,6 +157,58 @@ public sealed class ProfileAccountingPostingServiceTests
         Assert.That(journals.Items, Has.Count.EqualTo(1));
     }
 
+    [TestCase(false, true, "accounting_posting_profile_invalid")]
+    [TestCase(true, false, "posting_role_settings_mismatch")]
+    [TestCase(true, true, null)]
+    public async Task CheckOpticalPostingAsync_ReturnsReadinessWithoutWriting_AndRetainsPostingProtection(
+        bool active, bool matchingSettings, string? expectedCode)
+    {
+        var currency = Currency.Create(Guid.NewGuid(), "YER", "ريال", null, null, 2);
+        var inventory = CreateAccount("1100", AccountClass.Asset, NormalBalance.Debit);
+        var damage = CreateAccount("5100", AccountClass.Expense, NormalBalance.Debit);
+        var profile = PostingProfile.Create(Guid.NewGuid(), "OPT-BRK", "Optical breakage", "Optical", "OpticalBreakage", active);
+        var rules = new List<PostingProfileLine>
+        {
+            PostingProfileLine.Create(Guid.NewGuid(), profile.Id, "ProductionDamageExpense", damage.Id, true),
+            PostingProfileLine.Create(Guid.NewGuid(), profile.Id, "Inventory", inventory.Id, true)
+        };
+        var config = AccountingSettings.Create(currency.Id, inventoryAccountId: inventory.Id);
+        config.SetPostingAccounts(null, null, null, null, null, matchingSettings ? damage.Id : null);
+        var configRepo = new FakeGenericRepository<AccountingSettings, Guid>([config]);
+        var date = new DateOnly(2026, 10, 5);
+        var period = FiscalPeriod.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "2026", new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31), FiscalPeriodStatus.Open, false, false, false);
+        var journals = new FakeGenericRepository<JournalEntry, Guid>();
+        var service = new ProfileAccountingPostingService(journals,
+            new FakeGenericRepository<FiscalPeriod, Guid>([period]),
+            new FakeGenericRepository<PostingProfile, Guid>([profile]),
+            new FakeGenericRepository<PostingProfileLine, Guid>(rules),
+            new FakeGenericRepository<Account, Guid>([inventory, damage]),
+            new FakeGenericRepository<Supplier, Guid>(), configRepo,
+            new FakeGenericRepository<Currency, Guid>([currency]), new FakeSequenceNumberGenerator(),
+            PostingRoleGuardTestFactory.Create(configRepo));
+
+        var readiness = await service.CheckOpticalPostingAsync(date);
+        Assert.That(readiness?.Code, Is.EqualTo(expectedCode));
+        Assert.That(journals.Items, Is.Empty);
+        Assert.That(profile.IsActive, Is.EqualTo(active));
+        var request = new ProfileAccountingPostingRequest("Optical", "OpticalRemake", Guid.NewGuid(), date, date,
+            "Remake", null, 1m,
+            [new("OpticalBreakage", "ProductionDamageExpense", false, 10m, 0m, false, "Damage"),
+             new("OpticalBreakage", "Inventory", false, 0m, 10m, false, "Inventory")]);
+        if (expectedCode is not null)
+        {
+            var error = Assert.ThrowsAsync<OAS.Application.Common.Exceptions.ConflictException>(
+                async () => await service.PostAsync(request, Guid.NewGuid(), DateTime.UtcNow));
+            Assert.That(error!.Code, Is.EqualTo(expectedCode));
+            Assert.That(journals.Items, Is.Empty);
+        }
+        else
+        {
+            await service.PostAsync(request, Guid.NewGuid(), DateTime.UtcNow);
+            Assert.That(journals.Items.Single().IsBalanced(), Is.True);
+        }
+    }
+
     private static Account CreateAccount(string code, AccountClass accountClass, NormalBalance normalBalance) =>
         Account.Create(Guid.NewGuid(), code, code, null, null, 1, accountClass, AccountType.Posting,
             normalBalance, true, false, false, true, true, null);

@@ -8,4 +8,7 @@ public sealed record OpticalJobTimelineItemDto(
     string? Reason,
     Guid ChangedBy,
     DateTimeOffset ChangedAtUtc,
-    string? CorrelationId);
+    string? CorrelationId,
+    string? ChangedByName = null,
+    Guid? TechnicianId = null,
+    string? TechnicianName = null);

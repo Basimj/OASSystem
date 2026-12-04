@@ -25,4 +25,6 @@ public sealed record OpticalJobWorkQueueDto(
     string? AssignedTechnicianName = null,
     bool HasOpenBreakage = false,
     bool HasOpenRemake = false,
-    DateTimeOffset? CreatedAtUtc = null);
+    DateTimeOffset? CreatedAtUtc = null,
+    string? Blocker = null,
+    bool IsOverdue = false);

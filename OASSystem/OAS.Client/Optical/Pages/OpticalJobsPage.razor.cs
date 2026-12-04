@@ -13,6 +13,8 @@ using OAS.Contracts.Sales.OpticalJobs;
 using OAS.UiLib.Core.Models;
 using OAS.UiLib.Core.Models.Sales;
 using OAS.UiLib.Services.Feedback;
+using OAS.UiLib.Services.Dialogs;
+using OAS.UiLib.Core.Enums;
 
 namespace OAS.Client.Optical.Pages;
 
@@ -22,6 +24,7 @@ public partial class OpticalJobsPage : ComponentBase
     [Inject] private IEmployeeClientService Employees { get; set; } = default!;
     [Inject] private ISalesClientService Sales { get; set; } = default!;
     [Inject] private OpticalJobsState State { get; set; } = default!;
+    [Inject] private IUiDialogService Dialogs { get; set; } = default!;
     [Inject] private IUiSnackbarService Snackbar { get; set; } = default!;
     [Inject] private IApiFeedbackService ApiFeedback { get; set; } = default!;
     [Inject] private NavigationManager Navigation { get; set; } = default!;
@@ -84,12 +87,52 @@ public partial class OpticalJobsPage : ComponentBase
     {
         PageNumber = page, PageSize = State.Query.PageSize <= 0 ? 10 : State.Query.PageSize,
         Search = _filter.Search,
+        OpenOnly = _filter.Status == "Open", BlockedOnly = _filter.Status == "Blocked", OverdueOnly = _filter.Status == "Overdue",
         Status = Enum.TryParse<OpticalJobStatus>(_filter.Status, out var status) ? status : null,
         TechnicianId = ParseGuid(_filter.TechnicianId), RequiredDate = _filter.RequiredDate,
         RequiredDateFrom = _filter.RequiredDateFrom, RequiredDateTo = _filter.RequiredDateTo,
         HasBreakage = _filter.HasBreakage, HasRemake = _filter.HasRemake,
         SortBy = "RequiredDate", SortDirection = SortDirection.Ascending
     };
+
+    private async Task ExportAsync()
+    {
+        if (State.IsBusy) return;
+        State.IsBusy = true;
+        try
+        {
+            // Export the applied filters across all pages, not merely the visible page.
+            var query = State.Query with { PageNumber = 1, PageSize = PageRequest.MaximumPageSize };
+            var rows = new List<UiOpticalJobRowModel>();
+            PagedResult<OpticalJobWorkQueueDto> page;
+            do
+            {
+                page = await Jobs.GetPageAsync(query);
+                rows.AddRange(page.Items.Select(SalesWorkflowUiMapper.ToUi));
+                query = query with { PageNumber = query.PageNumber + 1 };
+            } while (page.HasNextPage && page.Items.Count > 0);
+            var headers = new[] { "أمر المعمل", "طلب العميل", "العميل", "الإطار", "الفني", "موعد الإنجاز", "الحالة" };
+            var data = rows.Select(r => new object?[] { r.JobCode, r.OrderCode, r.CustomerText, r.Frame, r.Technician, r.RequiredDate, r.StatusText });
+            var bytes = OAS.Client.Accounting.Pages.CustomerDebtsWorkbook.Create("أوامر المعمل", headers, data, sheetName: "المعمل");
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/customer-debts-export.js");
+            await module.InvokeVoidAsync("saveWorkbook", Convert.ToBase64String(bytes), "optical-jobs.xlsx");
+        }
+        catch { Snackbar.Error("تعذر تصدير أوامر المعمل."); }
+        finally { State.IsBusy = false; }
+    }
+
+    private async Task PrintJobAsync()
+    {
+        if (_selected is not { } job) return;
+        try
+        {
+            var headers = new[] { "م", "الصنف", "العين", "الكمية", "SPH", "CYL", "AXIS", "ADD", "PD", "PD أحادي", "ارتفاع التركيب", "المواصفات" };
+            var rows = job.Lines.Select(l => new[] { l.LineNumber.ToString(), l.ProductText, l.EyeText ?? "—", l.Quantity.ToString(), l.Measurements?.SPH?.ToString() ?? "—", l.Measurements?.CYL?.ToString() ?? "—", l.Measurements?.Axis?.ToString() ?? "—", l.Measurements?.ADD?.ToString() ?? "—", l.Measurements?.PD?.ToString() ?? "—", l.Measurements?.MonocularPD?.ToString() ?? "—", l.Measurements?.FittingHeight?.ToString() ?? "—", l.OpticalSummary ?? "—" }).ToArray();
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/sales-report-print.js");
+            await module.InvokeVoidAsync("printReport", "أمر المعمل", $"{job.JobCode} | {job.CustomerText} | {job.StatusText}", headers, rows, new[] { new[] { "الفني", job.Technician ?? "—" }, new[] { "ملاحظات", job.Notes ?? "—" } });
+        }
+        catch { Snackbar.Error("تعذرت طباعة أمر المعمل."); }
+    }
 
     private Task ApplyFiltersAsync() => LoadAsync(resetPage: true);
     private async Task ClearFiltersAsync()
@@ -126,14 +169,21 @@ public partial class OpticalJobsPage : ComponentBase
         finally { State.IsBusy = false; }
     }
 
+    private Task RefreshJobAsync() => _selected is null ? Task.CompletedTask : OpenJobIdAsync(_selected.Id);
+
     private Task CloseDetailsAsync() { State.Selected = null; _selected = null; _openedJobId = null; return Task.CompletedTask; }
 
     private Task AssignAsync() => MutateAsync(
         () => Jobs.AssignAsync(_selected!.Id, new AssignOpticalJobRequest(ParseGuid(_selected.TechnicianId), _selected.RowVersion)),
         "تم حفظ تعيين الفني.");
 
-    private Task StartAsync() => MutateAsync(
-        () => Jobs.StartAsync(_selected!.Id, new OpticalJobActionRequest(_selected.RowVersion)), "تم بدء العمل في الطلب.");
+    private Task StartAsync()
+    {
+        if (_selected is not { } job || job.StatusKey is not ("MaterialsAvailable" or "MaterialsIssued") ||
+            string.IsNullOrWhiteSpace(job.SavedTechnicianId) || job.Breakages.Count > 0 || job.Remakes.Any(x => x.Status == "AwaitingMaterials"))
+        { Snackbar.Error("تحقق من توفر المواد وتعيين الفني قبل بدء العمل."); return Task.CompletedTask; }
+        return MutateAsync(() => Jobs.StartAsync(job.Id, new OpticalJobActionRequest(job.RowVersion)), "تم بدء العمل في الطلب.");
+    }
 
     private async Task IssueMaterialsAsync()
     {
@@ -153,8 +203,13 @@ public partial class OpticalJobsPage : ComponentBase
         await MutateAsync(() => Jobs.IssueMaterialsAsync(_selected.Id, request), "تم صرف المواد الإضافية لأمر المعمل.");
     }
 
-    private Task SendToQualityControlAsync() => MutateAsync(
-        () => Jobs.SendToQualityControlAsync(_selected!.Id, new OpticalJobActionRequest(_selected.RowVersion)), "تم إنشاء محاولة فحص الجودة.");
+    private Task SendToQualityControlAsync()
+    {
+        if (_selected is not { StatusKey: "InProduction" } job || job.Remakes.Any(x => x.Status is not ("InProduction" or "AwaitingQC")) ||
+            job.Breakages.Any(b => b.Status is not ("ReplacementAvailable" or "ReplacementReceived") || !job.Remakes.Any(r => r.SourceBreakageId == b.Id)))
+        { Snackbar.Error("استكمل المعالجات والبدائل قبل فحص الجودة."); return Task.CompletedTask; }
+        return MutateAsync(() => Jobs.SendToQualityControlAsync(job.Id, new OpticalJobActionRequest(job.RowVersion)), "تم إنشاء محاولة فحص الجودة.");
+    }
 
     private async Task CompleteQualityControlAsync()
     {
@@ -176,34 +231,46 @@ public partial class OpticalJobsPage : ComponentBase
             Snackbar.Error("اكتب سبب فشل فحص الجودة.");
             return;
         }
-        var remakeLine = action == OpticalQcFailureAction.Remake ? ParseGuid(_selected.QcRemakeLineId) : null;
-        if (hasFailure && action == OpticalQcFailureAction.Remake && (!remakeLine.HasValue || _selected.QcRemakeQuantity <= 0m))
+        if (!hasFailure && !items.Any(x => x.Result == OpticalQualityCheckItemResult.Pass))
+        { Snackbar.Error("يجب أن ينجح فحص واحد على الأقل."); return; }
+        if (_selected.Remakes.Any(x => x.Status != "AwaitingQC") || _selected.Breakages.Any(b =>
+            b.Status is not ("ReplacementAvailable" or "ReplacementReceived") || !_selected.Remakes.Any(r => r.SourceBreakageId == b.Id)))
+        { Snackbar.Error("توجد معالجات معلقة. افتح تبويب المعالجات واستكملها قبل اعتماد الفحص."); return; }
+        var remakeLine = hasFailure ? ParseGuid(_selected.QcRemakeLineId) : null;
+        Guid? warehouse = null;
+        if (hasFailure)
         {
-            Snackbar.Error("حدد سطر إعادة التصنيع وكمية صحيحة.");
-            return;
+            var line = _selected.Lines.FirstOrDefault(x => x.Id == remakeLine);
+            if (!action.HasValue || line is null || _selected.QcRemakeQuantity <= 0m || _selected.QcRemakeQuantity > line.Quantity)
+            { Snackbar.Error("حدد نوع المعالجة والبند والكمية الصحيحة."); return; }
+            if (HasPendingTreatment(_selected, line.Id)) { Snackbar.Error("توجد معالجة معلقة للبند."); return; }
+            if (action == OpticalQcFailureAction.Remake && line.ProductVariantId.HasValue)
+            {
+                warehouse = ParseGuid(_selected.QcWarehouseId);
+                if (!warehouse.HasValue) { Snackbar.Error("اختر مخزن البديل."); return; }
+            }
         }
         var request = new CompleteOpticalQualityCheckRequest(_selected.RowVersion, items, action,
-            hasFailure ? _selected.QcFailureReason : null, qc.GeneralNotes, remakeLine, _selected.QcRemakeQuantity, qc.RowVersion);
+            hasFailure ? _selected.QcFailureReason : null, qc.GeneralNotes, remakeLine, _selected.QcRemakeQuantity, qc.RowVersion, warehouse);
         await MutateAsync(() => Jobs.CompleteQualityControlAsync(_selected.Id, qc.Id, request),
             hasFailure ? "تم تسجيل فشل الجودة وفتح مسار المعالجة." : "تم اجتياز فحص الجودة.");
     }
 
-    private Task ReadyAsync() => MutateAsync(
-        () => Jobs.ReadyAsync(_selected!.Id, new OpticalJobActionRequest(_selected.RowVersion)), "تم تحويل الطلب إلى جاهز للتسليم.");
-    private Task DeliverAsync()
+    private Task ReadyAsync()
     {
-        if (_selected is null || _selected.CustomerOrderId == Guid.Empty)
-        {
-            Snackbar.Error("لا يوجد طلب عميل صالح لإكمال التسوية والتسليم.");
-            return Task.CompletedTask;
-        }
-
-        Navigation.NavigateTo($"/sales/delivery/{_selected.CustomerOrderId:D}");
+        if (_selected is not { StatusKey: "QCPassed" } job || job.Remakes.Count > 0 || job.Breakages.Count > 0 || job.LatestQualityCheck?.Result != "Passed")
+        { Snackbar.Error("يجب اجتياز آخر فحص وإغلاق المعالجات قبل اعتماد الجاهزية."); return Task.CompletedTask; }
+        return MutateAsync(() => Jobs.ReadyAsync(job.Id, new OpticalJobActionRequest(job.RowVersion)), "تم اعتماد جاهزية الطلب للتسليم من طلبات العملاء.");
+    }
+    private Task OpenPurchaseRequestAsync(Guid id)
+    {
+        Navigation.NavigateTo($"/purchases/requests?openId={id:D}");
         return Task.CompletedTask;
     }
     private async Task CancelAsync()
     {
         if (_selected is null || _selected.StatusKey is "Delivered" or "Cancelled") return;
+        if (_selected.Remakes.Count > 0 || _selected.Breakages.Count > 0) { Snackbar.Error("توجد معالجات مفتوحة يجب استكمالها قبل الإلغاء."); return; }
         if (!await ConfirmAsync("إلغاء أمر المعمل سيوقف سير العمل. هل تؤكد الإلغاء؟")) return;
         await MutateAsync(() => Jobs.CancelAsync(_selected.Id, new OpticalJobActionRequest(_selected.RowVersion)), "تم إلغاء أمر المعمل.");
     }
@@ -220,8 +287,8 @@ public partial class OpticalJobsPage : ComponentBase
             warehouseId = parsedWarehouse;
         }
         if (_selected.StatusKey is not ("InProduction" or "AwaitingQC")) { Snackbar.Error("لا يمكن تسجيل كسر إلا أثناء التصنيع أو الجودة."); return; }
+        if (string.IsNullOrWhiteSpace(_selected.BreakageReasonText)) { Snackbar.Error("اكتب سبب الكسر."); return; }
         if (_selected.BreakageQuantity <= 0m || _selected.BreakageQuantity > line.Quantity) { Snackbar.Error("كمية الكسر غير صالحة."); return; }
-        if (!await ConfirmAsync($"تسجيل كسر للسطر {line.LineNumber} بكمية {_selected.BreakageQuantity:0.###}. {( _selected.BreakageRequiresReplacement ? "سيجري التحقق من المخزون وتسجيل تكلفة البديل." : "لن يُصرف بديل.")} هل تؤكد؟")) return;
         var eye = line.EyeText == "OD" ? EyeSide.RightOD : line.EyeText == "OS" ? EyeSide.LeftOS : (EyeSide?)null;
         var breakageSignature = $"{_selected.Id:D}:{line.Id:D}:{_selected.BreakageQuantity}:{_selected.BreakageRequiresReplacement}:{warehouseId}:{_selected.BreakageReasonCode}:{_selected.BreakageReasonText}";
         if (_breakageSignature != breakageSignature)
@@ -233,36 +300,62 @@ public partial class OpticalJobsPage : ComponentBase
             _selected.BreakageQuantity, _selected.BreakageReasonCode, _selected.BreakageReasonText,
             ParseGuid(_selected.TechnicianId), _selected.BreakageRequiresReplacement, warehouseId, _selected.RowVersion,
             _breakageKey);
-        await MutateAsync(() => Jobs.RecordBreakageAsync(_selected.Id, request), "تم تسجيل الكسر ومعالجة البديل حسب التوفر.");
+        var jobId = _selected.Id;
+        await MutateAsync(() => Jobs.RecordBreakageAsync(jobId, request), "تم تسجيل الكسر ومعالجة البديل حسب التوفر.",
+            () => Jobs.CheckBreakagePostingAsync(jobId, request));
     }
 
     private async Task CreateRemakeAsync()
     {
-        if (_selected is null || !Guid.TryParse(_selected.RemakeLineId, out var lineId)) { Snackbar.Error("اختر السطر المراد إعادة تصنيعه."); return; }
-        if (_selected.StatusKey is "Delivered" or "Cancelled") { Snackbar.Error("لا يمكن إعادة تصنيع أمر مغلق."); return; }
-        var line = _selected.Lines.FirstOrDefault(x => x.Id == lineId);
-        if (_selected.RemakeQuantity <= 0m || line is null || _selected.RemakeQuantity > line.Quantity) { Snackbar.Error("كمية إعادة التصنيع غير صالحة."); return; }
-        if (string.IsNullOrWhiteSpace(_selected.RemakeReason)) { Snackbar.Error("اكتب سبب إعادة التصنيع."); return; }
-        var request = new CreateOpticalJobRemakeRequest(lineId, null, null, line?.ProductVariantId, _selected.RemakeQuantity, _selected.RemakeReason!, ParseGuid(_selected.RemakeWarehouseId), _selected.RowVersion);
-        if (!await ConfirmAsync($"إنشاء إعادة تصنيع للسطر {line?.LineNumber} بكمية {_selected.RemakeQuantity:0.###}؟")) return;
-        await MutateAsync(() => Jobs.CreateRemakeAsync(_selected.Id, request), "تم إنشاء إعادة التصنيع.");
+        if (_selected is not { } job || job.StatusKey != "InProduction") { Snackbar.Error("إضافة معالجة متاحة أثناء التصنيع فقط."); return; }
+        if (!Guid.TryParse(job.RemakeLineId, out var lineId)) { Snackbar.Error("اختر البند المطلوب معالجته."); return; }
+        var line = job.Lines.FirstOrDefault(x => x.Id == lineId);
+        if (line is null || job.RemakeQuantity <= 0m || job.RemakeQuantity > line.Quantity) { Snackbar.Error("كمية المعالجة غير صالحة."); return; }
+        if (string.IsNullOrWhiteSpace(job.RemakeReason) || job.RemakeReason.Length > 1000) { Snackbar.Error("حدد سبب المعالجة (حتى 1000 حرف)."); return; }
+        if (HasPendingTreatment(job, lineId)) { Snackbar.Error("توجد معالجة لهذا البند لم تستكمل."); return; }
+        var warehouse = job.TreatmentIsRework ? null : ParseGuid(job.RemakeWarehouseId);
+        if (!job.TreatmentIsRework && line.ProductVariantId.HasValue && !warehouse.HasValue) { Snackbar.Error("اختر مخزن البديل."); return; }
+        var request = new CreateOpticalJobRemakeRequest(lineId, null, null, job.TreatmentIsRework ? null : line.ProductVariantId,
+            job.RemakeQuantity, job.RemakeReason!, warehouse, job.RowVersion, job.TreatmentIsRework);
+        await MutateAsync(() => Jobs.CreateRemakeAsync(job.Id, request), "تم حفظ المعالجة.");
     }
+
+    private static bool HasPendingTreatment(UiOpticalJobDetailsModel job, Guid lineId) => job.Remakes.Any(r =>
+        r.OpticalJobLineId == lineId && r.Status is ("Open" or "Ready" or "AwaitingMaterials" or "InProduction"));
 
     private Task StartRemakeAsync(Guid remakeId)
     {
         var remake = _selected?.Remakes.FirstOrDefault(x => x.Id == remakeId);
         if (_selected is null || remake is null) return Task.CompletedTask;
-        if (_selected.StatusKey != "InProduction") { Snackbar.Error("يجب أن يكون الأمر قيد الإنتاج."); return Task.CompletedTask; }
-        var line = _selected.Lines.FirstOrDefault(x => x.Id == remake.OpticalJobLineId);
-        var warehouseId = ParseGuid(_selected.RemakeWarehouseId);
-        if (line?.ProductVariantId.HasValue == true && !warehouseId.HasValue)
+        if (_selected.StatusKey is not ("InProduction" or "AwaitingQC" or "QCPassed")) { Snackbar.Error("لا يمكن بدء المعالجة في هذه المرحلة."); return Task.CompletedTask; }
+        var warehouseId = remake.WarehouseId ?? ParseGuid(_selected.RemakeWarehouseId);
+        var reopenOnly = _selected.StatusKey == "QCPassed" && remake.Status is ("InProduction" or "AwaitingQC") || _selected.StatusKey == "AwaitingQC" && remake.Status == "InProduction";
+        if (!reopenOnly && !remake.IsRework && remake.ProductVariantId.HasValue && !remake.ReplacementIssued && !warehouseId.HasValue)
         {
-            Snackbar.Error("اختر مخزن المواد وتحقق من توفرها قبل بدء إعادة التصنيع.");
+            Snackbar.Error("اختر مخزن البديل قبل بدء إعادة التصنيع.");
             return Task.CompletedTask;
         }
+        var jobId = _selected.Id;
+        var request = new OpticalJobRemakeActionRequest(_selected.RowVersion, remake.RowVersion, warehouseId);
         return MutateAsync(
-            () => Jobs.StartRemakeAsync(_selected.Id, remakeId, new OpticalJobRemakeActionRequest(_selected.RowVersion, remake.RowVersion, warehouseId)),
-            "تم بدء إعادة التصنيع بعد التحقق من المواد.");
+            () => Jobs.StartRemakeAsync(jobId, remakeId, request),
+            "تم تحديث إعادة التصنيع حسب توفر البديل.",
+            () => Jobs.CheckRemakePostingAsync(jobId, remakeId, warehouseId));
+    }
+
+    private Task ChangeWarehouseAsync(Guid remakeId)
+    {
+        var job = _selected;
+        var remake = job?.Remakes.FirstOrDefault(x => x.Id == remakeId);
+        if (job is null || remake is null || job.StatusKey is not ("InProduction" or "AwaitingQC" or "QCPassed") ||
+            remake.Status != "AwaitingMaterials" || remake.IsRework || remake.ReplacementIssued || !remake.ProductVariantId.HasValue)
+        { Snackbar.Error("تغيير المخزن متاح فقط قبل صرف البديل وللمعالجات المنتظرة للمواد."); return Task.CompletedTask; }
+        var warehouseId = ParseGuid(job.RemakeWarehouseId);
+        if (!warehouseId.HasValue) { Snackbar.Error("اختر مخزن البديل."); return Task.CompletedTask; }
+        var request = new OpticalJobRemakeActionRequest(job.RowVersion, remake.RowVersion, warehouseId, ChangeWarehouseOnly: true);
+        return MutateAsync(() => Jobs.StartRemakeAsync(job.Id, remakeId, request),
+            "تم اعتماد المخزن البديل. يمكنك بدء المعالجة؛ راجع سجل الحالة بشأن طلب التوريد السابق.",
+            () => Jobs.CheckRemakePostingAsync(job.Id, remakeId, warehouseId, changeWarehouseOnly: true));
     }
 
     private Task SendRemakeToQcAsync(Guid remakeId)
@@ -274,13 +367,28 @@ public partial class OpticalJobsPage : ComponentBase
             "تم إرسال إعادة التصنيع إلى فحص الجودة.");
     }
 
-    private async Task MutateAsync(Func<Task<ApiCallResult<OpticalJobDetailsDto>>> action, string success)
+    private async Task MutateAsync(Func<Task<ApiCallResult<OpticalJobDetailsDto>>> action, string success,
+        Func<Task<ApiCallResult<OpticalPostingReadinessDto>>>? preflight = null)
     {
         if (_selected is null || _mutationInProgress) return;
         _mutationInProgress = true;
         State.IsBusy = true;
         try
         {
+            if (preflight is not null)
+            {
+                var check = await preflight();
+                if (!check.Succeeded)
+                {
+                    if (check.Error is not null) ApiFeedback.Show(check.Error); else ApiFeedback.ShowUnexpected();
+                    return;
+                }
+                if (check.Value is null || !check.Value.IsReady)
+                {
+                    Snackbar.Error(check.Value?.Message ?? "تعذر التحقق من جاهزية ترحيل المعمل.");
+                    return;
+                }
+            }
             var result = await action();
             if (!result.Succeeded) { if (result.Error is not null) ApiFeedback.Show(result.Error); else ApiFeedback.ShowUnexpected(); return; }
             if (result.Value is not null) ApplyDetails(result.Value);
@@ -296,7 +404,7 @@ public partial class OpticalJobsPage : ComponentBase
         finally { State.IsBusy = false; _mutationInProgress = false; }
     }
 
-    private ValueTask<bool> ConfirmAsync(string message) => JS.InvokeAsync<bool>("confirm", message);
+    private Task<bool> ConfirmAsync(string message) => Dialogs.ConfirmAsync("تأكيد العملية", message, AlertTone.Warning, "تأكيد", "رجوع");
 
     private void ApplyDetails(OpticalJobDetailsDto dto)
     {
@@ -312,12 +420,26 @@ public partial class OpticalJobsPage : ComponentBase
     private Task<IReadOnlyList<UiLookupItem>> SearchBreakageWarehousesAsync(string search, CancellationToken ct) => SearchWarehousesAsync(ParseGuid(_selected?.BreakageLineId), search, ct);
     private Task<IReadOnlyList<UiLookupItem>> SearchMaterialWarehousesAsync(string search, CancellationToken ct) => SearchWarehousesAsync(ParseGuid(_selected?.MaterialLineId), search, ct);
     private Task<IReadOnlyList<UiLookupItem>> SearchRemakeWarehousesAsync(string search, CancellationToken ct) => SearchWarehousesAsync(ParseGuid(_selected?.RemakeLineId), search, ct);
+    private Task<IReadOnlyList<UiLookupItem>> SearchQcWarehousesAsync(string search, CancellationToken ct) => SearchWarehousesAsync(ParseGuid(_selected?.QcRemakeLineId), search, ct);
+
+    private async Task<IReadOnlyList<UiLookupItem>> SearchAlternativeWarehousesAsync(string search, CancellationToken ct)
+    {
+        var job = _selected;
+        var lineId = ParseGuid(job?.RemakeLineId);
+        var variantId = job?.Lines.FirstOrDefault(x => x.Id == lineId)?.ProductVariantId;
+        if (job is null || !variantId.HasValue) return [];
+        var required = job.RemakeQuantity;
+        var rows = await Sales.SearchWarehousesAsync(variantId, search, 30, false, ct, allowsSalesAllocation: true);
+        return rows.Where(x => x.IsActive && x.AllowsSalesAllocation).Select(x => new UiLookupItem(x.Id.ToString("D"), $"{x.Code} - {x.Name}",
+            $"الكمية المتاحة: {x.AvailableQuantity.GetValueOrDefault():0.###}", "fa-solid fa-warehouse", x.AvailableQuantity.GetValueOrDefault() < required)).ToArray();
+    }
 
     private async Task<IReadOnlyList<UiLookupItem>> SearchWarehousesAsync(Guid? lineId, string search, CancellationToken ct)
     {
         var variantId = lineId.HasValue ? _selected?.Lines.FirstOrDefault(x => x.Id == lineId.Value)?.ProductVariantId : null;
-        var rows = await Sales.SearchWarehousesAsync(variantId, search, 30, false, ct);
-        return rows.Where(x => x.IsActive).Select(x => new UiLookupItem(x.Id.ToString("D"), $"{x.Code} - {x.Name}", x.AvailableQuantity.HasValue ? $"المتاح {x.AvailableQuantity:N3}" : null, "fa-solid fa-warehouse")).ToArray();
+        if (!variantId.HasValue) return [];
+        var rows = await Sales.SearchWarehousesAsync(variantId, search, 30, false, ct, allowsSalesAllocation: true);
+        return rows.Where(x => x.IsActive && x.AllowsSalesAllocation).Select(x => new UiLookupItem(x.Id.ToString("D"), $"{x.Code} - {x.Name}", $"الكمية المتاحة: {x.AvailableQuantity.GetValueOrDefault():0.###}", "fa-solid fa-warehouse")).ToArray();
     }
 
     private static Guid? ParseGuid(string? value) => Guid.TryParse(value, out var id) ? id : null;

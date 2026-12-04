@@ -15,4 +15,10 @@ public sealed record OpticalJobRemakeDto(
     Guid? ReplacementPurchaseRequestLineId,
     DateTimeOffset? StartedAtUtc,
     DateTimeOffset? CompletedAtUtc,
-    string RowVersion);
+    string RowVersion,
+    bool IsRework = false,
+    Guid? ReplacementWarehouseId = null,
+    string? ReplacementWarehouseName = null,
+    string? PurchaseRequestCode = null,
+    Guid? PurchaseRequestId = null,
+    bool ReplacementIssued = false);

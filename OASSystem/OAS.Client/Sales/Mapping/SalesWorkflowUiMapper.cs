@@ -134,19 +134,56 @@ public static class SalesWorkflowUiMapper
         PurchaseOrderId=x.Item.PurchaseOrderId, PurchaseOrderCode=x.Item.PurchaseOrderCode, ExpectedDate=x.Item.ExpectedDeliveryDate?.ToString("yyyy-MM-dd"), ExpectedDeliveryDateInput=x.Item.ExpectedDeliveryDate, LastReceiptDate=x.Item.LastReceiptDate?.ToString("yyyy-MM-dd"), UnitPrice=x.Item.UnitPrice, ActualUnitCost=x.Item.ActualUnitCost
     };
 
-    public static UiOpticalJobRowModel ToUi(OpticalJobWorkQueueDto x) => new(x.Id,x.JobCode,x.CustomerOrderCode,Display(x.CustomerCode,x.CustomerName) ?? x.CustomerName ?? x.CustomerCode ?? "عميل",x.Mobile,x.RequiredDate?.ToString("yyyy-MM-dd"),x.FrameSummary,x.ODSummary,x.OSSummary,x.AssignedTechnicianName,OpticalStatus(x.Status),StatusCss(x.Status.ToString()),x.HasOpenBreakage,x.HasOpenRemake,x.Status.ToString());
+    public static UiOpticalJobRowModel ToUi(OpticalJobWorkQueueDto x) => new(x.Id,x.JobCode,x.CustomerOrderCode,Display(x.CustomerCode,x.CustomerName) ?? x.CustomerName ?? x.CustomerCode ?? "عميل",x.Mobile,x.RequiredDate?.ToString("yyyy-MM-dd"),x.FrameSummary,x.ODSummary,x.OSSummary,x.AssignedTechnicianName,OpticalStatus(x.Status),StatusCss(x.Status.ToString()),x.HasOpenBreakage,x.HasOpenRemake,x.Status.ToString(),x.Blocker,x.IsOverdue);
 
     public static UiOpticalJobDetailsModel ToUi(OpticalJobDetailsDto x) => new()
     {
-        Id=x.Id,CustomerOrderId=x.CustomerOrderId,JobCode=x.JobCode,OrderCode=x.CustomerOrderCode,CustomerText=Display(x.CustomerCode,x.CustomerName) ?? x.CustomerName ?? x.CustomerCode ?? "عميل",Mobile=x.Mobile,RequiredDate=x.RequiredDate?.ToString("yyyy-MM-dd"),StatusText=OpticalStatus(x.Status),StatusKey=x.Status.ToString(),Technician=x.AssignedTechnicianName,TechnicianId=x.AssignedTechnicianId?.ToString() ?? string.Empty,RowVersion=x.RowVersion,Notes=x.Notes,
-        Lines=x.Lines.OrderBy(l=>l.LineNumber).Select(l=>new UiOpticalJobLineModel(l.Id,l.ProductVariantId,l.GroupId,l.LineNumber,OpticalLineType(l.LineType),Display(l.ProductCode,l.ProductName) ?? l.DescriptionSnapshot,l.Eye.HasValue?Eye(l.Eye.Value):null,l.Quantity,Optical(l.OpticalSnapshot),l.Notes)).ToList(),
-        LatestQualityCheck=x.LatestQualityCheck is null?null:new UiOpticalQualityCheckModel{Id=x.LatestQualityCheck.Id,AttemptNumber=x.LatestQualityCheck.AttemptNumber,Result=x.LatestQualityCheck.Result.ToString(),GeneralNotes=x.LatestQualityCheck.GeneralNotes,RowVersion=x.LatestQualityCheck.RowVersion,Items=x.LatestQualityCheck.Items.OrderBy(i=>i.Sequence).Select(i=>new UiOpticalQualityCheckItemModel{Id=i.Id,CheckCode=i.CheckCode,CheckName=i.CheckName,Result=i.Result.ToString(),Notes=i.Notes,Sequence=i.Sequence}).ToList()},
+        Id=x.Id,CustomerOrderId=x.CustomerOrderId,JobCode=x.JobCode,OrderCode=x.CustomerOrderCode,CustomerText=Display(x.CustomerCode,x.CustomerName) ?? x.CustomerName ?? x.CustomerCode ?? "عميل",Mobile=x.Mobile,RequiredDate=x.RequiredDate?.ToString("yyyy-MM-dd"),StatusText=OpticalStatus(x.Status),StatusKey=x.Status.ToString(),Technician=x.AssignedTechnicianName,TechnicianId=x.AssignedTechnicianId?.ToString() ?? string.Empty,SavedTechnicianId=x.AssignedTechnicianId?.ToString() ?? string.Empty,RowVersion=x.RowVersion,Notes=x.Notes,
+        Lines=x.Lines.OrderBy(l=>l.LineNumber).Select(l=>new UiOpticalJobLineModel(l.Id,l.ProductVariantId,l.GroupId,l.LineNumber,OpticalLineType(l.LineType),Display(l.ProductCode,l.ProductName) ?? l.DescriptionSnapshot,l.Eye.HasValue?Eye(l.Eye.Value):null,l.Quantity,Optical(l.OpticalSnapshot),l.Notes)
+        { Measurements = l.OpticalSnapshot is { } m ? new UiOpticalMeasurementsModel(m.SPH,m.CYL,m.Axis,m.ADD,m.PD,m.MonocularPD,m.FittingHeight,m.Prism,m.PrismBase?.ToString(),m.VA,m.LensTypeSnapshot,m.MaterialSnapshot,m.CoatingSnapshot,m.RefractiveIndexSnapshot) : null }).ToList(),
+        LatestQualityCheck=x.LatestQualityCheck is null?null:MapQuality(x.LatestQualityCheck),
+        QualityCheckHistory=(x.QualityCheckHistory??[]).Select(MapQuality).ToList(),
         Breakages=(x.OpenBreakages??[]).Select(b=>new UiOpticalBreakageModel(b.Id,b.OpticalJobLineId,b.Status.ToString(),b.Quantity,b.ReasonText??b.ReasonCode,b.Eye.HasValue?Eye(b.Eye.Value):null,b.RecordedAtUtc)).ToList(),
-        Remakes=(x.OpenRemakes??[]).Select(r=>new UiOpticalRemakeModel(r.Id,r.OpticalJobLineId,r.Status.ToString(),r.Quantity,r.Reason,r.ReplacementPurchaseRequestLineId,r.RowVersion)).ToList(),
-        Timeline=(x.Timeline??[]).OrderByDescending(t=>t.ChangedAtUtc).Select(t=>new UiOpticalTimelineModel(t.FromStatus.HasValue?OpticalStatus(t.FromStatus.Value):"—",OpticalStatus(t.ToStatus),t.Reason,t.ChangedAtUtc,t.ChangedBy == Guid.Empty ? null : t.ChangedBy.ToString("D"))).ToList()
+        Remakes=(x.OpenRemakes??[]).Select(MapTreatment).ToList(),
+        TreatmentHistory=(x.TreatmentHistory??x.OpenRemakes??[]).Select(MapTreatment).ToList(),
+        Timeline=(x.Timeline??[]).OrderByDescending(t=>t.ChangedAtUtc).Select(t=>new UiOpticalTimelineModel(t.FromStatus.HasValue?OpticalStatus(t.FromStatus.Value):"—",OpticalStatus(t.ToStatus),OpticalHistoryReason(t.Reason),t.ChangedAtUtc,t.ChangedByName ?? ((t.ChangedBy == Guid.Empty || t.ChangedBy == new Guid("00000000-0000-0000-0000-000000000001")) ? "النظام" : "مستخدم غير معروف"), t.TechnicianName ?? (t.TechnicianId.HasValue ? "فني غير معروف" : null))).ToList()
     };
 
+    private static UiOpticalRemakeModel MapTreatment(OpticalJobRemakeDto r) => new(r.Id,r.OpticalJobLineId,r.Status.ToString(),r.Quantity,r.Reason,r.ReplacementPurchaseRequestLineId,r.RowVersion,r.SourceBreakageId,r.IsRework,r.SourceQualityCheckId,r.ProductVariantId,r.ReplacementWarehouseId,r.ReplacementWarehouseName,r.PurchaseRequestCode,r.PurchaseRequestId,r.ReplacementIssued);
+    private static string OpticalCheckName(string code, string fallback) => code.ToUpperInvariant() switch
+    {
+        "POWER" => "القوة البصرية", "PD" => "المسافة بين الحدقتين (PD)", "FITTING_HEIGHT" => "ارتفاع التركيب",
+        "FRAME" => "سلامة الإطار", "ALIGNMENT" => "المحاذاة", "COSMETIC_CONDITION" => "المظهر الخارجي", _ => fallback
+    };
+    private static UiOpticalQualityCheckModel MapQuality(OpticalQualityCheckDto q) => new(){Id=q.Id,AttemptNumber=q.AttemptNumber,Result=q.Result.ToString(),GeneralNotes=q.GeneralNotes,RowVersion=q.RowVersion,CheckedAtUtc=q.CheckedAtUtc,Actor=q.CheckedByName ?? (q.CheckedBy.HasValue ? "مستخدم غير معروف" : null),FailureAction=q.FailureAction?.ToString(),Items=q.Items.OrderBy(i=>i.Sequence).Select(i=>new UiOpticalQualityCheckItemModel{Id=i.Id,CheckCode=i.CheckCode,CheckName=OpticalCheckName(i.CheckCode,i.CheckName),Result=i.Result.ToString(),Notes=i.Notes,Sequence=i.Sequence}).ToList()};
+
     public static string OrderStatus(CustomerOrderStatus s) => s switch { CustomerOrderStatus.Draft=>"مسودة",CustomerOrderStatus.Confirmed=>"جديد",CustomerOrderStatus.AwaitingStock=>"بانتظار مخزون",CustomerOrderStatus.PartiallyAvailable=>"متاح جزئيًا",CustomerOrderStatus.ReadyForProduction=>"جاهز للمعمل",CustomerOrderStatus.InProduction=>"قيد التجهيز",CustomerOrderStatus.ReadyForDelivery=>"جاهز للتسليم",CustomerOrderStatus.Completed=>"مكتمل",CustomerOrderStatus.Cancelled=>"ملغى",_=>s.ToString()};
+    // Translate known legacy system messages for display only; preserve original audit text.
+    private static string? OpticalHistoryReason(string? reason)
+    {
+        if (reason is null) return null;
+        foreach (var (prefix, label) in new (string, string)[]
+        {
+            ("بدء إعادة تصنيع ", "بدء إعادة التصنيع"),
+            ("بدء إعادة عمل ", "بدء إعادة العمل")
+        })
+            if (reason.StartsWith(prefix, StringComparison.Ordinal) &&
+                Guid.TryParse(reason[prefix.Length..].TrimEnd('.'), out _))
+                return label;
+        foreach (var (oldText, newText) in new (string, string)[]
+        {
+            ("إرسال إلى QC - المحاولة", "إرسال إلى فحص الجودة - المحاولة"),
+            ("اجتاز QC - المحاولة", "اجتاز فحص الجودة - المحاولة"),
+            ("فشل QC (Rework):", "فشل فحص الجودة (إعادة عمل):"),
+            ("فشل QC (Remake):", "فشل فحص الجودة (إعادة تصنيع):"),
+            ("إعادة التصنيع أرسلت إلى QC - المحاولة", "إرسال المعالجة إلى فحص الجودة - المحاولة"),
+            ("اجتاز آخر QC", "اجتاز آخر فحص جودة")
+        })
+            if (reason.StartsWith(oldText, StringComparison.Ordinal))
+                return newText + reason[oldText.Length..];
+        return reason;
+    }
+
     public static string OpticalStatus(OpticalJobStatus s) => s switch { OpticalJobStatus.Approved=>"معتمد",OpticalJobStatus.AwaitingMaterials=>"بانتظار مواد",OpticalJobStatus.MaterialsAvailable=>"جاهز للبدء",OpticalJobStatus.MaterialsIssued=>"تم صرف المواد",OpticalJobStatus.InProduction=>"قيد العمل",OpticalJobStatus.AwaitingQC=>"بانتظار الفحص",OpticalJobStatus.QCPassed=>"اجتاز الفحص",OpticalJobStatus.ReadyForDelivery=>"جاهز للتسليم",OpticalJobStatus.Delivered=>"تم التسليم",OpticalJobStatus.Cancelled=>"ملغى",_=>s.ToString()};
     public static string DemandStatus(CustomerDemandTrackingStatus s)=>s switch { CustomerDemandTrackingStatus.New=>"جديدة",CustomerDemandTrackingStatus.AwaitingSupplier=>"بانتظار المورد",CustomerDemandTrackingStatus.Scheduled=>"مجدولة",CustomerDemandTrackingStatus.Ordered=>"تم طلبها",CustomerDemandTrackingStatus.DueToday=>"تصل اليوم",CustomerDemandTrackingStatus.Overdue=>"متأخرة",CustomerDemandTrackingStatus.PartiallyReceived=>"مستلمة جزئيًا",CustomerDemandTrackingStatus.Received=>"مستلمة",_=>s.ToString()};
     public static string DemandCss(CustomerDemandTrackingStatus s)=>s switch { CustomerDemandTrackingStatus.DueToday=>"is-info",CustomerDemandTrackingStatus.Overdue=>"is-danger",CustomerDemandTrackingStatus.PartiallyReceived=>"is-warning",CustomerDemandTrackingStatus.Received=>"is-success",_=>"is-neutral"};

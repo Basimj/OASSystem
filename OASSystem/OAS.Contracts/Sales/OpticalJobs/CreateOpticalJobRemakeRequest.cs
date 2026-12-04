@@ -8,4 +8,5 @@ public sealed record CreateOpticalJobRemakeRequest(
     decimal Quantity,
     string Reason,
     Guid? WarehouseId,
-    string RowVersion);
+    string RowVersion,
+    bool IsRework = false);

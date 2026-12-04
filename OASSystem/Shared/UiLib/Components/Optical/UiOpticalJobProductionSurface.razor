@@ -3,7 +3,24 @@
 @using OAS.UiLib.Core.Models
 
 <div class="oas-lab oas-lab-production" dir="rtl">
-    <div class="oas-lab-heading"><div><h2><i class="fa-solid fa-gears"></i> متابعة التصنيع</h2><p>إجراءات التنفيذ والجودة والكسر وإعادة التصنيع لأمر المعمل</p></div><button type="button" class="oas-lab-back" @onclick="() => OnBack.InvokeAsync()"><i class="fa-solid fa-arrow-right"></i> جميع أوامر المعمل</button></div>
+    <div class="oas-invoice-screen oas-order-unified oas-lab-controls oas-lab-fixed-heading">
+        <header class="oas-invoice-page-heading" dir="rtl">
+            <div class="oas-invoice-page-heading__top">
+                <div class="oas-invoice-page-heading__title">
+                    <button type="button" class="oas-lab-title-back" title="العودة إلى أوامر المعمل" aria-label="العودة إلى أوامر المعمل" disabled="@IsBusy" @onclick="() => OnBack.InvokeAsync()"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+                    <i class="fa-solid fa-flask" aria-hidden="true"></i><h1>تفاصيل أمر المعمل</h1>
+                </div>
+                <div class="invoice-main-toolbar">
+                    @if (CanStart) { <UiButton Text="بدء العمل" IconCssClass="fa-solid fa-play" Loading="@IsBusy" OnClick="_ => OnStart.InvokeAsync()" /> }
+                    @if (CanSendQc) { <UiButton Text="إرسال لفحص الجودة" IconCssClass="fa-solid fa-check" AdditionalCssClass="oas-lab-success-action" Loading="@IsBusy" OnClick="_ => OnSendToQualityControl.InvokeAsync()" /> }
+                    @if (Selected?.StatusKey == "AwaitingQC" && Selected.LatestQualityCheck is not null && !QcBlocked) { <UiButton Text="فحص الجودة" IconCssClass="fa-solid fa-clipboard-check" Loading="@IsBusy" OnClick='() => { _section = "quality"; _modal = "quality"; }' /> }
+                    @if (CanReady) { <UiButton Text="جاهز للتسليم" IconCssClass="fa-solid fa-check" AdditionalCssClass="oas-lab-success-action" Loading="@IsBusy" OnClick="_ => OnReady.InvokeAsync()" /> }
+                    <UiButton Text="فتح طلب العميل" IconCssClass="fa-solid fa-arrow-up-right-from-square" Variant="ButtonVariant.Secondary" Disabled="@(IsBusy || Selected is null)" OnClick="_ => OnOpenCustomerOrder.InvokeAsync()" />
+                </div>
+            </div>
+        </header>
+    </div>
+    <div class="oas-lab-production-scroll">
     @if (!string.IsNullOrWhiteSpace(ErrorText)) { <div class="oas-lab-notice" role="alert">@ErrorText</div> }
     @if (Selected is null)
     {
@@ -17,51 +34,61 @@
             <div><small>العميل</small><strong>@Selected.CustomerText</strong></div>
             <div><small>الفني</small><strong>@(Selected.Technician ?? "غير معيّن")</strong></div>
             <div><small>موعد الإنجاز</small><strong>@(Selected.RequiredDate ?? "—")</strong></div>
-            <div><small>المرحلة الحالية</small><strong class="oas-lab-current">@Selected.StatusText</strong></div>
+            <div><small>المرحلة الحالية</small><strong class="oas-lab-status @Selected.StatusKey">@Selected.StatusText</strong></div>
         </div>
         <section class="oas-lab-card oas-lab-steps" aria-label="مراحل المعمل">
             @foreach (var step in Steps)
             {
-                <div class="@(StageIndex(Selected.StatusKey) >= step.Index ? "done" : "") @(StageIndex(Selected.StatusKey) == step.Index ? "now" : "")"><i class="fa-solid @(StageIndex(Selected.StatusKey) > step.Index ? "fa-circle-check" : "fa-circle")"></i><span>@step.Label</span></div>
+                <div class="@(StageIndex(Selected.StatusKey) > step.Index ? "done" : "") @(StageIndex(Selected.StatusKey) == step.Index ? "now" : "")"><span class="oas-lab-step-number">@if (StageIndex(Selected.StatusKey) > step.Index) { <i class="fa-solid fa-check"></i> } else { @(step.Index + 1) }</span><span>@step.Label</span></div>
             }
         </section>
         <div class="oas-lab-section-tabs" role="tablist" aria-label="تفاصيل التصنيع">
             @foreach (var tab in Sections)
-            { <button type="button" role="tab" aria-selected="@(_section == tab.Key)" class="@(_section == tab.Key ? "active" : "")" @onclick="() => _section = tab.Key">@tab.Title</button> }
+            { <button type="button" role="tab" aria-selected="@(_section == tab.Key)" class="@(_section == tab.Key ? "active" : "")" @onclick="() => { CloseModal(); _section = tab.Key; }">@tab.Title</button> }
         </div>
         @if (_section == "info")
         {
-            <div class="oas-lab-production-grid">
-                <section class="oas-lab-card"><h3>البيانات الأساسية</h3><div class="oas-lab-summary"><span>رقم الأمر <strong>@Selected.JobCode</strong></span><span>رقم طلب العميل <strong>@(Selected.OrderCode ?? "—")</strong></span><span>الحالة <strong>@Selected.StatusText</strong></span><span>موعد الإنجاز <strong>@(Selected.RequiredDate ?? "—")</strong></span></div>
-                    @if (CanAssign)
-                    {
-                        <UiLookup Label="الفني المسؤول" Value="@Selected.TechnicianId" SelectedItem="@SelectedTechnicianItem" SearchAsync="SearchTechniciansAsync" ValueChanged="SelectedTechnicianChangedAsync" Placeholder="اختر فنيًا" />
-                        <UiButton Text="حفظ تعيين الفني" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" Loading="@IsBusy" OnClick="_ => OnAssign.InvokeAsync()" />
-                    }
-                    else { <p class="oas-lab-hint">الأمر مغلق؛ لا يمكن تعديل الفني.</p> }
-                </section>
-                <section class="oas-lab-card"><h3>الإطار والعدسات ومواصفات العمل</h3><div class="oas-lab-table-wrap"><table class="oas-lab-table"><thead><tr><th>البند</th><th>النوع</th><th>الصنف</th><th>العين</th><th>الكمية</th><th>المواصفات</th></tr></thead><tbody>@foreach(var line in Selected.Lines){<tr><td>@line.LineNumber</td><td>@line.TypeText</td><td>@line.ProductText</td><td>@(line.EyeText ?? "—")</td><td>@line.Quantity.ToString("0.###")</td><td>@(line.OpticalSummary ?? "—")</td></tr>}</tbody></table></div></section>
+            <div class="oas-lab-info-grid oas-lab-info-wide">
+                <aside class="oas-lab-info-side">
+                    <section class="oas-lab-card oas-lab-assign-card @(HasAssignedTechnician ? "is-assigned" : "is-unassigned")">
+                        <h3><i class="fa-solid fa-user-gear"></i> الفني المسؤول</h3>
+                        <div class="oas-lab-assign-state">
+                            <span class="oas-lab-assign-badge">@(HasAssignedTechnician ? "الفني المسؤول" : "لم يتم تعيين الفني")</span>
+                            <strong>@(HasAssignedTechnician ? (Selected.Technician ?? "فني معيّن") : "يجب تعيين الفني قبل بدء التصنيع")</strong>
+                        </div>
+                        @if (CanAssign)
+                        {
+                            <UiButton Text="@(HasAssignedTechnician ? "تغيير الفني" : "تعيين الفني")" IconCssClass="fa-solid fa-user-gear" Size="ControlSize.Small" Variant="ButtonVariant.Secondary" Disabled="@IsBusy" OnClick='() => _modal = "assign"' />
+                        }
+                    </section>
+                    <section class="oas-lab-card oas-lab-side-card"><h3><i class="fa-solid fa-comment-dots"></i> ملاحظات الأمر</h3><p class="oas-lab-notes">@(Selected.Notes ?? "—")</p>
+                        @foreach (var line in Selected.Lines.Where(l => !string.IsNullOrWhiteSpace(l.Notes))) { <p class="oas-lab-notes">بند @line.LineNumber: @line.Notes</p> }
+                    </section>
+                </aside>
+                <div class="oas-lab-info-main">
+                    <section class="oas-lab-card"><h3><i class="fa-solid fa-glasses"></i> الإطار والعدسات</h3>
+                        <div class="oas-lab-table-wrap"><table class="oas-lab-table"><thead><tr><th>م</th><th>النوع</th><th>الصنف / الوصف</th><th>العين</th><th>الكمية</th><th>نوع العدسة</th><th>المادة</th><th>معامل الانكسار</th><th>الطلاء</th><th>SPH</th><th>CYL</th><th>AXIS</th><th>ADD</th><th>PD</th><th>PD أحادي</th><th>ارتفاع التركيب</th><th>Prism</th><th>Base</th><th>VA</th></tr></thead><tbody>
+                            @foreach (var line in Selected.Lines) { <tr @key="line.Id"><td>@line.LineNumber</td><td>@line.TypeText</td><td>@line.ProductText</td><td>@if (!string.IsNullOrWhiteSpace(line.EyeText)) { <span class="oas-lab-eye">@line.EyeText</span> } else { <span>—</span> }</td><td>@line.Quantity.ToString("0.###")</td><td>@(line.Measurements?.LensType ?? "—")</td><td>@(line.Measurements?.Material ?? "—")</td><td>@Measurement(line.Measurements?.RefractiveIndex)</td><td>@(line.Measurements?.Coating ?? "—")</td><td>@Measurement(line.Measurements?.SPH)</td><td>@Measurement(line.Measurements?.CYL)</td><td>@(line.Measurements?.Axis?.ToString() ?? "—")</td><td>@Measurement(line.Measurements?.ADD)</td><td>@Measurement(line.Measurements?.PD)</td><td>@Measurement(line.Measurements?.MonocularPD)</td><td>@Measurement(line.Measurements?.FittingHeight)</td><td>@Measurement(line.Measurements?.Prism)</td><td>@(line.Measurements?.PrismBase ?? "—")</td><td>@(line.Measurements?.VA ?? "—")</td></tr> }
+                        </tbody></table></div>
+                    </section>
+                </div>
             </div>
-        }
-        else if (_section == "materials")
-        {
-            <section class="oas-lab-card"><h3>صرف مادة إنتاج إضافية</h3><p class="oas-lab-hint">لا يُستخدم هذا الإجراء لصرف الإطار أو العدسات المخصومة مسبقًا من المبيعات.</p>
-                @if (CanIssue)
-                {
-                    <div class="oas-lab-form">
-                        <label>السطر<select class="form-select form-select-sm" @bind="Selected.MaterialLineId"><option value="">اختر المادة</option>@foreach(var line in Selected.Lines.Where(x => x.ProductVariantId.HasValue)){<option value="@line.Id">@line.LineNumber — @line.ProductText (@(line.EyeText ?? "—"))</option>}</select></label>
-                        <label>الكمية<input type="number" min="0.001" step="0.001" class="form-control form-control-sm" @bind="Selected.MaterialQuantity" /></label>
-                        <UiLookup Label="مخزن الصرف" Value="@Selected.MaterialWarehouseId" SelectedItem="@MaterialWarehouseItem" SearchAsync="SearchMaterialWarehousesAsync" ValueChanged="MaterialWarehouseChangedAsync" />
-                    </div><div class="oas-lab-actions"><UiButton Text="صرف مادة إضافية" Size="ControlSize.Small" Loading="@IsBusy" OnClick="_ => OnIssueMaterials.InvokeAsync()" /></div>
-                }
-                else { <p class="oas-lab-notice">صرف المواد الإضافية متاح فقط عندما تكون المواد متوفرة أو أثناء الإنتاج.</p> }
-            </section>
+            @if (_modal == "assign" && CanAssign)
+            {
+                <UiDocumentModal Title="الفني المسؤول" IconCssClass="fa-solid fa-user-gear" Busy="@IsBusy" ApplyText="حفظ التعيين" OnApply="OnAssign" OnCancel="CloseModal">
+                    <div class="oas-lab-form"><UiLookup Label="الفني المسؤول" Value="@Selected.TechnicianId" SelectedItem="@SelectedTechnicianItem" SearchAsync="SearchTechniciansAsync" ValueChanged="SelectedTechnicianChangedAsync" UsePopover="true" MinimumSearchLength="0" Placeholder="اختر فنيًا" /></div>
+                </UiDocumentModal>
+            }
         }
         else if (_section == "quality")
         {
             <section class="oas-lab-card"><h3>قائمة فحص الجودة</h3>
-                @if (Selected.LatestQualityCheck is not null && Selected.StatusKey == "AwaitingQC")
+                @if (Selected.LatestQualityCheck is not null && Selected.StatusKey == "AwaitingQC" && !QcBlocked)
                 {
+                    <UiButton Text="فتح فحص الجودة" IconCssClass="fa-solid fa-clipboard-check" Disabled="@IsBusy" OnClick='() => _modal = "quality"' />
+                    @if (_modal == "quality")
+                    {
+                        <UiDocumentModal Title="فحص الجودة" IconCssClass="fa-solid fa-clipboard-check" AdditionalCssClass="oas-lab-qc-modal" Busy="@IsBusy" ApplyText="اعتماد نتيجة الفحص" OnApply="OnCompleteQualityControl" OnCancel="CloseModal">
                     <p class="oas-lab-hint">المحاولة رقم @Selected.LatestQualityCheck.AttemptNumber — يُرجى تقييم كل فحص قبل الاعتماد.</p>
                     <div class="oas-lab-table-wrap"><table class="oas-lab-table"><thead><tr><th>الفحص</th><th>النتيجة</th><th>ملاحظات</th></tr></thead><tbody>
                     @foreach (var item in Selected.LatestQualityCheck.Items)
@@ -69,75 +96,121 @@
                     </tbody></table></div>
                     @if (Selected.LatestQualityCheck.Items.Any(x => x.Result == "Fail"))
                     {
-                        <div class="oas-lab-form"><label>إجراء الفشل<select class="form-select form-select-sm" @bind="Selected.QcFailureAction"><option value="Rework">إعادة عمل</option><option value="Remake">إعادة تصنيع</option></select></label><label>سبب الفشل<input class="form-control form-control-sm" @bind="Selected.QcFailureReason" /></label>
-                        @if (Selected.QcFailureAction == "Remake")
-                        {<label>السطر<select class="form-select form-select-sm" @bind="Selected.QcRemakeLineId"><option value="">اختر السطر</option>@foreach(var line in Selected.Lines){<option value="@line.Id">@line.LineNumber — @line.ProductText</option>}</select></label><label>الكمية<input type="number" min="0.001" step="0.001" class="form-control form-control-sm" @bind="Selected.QcRemakeQuantity" /></label>}
-                        </div>
+                        <UiOpticalTreatmentFields Model="@Selected" FromQuality="true" SearchWarehousesAsync="SearchQcWarehousesAsync" />
                     }
-                    <div class="oas-lab-actions"><UiButton Text="اعتماد نتيجة فحص الجودة" Size="ControlSize.Small" Loading="@IsBusy" OnClick="_ => OnCompleteQualityControl.InvokeAsync()" /></div>
+                            <label class="oas-lab-qc-notes">ملاحظات عامة<input class="form-control form-control-sm" @bind="Selected.LatestQualityCheck.GeneralNotes" /></label>
+                        </UiDocumentModal>
+                    }
+
                 }
-                else { <p class="oas-lab-notice">لا توجد جلسة فحص جودة معلقة في المرحلة الحالية.</p> }
+                else if (Selected.LatestQualityCheck is { } qc)
+                {
+                    <p class="oas-lab-hint">آخر محاولة: @qc.AttemptNumber — @QcResultText(qc.Result)</p>
+                    <div class="oas-lab-table-wrap"><table class="oas-lab-table"><thead><tr><th>الفحص</th><th>النتيجة</th><th>ملاحظات</th></tr></thead><tbody>@foreach (var item in qc.Items) { <tr><td>@item.CheckName</td><td><span class="oas-lab-qc-result @item.Result">@QcResultText(item.Result)</span></td><td>@(item.Notes ?? "—")</td></tr> }</tbody></table></div>
+                }
+                else { <p class="oas-lab-hint">لا توجد جلسة فحص جودة مسجلة.</p> }
+                @if (QcBlocked && Selected.StatusKey == "AwaitingQC")
+                { <p class="oas-lab-notice">توجد معالجة معلقة. استكملها من تبويب المعالجات قبل اعتماد الجودة.</p> }
+                @if (Selected.QualityCheckHistory.Count > 0)
+                {
+                    <h3>سجل محاولات الجودة</h3>
+                    <div class="oas-lab-table-wrap"><table class="oas-lab-table oas-lab-qc-history"><thead><tr><th>المحاولة</th><th>التاريخ والوقت</th><th>النتيجة</th><th>الإجراء الناتج</th><th>المنفذ</th><th>عرض</th></tr></thead><tbody>
+                        @foreach (var attempt in Selected.QualityCheckHistory)
+                        {
+                            <tr @key="attempt.Id"><td>@attempt.AttemptNumber</td><td class="oas-lab-nowrap" dir="ltr">@(attempt.CheckedAtUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "—")</td><td><span class="oas-lab-qc-result @attempt.Result">@QcResultText(attempt.Result)</span></td><td>@QcActionText(attempt)</td><td>@(attempt.Actor ?? "—")</td><td><button type="button" class="oas-lab-link" @onclick="() => OpenQualityHistory(attempt)"><i class="fa-solid fa-eye"></i> عرض</button></td></tr>
+                        }
+                    </tbody></table></div>
+                    @if (_modal == "qc-history" && _historyAttempt is { } history)
+                    {
+                        <UiDocumentModal Title="@($"محاولة فحص الجودة رقم {history.AttemptNumber}")" IconCssClass="fa-solid fa-clipboard-check" AdditionalCssClass="oas-lab-qc-modal" ReadOnly="true" OnCancel="CloseModal">
+                            <p class="oas-lab-hint">@QcResultText(history.Result) — @(history.Actor ?? "—") — @QcActionText(history)</p>
+                            <div class="oas-lab-table-wrap"><table class="oas-lab-table"><thead><tr><th>الفحص</th><th>النتيجة</th><th>ملاحظات</th></tr></thead><tbody>
+                            @foreach (var item in history.Items) { <tr><td>@item.CheckName</td><td><span class="oas-lab-qc-result @item.Result">@QcResultText(item.Result)</span></td><td>@(item.Notes ?? "—")</td></tr> }
+                            </tbody></table></div>
+                            @if (!string.IsNullOrWhiteSpace(history.GeneralNotes)) { <p class="oas-lab-hint">ملاحظات: @history.GeneralNotes</p> }
+                        </UiDocumentModal>
+                    }
+                }
             </section>
         }
         else if (_section == "exceptions")
         {
-            <div class="oas-lab-production-grid">
-                <section class="oas-lab-card oas-lab-danger"><h3>تسجيل كسر أو تلف</h3>
-                    @if (CanBreakage)
-                    {
-                        <div class="oas-lab-form">
-                            <label>السطر<select class="form-select form-select-sm" @bind="Selected.BreakageLineId"><option value="">اختر السطر</option>@foreach(var line in Selected.Lines.Where(x => x.ProductVariantId.HasValue)){<option value="@line.Id">@line.LineNumber — @line.ProductText</option>}</select></label>
-                            <label>الكمية<input class="form-control form-control-sm" type="number" min="0.001" step="0.001" @bind="Selected.BreakageQuantity" /></label>
-                            <label>رمز السبب<input class="form-control form-control-sm" @bind="Selected.BreakageReasonCode" /></label>
-                            <label>تفاصيل الكسر<input class="form-control form-control-sm" @bind="Selected.BreakageReasonText" /></label>
-                            <label class="oas-lab-checkbox"><input type="checkbox" @bind="Selected.BreakageRequiresReplacement" /> يحتاج بديل</label>
-                            @if(Selected.BreakageRequiresReplacement)
-                            { <UiLookup Label="مخزن البديل" Value="@Selected.BreakageWarehouseId" SelectedItem="@BreakageWarehouseItem" SearchAsync="SearchBreakageWarehousesAsync" ValueChanged="BreakageWarehouseChangedAsync" /> }
-                        </div><div class="oas-lab-actions"><UiButton Text="تسجيل الكسر بعد التأكيد" Variant="ButtonVariant.Secondary" Size="ControlSize.Small" Loading="@IsBusy" OnClick="_ => OnRecordBreakage.InvokeAsync()" /></div>
-                    }
-                    else { <p class="oas-lab-notice">تسجيل الكسر متاح فقط أثناء الإنتاج أو فحص الجودة.</p> }
-                </section>
-                <section class="oas-lab-card oas-lab-danger"><h3>إعادة تصنيع</h3>
+            <section class="oas-lab-card oas-lab-repair-actions">
+                <div class="oas-lab-repair-buttons">
                     @if (CanCreateRemake)
+                    { <UiButton Text="إضافة معالجة" IconCssClass="fa-solid fa-plus" Variant="ButtonVariant.Secondary" Disabled="@IsBusy" OnClick="OpenTreatment" /> }
+                    <UiButton Text="تحديث" IconCssClass="fa-solid fa-rotate" Size="ControlSize.Small" Variant="ButtonVariant.Secondary" Disabled="@IsBusy" OnClick="_ => OnRefresh.InvokeAsync()" />
+                </div>
+                @if (_modal == "remake")
+                {
+                    <UiDocumentModal Title="إضافة معالجة" IconCssClass="fa-solid fa-wrench" Busy="@IsBusy" ApplyText="حفظ المعالجة" OnApply="OnCreateRemake" OnCancel="CloseModal">
+                        <UiOpticalTreatmentFields Model="@Selected" SearchWarehousesAsync="SearchRemakeWarehousesAsync" />
+                    </UiDocumentModal>
+                }
+                <div class="oas-lab-table-wrap"><table class="oas-lab-table"><thead><tr><th>البند</th><th>النوع</th><th>السبب</th><th>المصدر</th><th>الكمية</th><th>المخزن</th><th>البديل / التوريد</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>
+                    @foreach (var remake in Selected.TreatmentHistory)
                     {
-                        <div class="oas-lab-form"><label>السطر<select class="form-select form-select-sm" @bind="Selected.RemakeLineId"><option value="">اختر السطر</option>@foreach(var line in Selected.Lines){<option value="@line.Id">@line.LineNumber — @line.ProductText</option>}</select></label><label>الكمية<input type="number" min="0.001" step="0.001" class="form-control form-control-sm" @bind="Selected.RemakeQuantity" /></label><label>السبب<input class="form-control form-control-sm" @bind="Selected.RemakeReason" /></label><UiLookup Label="مخزن المواد (عند الحاجة)" Value="@Selected.RemakeWarehouseId" SelectedItem="@RemakeWarehouseItem" SearchAsync="SearchRemakeWarehousesAsync" ValueChanged="RemakeWarehouseChangedAsync" /></div><div class="oas-lab-actions"><UiButton Text="إنشاء إعادة تصنيع" Variant="ButtonVariant.Secondary" Loading="@IsBusy" Size="ControlSize.Small" OnClick="_ => OnCreateRemake.InvokeAsync()" /></div>
+                        var line = Selected.Lines.FirstOrDefault(l => l.Id == remake.OpticalJobLineId);
+                        <tr @key="remake.Id"><td>@(line?.ProductText ?? "—") @(line?.EyeText ?? "")</td><td>@(remake.IsRework ? "إعادة عمل" : "إعادة تصنيع")</td><td>@remake.Reason</td><td>@(remake.SourceQualityCheckId.HasValue ? "الجودة" : "التصنيع")</td><td>@remake.Quantity.ToString("0.###")</td><td>@(remake.WarehouseName ?? "—")</td><td><div class="oas-lab-supply-line">
+                            <span>@ReplacementText(remake)</span>
+                            @if (remake.PurchaseRequestId is Guid requestId) { <button class="oas-lab-link" type="button" @onclick="() => OnOpenPurchaseRequest.InvokeAsync(requestId)">@remake.PurchaseRequestCode</button> }
+                            @if (CanChangeWarehouse(remake))
+                            { <button class="oas-lab-mini oas-lab-alternative" type="button" disabled="@IsBusy" @onclick="() => OpenAlternativeWarehouse(remake)"><i class="fa-solid fa-warehouse"></i> مخزن بديل</button> }
+                        </div></td><td>@RemakeStatusText(remake.Status)</td><td>
+                            @if (Selected.StatusKey is ("InProduction" or "AwaitingQC" or "QCPassed") && (CanStartRemake(remake) || CanReopenTreatment(remake)))
+                            { <button class="oas-lab-mini" type="button" disabled="@IsBusy" @onclick="() => BeginTreatmentAsync(remake)">@(Selected.StatusKey == "InProduction" ? "بدء" : "استئناف التصنيع")</button> }
+                        </td></tr>
                     }
-                    else { <p class="oas-lab-notice">لا يمكن إنشاء إعادة تصنيع لأمر مغلق.</p> }
-                    @if (Selected.Remakes.Count > 0)
+                    @foreach (var orphan in Selected.Breakages.Where(b => !Selected.TreatmentHistory.Any(t => t.SourceBreakageId == b.Id)))
                     {
-                        <h4>طلبات إعادة التصنيع المفتوحة</h4><table class="oas-lab-table"><thead><tr><th>الكمية</th><th>السبب</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>@foreach(var remake in Selected.Remakes){<tr><td>@remake.Quantity</td><td>@remake.Reason</td><td>@RemakeStatusText(remake.Status)</td><td>
-                        @if(Selected.StatusKey == "InProduction" && (remake.Status == "Open" || remake.Status == "Ready" || remake.Status == "AwaitingMaterials"))
-                        { <button class="oas-lab-mini" type="button" disabled="@IsBusy" @onclick="() => OnStartRemake.InvokeAsync(remake.Id)">التحقق من التوفر والبدء</button> }
-                        @if(Selected.StatusKey == "InProduction" && remake.Status == "InProduction")
-                        { <button class="oas-lab-mini" type="button" disabled="@IsBusy" @onclick="() => OnSendRemakeToQc.InvokeAsync(remake.Id)">إرسال للجودة</button> }
-                        </td></tr>}</tbody></table>
-                        <p class="oas-lab-hint">عند بدء إعادة التصنيع يلزم اختيار مخزن وتوافر المادة إن كانت إعادة التصنيع تتطلب صنفًا مخزنيًا.</p>
-                        <UiLookup Label="مخزن التحقق قبل بدء إعادة التصنيع" Value="@Selected.RemakeWarehouseId" SelectedItem="@RemakeWarehouseItem" SearchAsync="SearchRemakeWarehousesAsync" ValueChanged="RemakeWarehouseChangedAsync" />
+                        <tr @key="orphan.Id"><td>@(Selected.Lines.FirstOrDefault(l => l.Id == orphan.OpticalJobLineId)?.ProductText ?? "—")</td><td>كسر سابق</td><td>@orphan.Reason</td><td>التصنيع</td><td>@orphan.Quantity.ToString("0.###")</td><td>—</td><td>@BreakageStatusText(orphan.Status)</td><td>يتطلب مراجعة</td><td>—</td></tr>
                     }
-                </section>
-            </div>
-            @if (Selected.Breakages.Count > 0)
-            {<section class="oas-lab-card"><h3>حالات الكسر المفتوحة</h3><table class="oas-lab-table"><thead><tr><th>العين</th><th>الكمية</th><th>السبب</th><th>الحالة</th></tr></thead><tbody>@foreach(var b in Selected.Breakages){<tr><td>@(b.Eye ?? "—")</td><td>@b.Quantity</td><td>@b.Reason</td><td>@b.Status</td></tr>}</tbody></table></section>}
-            @if (CanCancel)
-            {<div class="oas-lab-cancel"><span>إلغاء أمر المعمل إجراء استثنائي؛ يتطلب التأكيد قبل التنفيذ.</span><UiButton Text="إلغاء أمر المعمل" Variant="ButtonVariant.Ghost" Size="ControlSize.Small" Loading="@IsBusy" OnClick="_ => OnCancel.InvokeAsync()" /></div>}
+                    @if (Selected.TreatmentHistory.Count == 0 && Selected.Breakages.Count == 0) { <tr><td colspan="9" class="oas-lab-empty">لا توجد معالجات.</td></tr> }
+                </tbody></table></div>
+                @if (_modal == "alternative-warehouse" && _alternativeTreatment is { } alternative)
+                {
+                    <UiDocumentModal Title="اختيار مخزن بديل" IconCssClass="fa-solid fa-warehouse" Busy="@IsBusy" ApplyText="اعتماد المخزن" OnApply="ConfirmAlternativeWarehouseAsync" OnCancel="CloseModal">
+                        <div class="oas-lab-form oas-lab-alternative-form">
+                            <div><strong>البند: </strong>@(Selected.Lines.FirstOrDefault(l => l.Id == alternative.OpticalJobLineId)?.ProductText ?? "—")</div>
+                            <div><strong>الكمية المطلوبة: </strong>@alternative.Quantity.ToString("0.###")</div>
+                            <div><strong>المخزن الحالي: </strong>@(alternative.WarehouseName ?? "—")</div>
+                            <UiLookup Label="المخزن البديل" Value="@Selected.RemakeWarehouseId" SelectedItem="@RemakeWarehouseItem" SearchAsync="SearchAlternativeWarehousesAsync" ValueChanged="RemakeWarehouseChangedAsync" SelectedItemChanged="RemakeWarehouseItemChanged" UsePopover="true" MinimumSearchLength="0" Disabled="@IsBusy" Placeholder="اختر مخزنًا تتوفر فيه الكمية" />
+                            @if (!string.IsNullOrWhiteSpace(Selected.RemakeWarehouseQuantity)) { <small>@Selected.RemakeWarehouseQuantity</small> }
+                        </div>
+                        <p class="oas-lab-hint">لن يتم الصرف عند اعتماد المخزن. سيتم فصل طلب التوريد السابق؛ تُلغى المسودة المستقلة غير المرتبطة بشراء فقط، وتبقى الطلبات الأخرى للمراجعة في المشتريات.</p>
+                    </UiDocumentModal>
+                }
+                @if (_modal == "start-treatment" && _startingTreatment.HasValue)
+                {
+                    <UiDocumentModal Title="بدء المعالجة" IconCssClass="fa-solid fa-play" Busy="@IsBusy" ApplyText="بدء" OnApply="ConfirmStartTreatmentAsync" OnCancel="CloseModal">
+                        <div class="oas-lab-form">
+                            <UiLookup Label="مخزن البديل" Value="@Selected.RemakeWarehouseId" SelectedItem="@RemakeWarehouseItem" SearchAsync="SearchRemakeWarehousesAsync" ValueChanged="RemakeWarehouseChangedAsync" SelectedItemChanged="RemakeWarehouseItemChanged" UsePopover="true" MinimumSearchLength="0" />
+                            @if (!string.IsNullOrWhiteSpace(Selected.RemakeWarehouseQuantity)) { <small>@Selected.RemakeWarehouseQuantity</small> }
+                        </div>
+                    </UiDocumentModal>
+                }
+            </section>
         }
         else if (_section == "history")
         {
-            <section class="oas-lab-card"><h3>سجل حالة أمر المعمل</h3>
+            <section class="oas-lab-card">
+                <div class="oas-lab-history-heading"><h3>سجل حالة أمر المعمل</h3>
+                    @if (CanCancel)
+                    {
+                        <button type="button" class="oas-lab-cancel-action" disabled="@IsBusy" @onclick="() => OnCancel.InvokeAsync()"><i class="fa-solid fa-xmark" aria-hidden="true"></i> إلغاء أمر المعمل</button>
+                    }
+                </div>
                 @if(Selected.Timeline.Count == 0) {<p class="oas-lab-hint">لا توجد أحداث مسجلة حتى الآن.</p>}
-                else {<div class="oas-lab-history">@foreach(var item in Selected.Timeline){<div><strong>@item.ToStatus</strong><span>@item.ChangedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span><p>@(item.Reason ?? "—")</p>@if(!string.IsNullOrWhiteSpace(item.Actor)){<small>المنفذ: @item.Actor</small>}</div>}</div>}
+                else {<div class="oas-lab-table-wrap"><table class="oas-lab-table"><thead><tr><th>التاريخ والوقت</th><th>من حالة</th><th>إلى حالة</th><th>السبب</th><th title="الفني المسؤول وقت تسجيل الحدث">الفني المسؤول</th></tr></thead><tbody>@foreach(var item in Selected.Timeline){<tr><td>@item.ChangedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td><td>@item.FromStatus</td><td>@item.ToStatus</td><td>@(item.Reason ?? "—")</td><td title="@(item.Technician is null ? "لم يُسجل الفني لهذا الحدث" : item.Technician)">@(item.Technician ?? "—")</td></tr>}</tbody></table></div>}
             </section>
         }
-        <div class="oas-lab-bottom">
-            <div class="oas-lab-next"><strong>الإجراء التالي:</strong><span>@NextStep</span></div>
-            <div class="oas-lab-actions">
-                @if (CanStart) {<UiButton Text="بدء العمل" Loading="@IsBusy" OnClick="_ => OnStart.InvokeAsync()" />}
-                @if (CanSendQc) {<UiButton Text="إرسال لفحص الجودة" Loading="@IsBusy" OnClick="_ => OnSendToQualityControl.InvokeAsync()" />}
-                @if (CanReady) {<UiButton Text="جاهز للتسليم" Loading="@IsBusy" OnClick="_ => OnReady.InvokeAsync()" />}
-                @if (Selected.StatusKey == "ReadyForDelivery") {<UiButton Text="التسوية والتسليم" Loading="@IsBusy" OnClick="_ => OnDeliver.InvokeAsync()" />}
-                <button type="button" class="oas-lab-back" @onclick="() => OnOpenCustomerOrder.InvokeAsync()">فتح طلب العميل</button>
-            </div>
-        </div>
+    }
+    </div>
+    @if (Selected is not null)
+    {
+        <footer class="oas-lab-bottom oas-lab-fixed-next" aria-label="المرحلة التالية">
+            <div class="oas-lab-next"><i class="fa-solid fa-route" aria-hidden="true"></i><strong>المرحلة التالية:</strong><span>@NextStep</span></div>
+        </footer>
     }
 </div>
 
@@ -149,6 +222,8 @@
     [Parameter] public Func<string,CancellationToken,Task<IReadOnlyList<UiLookupItem>>>? SearchBreakageWarehousesAsync { get; set; }
     [Parameter] public Func<string,CancellationToken,Task<IReadOnlyList<UiLookupItem>>>? SearchMaterialWarehousesAsync { get; set; }
     [Parameter] public Func<string,CancellationToken,Task<IReadOnlyList<UiLookupItem>>>? SearchRemakeWarehousesAsync { get; set; }
+    [Parameter] public EventCallback OnPrint { get; set; }
+    [Parameter] public EventCallback OnRefresh { get; set; }
     [Parameter] public EventCallback OnBack { get; set; }
     [Parameter] public EventCallback OnOpenCustomerOrder { get; set; }
     [Parameter] public EventCallback OnAssign { get; set; }
@@ -159,44 +234,117 @@
     [Parameter] public EventCallback OnRecordBreakage { get; set; }
     [Parameter] public EventCallback OnCreateRemake { get; set; }
     [Parameter] public EventCallback<Guid> OnStartRemake { get; set; }
+    [Parameter] public EventCallback<Guid> OnChangeWarehouse { get; set; }
+    [Parameter] public Func<string,CancellationToken,Task<IReadOnlyList<UiLookupItem>>>? SearchAlternativeWarehousesAsync { get; set; }
     [Parameter] public EventCallback<Guid> OnSendRemakeToQc { get; set; }
     [Parameter] public EventCallback OnReady { get; set; }
-    [Parameter] public EventCallback OnDeliver { get; set; }
+    [Parameter] public EventCallback<Guid> OnOpenPurchaseRequest { get; set; }
+    [Parameter] public Func<string,CancellationToken,Task<IReadOnlyList<UiLookupItem>>>? SearchQcWarehousesAsync { get; set; }
     [Parameter] public EventCallback OnCancel { get; set; }
     private string _section = "info";
-    private static readonly (string Key, string Title)[] Sections = [("info", "البيانات الأساسية"), ("materials", "صرف المواد"), ("quality", "فحص الجودة"), ("exceptions", "الكسر وإعادة التصنيع"), ("history", "سجل الحالة")];
+    private string? _modal;
+    private Guid? _startingTreatment;
+    private UiOpticalRemakeModel? _alternativeTreatment;
+    private UiOpticalQualityCheckModel? _historyAttempt;
+    private void OpenQualityHistory(UiOpticalQualityCheckModel attempt) { _historyAttempt = attempt; _modal = "qc-history"; }
+    private static string QcActionText(UiOpticalQualityCheckModel attempt) => attempt.FailureAction switch
+    { "Rework" => "إعادة عمل", "Remake" => "إعادة تصنيع", _ => attempt.Result == "Passed" ? "اجتاز الفحص" : attempt.Result == "Interrupted" ? "استئناف التصنيع" : "—" };
+    private bool CanChangeWarehouse(UiOpticalRemakeModel remake) => Selected?.StatusKey is ("InProduction" or "AwaitingQC" or "QCPassed") &&
+        remake.Status == "AwaitingMaterials" && !remake.IsRework && remake.ProductVariantId.HasValue && !remake.ReplacementIssued;
+    private void OpenAlternativeWarehouse(UiOpticalRemakeModel remake)
+    {
+        if (Selected is null || !CanChangeWarehouse(remake)) return;
+        _alternativeTreatment = remake;
+        Selected.RemakeLineId = remake.OpticalJobLineId.ToString();
+        Selected.RemakeQuantity = remake.Quantity;
+        Selected.RemakeWarehouseId = "";
+        Selected.RemakeWarehouseDisplay = null;
+        Selected.RemakeWarehouseQuantity = null;
+        _modal = "alternative-warehouse";
+    }
+    private Task ConfirmAlternativeWarehouseAsync() => _alternativeTreatment is { } treatment ? OnChangeWarehouse.InvokeAsync(treatment.Id) : Task.CompletedTask;
+    private UiOpticalJobDetailsModel? _previousSelected;
+    protected override void OnParametersSet()
+    {
+        // Successful mutation replaces the model; failed validation leaves it intact.
+        if (!ReferenceEquals(_previousSelected, Selected))
+        {
+            if (_previousSelected?.Id != Selected?.Id) _section = "info";
+            _modal = null;
+            _previousSelected = Selected;
+        }
+    }
+    private void CloseModal()
+    {
+        if (_modal == "assign" && Selected is not null) Selected.TechnicianId = Selected.SavedTechnicianId;
+        _modal = null;
+    }
+    private void OpenTreatment()
+    {
+        if (Selected is null) return;
+        Selected.RemakeLineId = ""; Selected.RemakeWarehouseId = ""; Selected.RemakeWarehouseDisplay = null;
+        Selected.RemakeWarehouseQuantity = null; Selected.RemakeReason = null; Selected.RemakeQuantity = 1m; Selected.TreatmentIsRework = false;
+        _modal = "remake";
+    }
+    private async Task BeginTreatmentAsync(UiOpticalRemakeModel remake)
+    {
+        if (Selected is null) return;
+        Selected.RemakeLineId = remake.OpticalJobLineId.ToString();
+        Selected.RemakeWarehouseId = remake.WarehouseId?.ToString() ?? "";
+        Selected.RemakeWarehouseDisplay = remake.WarehouseName;
+        Selected.RemakeWarehouseQuantity = null;
+        if (NeedsRemakeWarehouse(remake)) { _startingTreatment = remake.Id; _modal = "start-treatment"; }
+        else await OnStartRemake.InvokeAsync(remake.Id);
+    }
+    private Task ConfirmStartTreatmentAsync() => _startingTreatment.HasValue ? OnStartRemake.InvokeAsync(_startingTreatment.Value) : Task.CompletedTask;
+    private void RemakeWarehouseItemChanged(UiLookupItem? item) { if (Selected is not null) { Selected.RemakeWarehouseDisplay = item?.PrimaryText; Selected.RemakeWarehouseQuantity = item?.SecondaryText; } }
+    private static string ReplacementText(UiOpticalRemakeModel r) => r.IsRework || !r.ProductVariantId.HasValue ? "لا يحتاج" : r.ReplacementIssued ? "تم الصرف" : r.Status == "AwaitingMaterials" ? "بانتظار التوريد" : r.Status == "Ready" ? "متاح للصرف" : "لم يصرف";
+    private bool QcBlocked => Selected is not null && (Selected.Remakes.Any(r => r.Status != "AwaitingQC") || Selected.Breakages.Any(b => b.Status is not ("ReplacementAvailable" or "ReplacementReceived") || !Selected.Remakes.Any(r => r.SourceBreakageId == b.Id)));
+    private static string Measurement(decimal? value) => value?.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) ?? "—";
+    private bool HasAssignedTechnician => Selected is not null && !string.IsNullOrWhiteSpace(Selected.SavedTechnicianId);
+    private static string QcResultText(string value) => value switch { "Pass" or "Passed" => "ناجح", "Fail" or "Failed" => "فشل", "NotApplicable" => "لا ينطبق", "NotChecked" or "Pending" => "لم يفحص", "Interrupted" => "متوقف لاستكمال المعالجة", _ => value };
+    private static readonly (string Key, string Title)[] Sections = [("info", "البيانات الأساسية"), ("quality", "فحص الجودة"), ("exceptions", "المعالجات"), ("history", "سجل الحالة")];
     private static readonly (int Index, string Label)[] Steps = [(0,"فتح الأمر"),(1,"المواد"),(2,"التصنيع"),(3,"الجودة"),(4,"جاهز للتسليم")];
     private bool CanAssign => Selected is not null && Selected.StatusKey is not ("Delivered" or "Cancelled");
     private bool CanIssue => Selected is not null && Selected.StatusKey is ("MaterialsAvailable" or "InProduction");
     private bool CanBreakage => Selected is not null && Selected.StatusKey is ("InProduction" or "AwaitingQC");
-    private bool CanCreateRemake => Selected is not null && Selected.StatusKey is ("InProduction" or "AwaitingQC");
+    private bool CanCreateRemake => Selected?.StatusKey == "InProduction";
     private bool CanCancel => CanAssign;
-    private bool CanSendQc => Selected is not null && Selected.StatusKey == "InProduction" && Selected.Breakages.Count == 0 && Selected.Remakes.Count == 0;
-    private bool CanReady => Selected is not null && Selected.StatusKey == "QCPassed" && Selected.Breakages.Count == 0 && Selected.Remakes.Count == 0;
-    private bool CanStart => Selected is not null && Selected.StatusKey is ("MaterialsAvailable" or "MaterialsIssued") && !string.IsNullOrWhiteSpace(Selected.TechnicianId) && Selected.Breakages.Count == 0 && Selected.Remakes.All(x => x.Status != "AwaitingMaterials");
+    private bool CanSendQc => Selected is not null && Selected.StatusKey == "InProduction" &&
+        Selected.Remakes.All(x => x.Status is "InProduction" or "AwaitingQC") &&
+        Selected.Breakages.All(b => b.Status is ("ReplacementAvailable" or "ReplacementReceived") && Selected.Remakes.Any(x => x.SourceBreakageId == b.Id));
+    private bool CanStartRemake(UiOpticalRemakeModel remake) => remake.Status is "Open" or "Ready" ||
+        (remake.Status == "AwaitingMaterials" && !remake.ReplacementPurchaseRequestLineId.HasValue);
+    private bool CanReopenTreatment(UiOpticalRemakeModel r) => Selected?.StatusKey == "QCPassed" && r.Status is ("InProduction" or "AwaitingQC") || Selected?.StatusKey == "AwaitingQC" && r.Status == "InProduction";
+    private bool NeedsRemakeWarehouse(UiOpticalRemakeModel remake) => !CanReopenTreatment(remake) && !remake.IsRework && remake.ProductVariantId.HasValue && !remake.ReplacementIssued && !remake.WarehouseId.HasValue;
+    private static string BreakageStatusText(string status) => status switch { "ReplacementAvailable" or "ReplacementReceived" => "تم صرف البديل", "AwaitingReplacement" => "بانتظار البديل", "Recorded" => "مسجل", "Closed" => "مغلق", "Cancelled" => "ملغى", _ => status };
+    private bool CanReady => Selected is not null && Selected.StatusKey == "QCPassed" && Selected.Breakages.Count == 0 && Selected.Remakes.Count == 0 && Selected.LatestQualityCheck?.Result == "Passed";
+    private bool CanStart => Selected is not null && Selected.StatusKey is ("MaterialsAvailable" or "MaterialsIssued") && !string.IsNullOrWhiteSpace(Selected.SavedTechnicianId) && Selected.TechnicianId == Selected.SavedTechnicianId && Selected.Breakages.Count == 0 && Selected.Remakes.All(x => x.Status != "AwaitingMaterials");
     private string NextStep => Selected?.StatusKey switch {
         "Approved" => "تأكيد توفر المواد وتعيين الفني",
         "AwaitingMaterials" => "انتظار وصول المواد",
-        "MaterialsAvailable" or "MaterialsIssued" => string.IsNullOrWhiteSpace(Selected.TechnicianId) ? "تعيين فني قبل بدء العمل" : "بدء التصنيع",
-        "InProduction" => Selected.Breakages.Count > 0 || Selected.Remakes.Count > 0 ? "عالج الكسور وإعادة التصنيع المفتوحة قبل إرسال الأمر للجودة" : "استكمال التصنيع ثم فحص الجودة",
-        "AwaitingQC" => "تقييم الفحوص واعتماد النتيجة",
-        "QCPassed" => Selected.Breakages.Count > 0 || Selected.Remakes.Count > 0 ? "إغلاق الموانع المفتوحة قبل التسليم" : "اعتماد الجاهزية للتسليم",
-        "ReadyForDelivery" => "الانتقال للتسوية والتسليم",
+        "MaterialsAvailable" or "MaterialsIssued" => !HasAssignedTechnician ? "تعيين فني قبل بدء العمل" : "بدء التصنيع",
+        "InProduction" => CanSendQc ? "استكمال التصنيع ثم فحص الجودة" : BlockerText,
+        "AwaitingQC" => QcBlocked ? BlockerText : "تقييم الفحوص واعتماد النتيجة",
+        "QCPassed" => Selected.Breakages.Count > 0 || Selected.Remakes.Count > 0 ? "استأنف المعالجات قبل إعادة الفحص — " + BlockerText : "اعتماد الجاهزية للتسليم",
+        "ReadyForDelivery" => "انتهى دور المعمل — التسليم من طلبات العملاء",
         "Delivered" => "تم التسليم",
         "Cancelled" => "الأمر ملغى",
         _ => "مراجعة الأمر"};
+    private string BlockerText => Selected is null ? "استكمل المعالجات" :
+        $"المعالجات: انتظار مواد {Selected.Remakes.Count(x => x.Status == "AwaitingMaterials")}، انتظار بدء {Selected.Remakes.Count(x => x.Status is "Open" or "Ready")}، كسور غير مرتبطة {Selected.Breakages.Count(b => !Selected.Remakes.Any(r => r.SourceBreakageId == b.Id))}";
     private static int StageIndex(string status) => status switch {
         "Approved" => 0, "AwaitingMaterials" or "MaterialsAvailable" or "MaterialsIssued" => 1,
         "InProduction" => 2, "AwaitingQC" or "QCPassed" => 3,
         "ReadyForDelivery" or "Delivered" => 4, _ => -1};
-    private static string RemakeStatusText(string s) => s switch {"Open" => "مفتوح — يحتاج تحقق توفر", "Ready" => "المواد جاهزة", "AwaitingMaterials" => "بانتظار مواد", "InProduction" => "قيد التصنيع", "AwaitingQC" => "بانتظار الجودة", _ => s};
+    private static string RemakeStatusText(string s) => s switch {"Open" => "بانتظار البدء", "Ready" => "جاهز للبدء", "AwaitingMaterials" => "بانتظار مواد", "InProduction" => "قيد التصنيع", "AwaitingQC" => "بانتظار الجودة", "Completed" => "مكتمل", "Cancelled" => "ملغى", _ => s};
     private static UiLookupItem? Item(string? id, string? text, string css) => string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(text) ? null : new(id, text, null, css);
-    private UiLookupItem? SelectedTechnicianItem => Item(Selected?.TechnicianId, Selected?.Technician, "fa-solid fa-user-gear");
+    private UiLookupItem? SelectedTechnicianItem => Item(Selected?.SavedTechnicianId, Selected?.Technician, "fa-solid fa-user-gear");
     private UiLookupItem? BreakageWarehouseItem => Item(Selected?.BreakageWarehouseId, Selected?.BreakageWarehouseDisplay, "fa-solid fa-warehouse");
     private UiLookupItem? MaterialWarehouseItem => Item(Selected?.MaterialWarehouseId, Selected?.MaterialWarehouseDisplay, "fa-solid fa-warehouse");
-    private UiLookupItem? RemakeWarehouseItem => Item(Selected?.RemakeWarehouseId, Selected?.RemakeWarehouseDisplay, "fa-solid fa-warehouse");
-    private Task SelectedTechnicianChangedAsync(string? id) { if(Selected is not null){Selected.TechnicianId = id ?? "";Selected.Technician = null;} return Task.CompletedTask; }
+    private UiLookupItem? RemakeWarehouseItem => Item(Selected?.RemakeWarehouseId, Selected?.RemakeWarehouseDisplay, "fa-solid fa-warehouse") is { } item ? item with { SecondaryText = Selected?.RemakeWarehouseQuantity } : null;
+    private Task SelectedTechnicianChangedAsync(string? id) { if(Selected is not null){Selected.TechnicianId = id ?? "";} return Task.CompletedTask; }
     private Task BreakageWarehouseChangedAsync(string? id) { if(Selected is not null){Selected.BreakageWarehouseId = id ?? "";Selected.BreakageWarehouseDisplay = null;} return Task.CompletedTask; }
     private Task MaterialWarehouseChangedAsync(string? id) { if(Selected is not null){Selected.MaterialWarehouseId = id ?? "";Selected.MaterialWarehouseDisplay = null;} return Task.CompletedTask; }
-    private Task RemakeWarehouseChangedAsync(string? id) { if(Selected is not null){Selected.RemakeWarehouseId = id ?? "";Selected.RemakeWarehouseDisplay = null;} return Task.CompletedTask; }
+    private Task RemakeWarehouseChangedAsync(string? id) { if(Selected is not null){Selected.RemakeWarehouseId = id ?? ""; if (string.IsNullOrWhiteSpace(id)) { Selected.RemakeWarehouseDisplay = null; Selected.RemakeWarehouseQuantity = null; }} return Task.CompletedTask; }
 }

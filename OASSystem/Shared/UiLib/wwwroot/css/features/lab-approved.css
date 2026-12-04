@@ -65,3 +65,173 @@
 [data-bs-theme="dark"] .oas-lab-summary span,[data-bs-theme="dark"] .oas-lab-history>div{background:#22344a;color:#d6e4f2}
 [data-bs-theme="dark"] .oas-lab-summary strong{color:#eff6ff}
 [data-bs-theme="dark"] .oas-lab-danger,[data-bs-theme="dark"] .oas-lab-cancel{background:#392a31}
+
+/* SORA document identity. Scoped overrides preserve all other sales screens. */
+.oas-lab{--lab-blue:#0752b4;--lab-ink:#102c53;--lab-line:#ccdcef;--lab-muted:#64748b;--lab-panel:#f1f5fb;--lab-primary:linear-gradient(180deg,#086de0,#03377b);padding:12px 14px 16px;font-size:12px}
+.oas-lab .oas-lab-controls{display:block;min-height:0;max-width:100%;padding:0;margin:0 0 8px;overflow:visible}
+.oas-lab .oas-invoice-page-heading{padding:3px 0 6px;margin:0;min-height:0;background:transparent}
+.oas-lab .oas-invoice-page-heading__top{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.oas-lab .oas-invoice-page-heading__title h1{font-size:20px;margin:0;white-space:nowrap}
+.oas-lab .invoice-main-toolbar{gap:6px;flex-wrap:wrap;align-items:center}
+.oas-shell .oas-main-inner .oas-lab .oas-lab-export{background:var(--lab-primary)!important;color:white!important;border-color:#0752b4!important}
+.oas-shell .oas-main-inner .oas-lab .oas-lab-export :is(i,span){color:white!important}
+.oas-lab .oas-lab-filter-secondary{display:grid!important;grid-template-columns:1.15fr 1.3fr 1fr 1fr .85fr .95fr auto;gap:7px;align-items:end;margin:6px 0 0;padding:8px;background:var(--lab-panel);border:1px solid var(--lab-line);border-radius:8px;overflow:visible}
+.oas-lab .oas-lab-filter-secondary>*{min-width:0;margin:0}.oas-lab .oas-lab-filter-secondary label{font-size:11px}.oas-lab .oas-lab-filter-secondary .oas-order-clear{height:34px;border:1px solid var(--lab-line);border-radius:7px;background:var(--bs-body-bg,#fff);color:var(--lab-ink);font-size:11px;white-space:nowrap;padding:0 9px}
+.oas-lab .oas-lab-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:8px}
+.oas-lab .oas-lab-metric:nth-child(n){position:relative;min-height:58px;height:58px;border:0;border-radius:8px;padding:6px 10px;padding-inline-start:46px;gap:2px;justify-content:center;color:white;background:var(--lab-primary);box-shadow:0 2px 4px #10355a19;cursor:pointer}
+.oas-lab .oas-lab-metric.orange{background:linear-gradient(180deg,#f78816,#a74802)}.oas-lab .oas-lab-metric.purple{background:linear-gradient(180deg,#8545ba,#4a217a)}.oas-lab .oas-lab-metric.green{background:linear-gradient(180deg,#36a82f,#11681c)}
+.oas-lab .oas-lab-metric i{position:absolute;inset-inline-start:10px;top:50%;transform:translateY(-50%);width:29px;height:29px;border-radius:7px;display:grid;place-items:center;background:#ffffff24;font-size:17px}
+.oas-lab .oas-lab-metric span{font-size:12px;line-height:1.2}.oas-lab .oas-lab-metric strong{font-size:19px;line-height:1.1}.oas-lab .oas-lab-metric.is-selected{outline:2px solid #9bd1ff;outline-offset:-3px}.oas-lab .oas-lab-metric:disabled{opacity:.75}
+.oas-lab .oas-lab-card{padding:8px;border-radius:9px;margin-bottom:8px;box-shadow:0 1px 3px #17345d0d}.oas-lab .oas-lab-card h3{font-size:14px;margin:0 0 7px;color:var(--lab-ink)}.oas-lab .oas-lab-card h3 i{color:var(--lab-blue);margin-inline-end:4px}
+.oas-lab .oas-lab-table-wrap{border:1px solid var(--lab-line);border-radius:7px;overflow:auto}.oas-lab-list .oas-lab-table-wrap{max-height:calc(100dvh - 295px);min-height:120px}
+.oas-lab .oas-lab-table{min-width:620px;font-size:12px;table-layout:auto}.oas-lab .oas-lab-table th{position:sticky;top:0;z-index:1;background:var(--lab-primary);color:white;text-align:center;padding:7px 6px;border:1px solid #7ea9da55;font-size:12px;white-space:nowrap}
+.oas-lab .oas-lab-table td{text-align:center;padding:4px 6px;height:33px;border:1px solid var(--lab-line);font-size:12px}.oas-lab .oas-lab-table tbody tr:nth-child(even){background:#eaf3fb}.oas-lab .oas-lab-table tbody tr:hover{background:#d6e9fc}.oas-lab .oas-lab-link,.oas-lab .oas-lab-mini,.oas-lab .oas-lab-back{border-radius:7px;padding:4px 8px;min-height:28px;font-size:11px;background:var(--lab-panel);color:var(--lab-blue);border-color:var(--lab-line);box-shadow:0 1px 3px #17345d10}
+.oas-lab .oas-lab-table-footer{padding:6px 1px 0;font-size:11px;gap:7px}.oas-lab .oas-lab-table-footer button{padding:4px 10px;border-radius:6px}.oas-lab .oas-lab-table-footer select{min-height:29px}
+.oas-lab .oas-lab-status{display:inline-block;color:white;background:#475569;border-radius:7px;padding:4px 8px;font-size:11px;font-weight:750;white-space:nowrap;line-height:1.2}.oas-lab .oas-lab-status.Approved,.oas-lab .oas-lab-status.Delivered{background:#0752b4}.oas-lab .oas-lab-status.AwaitingMaterials{background:#a64d05}.oas-lab .oas-lab-status.MaterialsAvailable,.oas-lab .oas-lab-status.MaterialsIssued{background:#08778a}.oas-lab .oas-lab-status.InProduction,.oas-lab .oas-lab-status.AwaitingQC{background:#633197}.oas-lab .oas-lab-status.QCPassed,.oas-lab .oas-lab-status.ReadyForDelivery{background:#147033}.oas-lab .oas-lab-status.Cancelled{background:#ab2330}
+.oas-lab .oas-lab-document-tabs{display:flex;gap:6px;justify-content:flex-start;margin:5px 0 6px}.oas-lab .oas-lab-doc-current{border:1px solid #0752b4;background:var(--lab-primary);color:white;border-radius:7px;font-size:12px;font-weight:750;padding:5px 10px}.oas-lab .oas-lab-doc-current i{margin-inline-start:6px}
+.oas-lab .oas-lab-order-strip{grid-template-columns:repeat(6,minmax(0,1fr));background:var(--lab-panel);padding:7px 4px;margin-bottom:7px;border-radius:8px}.oas-lab .oas-lab-order-strip>div{padding:4px 5px;gap:4px;min-width:0;border-inline-end:1px solid var(--lab-line);border-left:0}.oas-lab .oas-lab-order-strip>div:last-child{border-inline-end:0}.oas-lab .oas-lab-order-strip small{font-weight:700;color:var(--lab-ink)}
+.oas-lab .oas-lab-steps{padding:8px 4px;gap:0;background:var(--lab-panel)}.oas-lab .oas-lab-steps>div{gap:4px;isolation:isolate}.oas-lab .oas-lab-steps>div:not(:last-child)::after{content:"";position:absolute;inset-inline-start:50%;top:12px;width:100%;height:3px;background:#bdc9d8;z-index:-1}.oas-lab .oas-lab-steps>div.done::after{background:#15803d}.oas-lab .oas-lab-step-number{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;color:#fff;background:#91a3b8;font-size:12px}.oas-lab .oas-lab-step-number i{font-size:12px}.oas-lab .done .oas-lab-step-number{background:#15803d}.oas-lab .now .oas-lab-step-number{background:#0752b4;box-shadow:0 0 0 3px #c5dcf7}.oas-lab .oas-lab-steps>div.done{color:#146b35}.oas-lab .oas-lab-steps>div.now{color:#0752b4}
+.oas-lab .oas-lab-section-tabs{gap:4px;margin:0 0 7px;padding:0}.oas-lab .oas-lab-section-tabs button{flex:1;min-height:34px;padding:6px 8px;background:var(--lab-panel);border-radius:7px 7px 2px 2px;color:var(--lab-ink)}.oas-lab .oas-lab-section-tabs button.active{background:var(--lab-primary);border-color:#0752b4;color:#fff;box-shadow:none}
+.oas-lab .oas-lab-info-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(215px,1fr);gap:8px;align-items:start}.oas-lab .oas-lab-info-main,.oas-lab .oas-lab-info-side{min-width:0}.oas-lab .oas-lab-info-main .oas-lab-table{min-width:0}.oas-lab .oas-lab-measurements{white-space:nowrap}.oas-lab .oas-lab-measurements td,.oas-lab .oas-lab-measurements th{padding-inline:4px;font-size:11px}.oas-lab .oas-lab-eye{display:inline-block;border-radius:7px;background:#dcecff;color:#0752b4;padding:2px 9px;font-weight:750;direction:ltr}
+.oas-lab .oas-lab-side-card{background:var(--lab-panel)}.oas-lab .oas-lab-lens-detail{border:1px solid var(--lab-line);border-radius:7px;overflow:hidden;background:var(--bs-body-bg,#fff);margin:5px 0}.oas-lab .oas-lab-lens-detail>strong{display:block;padding:5px 6px;color:var(--lab-ink);background:var(--lab-panel)}.oas-lab .oas-lab-lens-detail dl{display:grid;grid-template-columns:1fr 1fr;margin:0;gap:0}.oas-lab .oas-lab-lens-detail :is(dt,dd){padding:4px 6px;margin:0;min-width:0;overflow-wrap:anywhere;border-top:1px solid var(--lab-line);font-size:11px}.oas-lab .oas-lab-lens-detail dt{font-weight:700}.oas-lab .oas-lab-notes{background:var(--bs-body-bg,#fff);padding:7px;border:1px solid var(--lab-line);border-radius:7px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 4px}
+.oas-lab .oas-lab-menu{position:relative}.oas-lab .oas-lab-menu-items{position:absolute;inset-inline-end:0;top:100%;z-index:12;min-width:160px;padding:4px;border:1px solid var(--lab-line);border-radius:8px;background:var(--bs-body-bg,#fff);box-shadow:0 4px 10px #18305225}.oas-lab .oas-lab-menu-items button{display:block;width:100%;text-align:start;border:0;background:transparent;padding:7px;color:var(--lab-ink);font-size:12px;border-radius:4px}.oas-lab .oas-lab-menu-items button:hover{background:var(--lab-panel)}
+.oas-shell .oas-main-inner .oas-lab .invoice-main-toolbar .oas-lab-success-action{background:linear-gradient(180deg,#259b48,#12692d)!important;color:#fff!important;border-color:#15803d!important}.oas-shell .oas-main-inner .oas-lab .invoice-main-toolbar .oas-lab-success-action :is(i,span){color:#fff!important}
+.oas-lab .oas-lab-bottom{padding:7px 9px;margin:4px 0 0}.oas-lab .oas-lab-next{flex-direction:row;align-items:center;gap:8px}.oas-lab .oas-lab-form{background:var(--lab-panel);border:1px solid var(--lab-line);padding:9px;border-radius:8px;gap:8px}.oas-lab-modal{width:min(650px,95vw)}.oas-lab-qc-modal{width:min(850px,95vw)}.oas-lab .oas-lab-qc-notes{display:block;margin:8px 0}.oas-lab .oas-lab-qc-modal .oas-lab-table{min-width:0}
+[data-bs-theme="dark"] .oas-lab,.oas-theme-dark .oas-lab{--lab-ink:#e6f0ff;--lab-panel:#202f43;--lab-line:#405773;--lab-muted:#b6c5d8}.oas-theme-dark .oas-lab .oas-lab-table tbody tr:nth-child(even),[data-bs-theme="dark"] .oas-lab .oas-lab-table tbody tr:nth-child(even){background:#192b40}.oas-theme-dark .oas-lab .oas-lab-table tbody tr:hover,[data-bs-theme="dark"] .oas-lab .oas-lab-table tbody tr:hover{background:#274563}
+@media(max-width:1100px){.oas-lab .oas-lab-filter-secondary{grid-template-columns:repeat(7,minmax(112px,1fr))}.oas-lab .oas-lab-filter-secondary{overflow-x:auto}.oas-lab .oas-lab-info-grid{grid-template-columns:minmax(0,2.5fr) minmax(200px,1fr)}}
+@media(max-width:800px){.oas-lab .oas-lab-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.oas-lab .oas-lab-order-strip{grid-template-columns:repeat(3,minmax(0,1fr))}.oas-lab .oas-lab-info-grid{grid-template-columns:minmax(0,1fr)}.oas-lab .oas-lab-list .oas-lab-table-wrap{max-height:none}.oas-lab .oas-lab-section-tabs button{flex:0 0 auto}}
+
+/* Optical lab refinements – Dec 03 */
+.oas-lab .oas-lab-filter-secondary{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;grid-template-columns:none!important}
+.oas-lab .oas-lab-filter-secondary>*{flex:0 0 150px;min-width:150px}
+.oas-lab .oas-lab-filter-secondary>.invoice-extra-field:nth-child(2){flex-basis:220px;min-width:220px}
+.oas-lab .oas-lab-filter-secondary>.invoice-extra-field:nth-child(3),
+.oas-lab .oas-lab-filter-secondary>.invoice-extra-field:nth-child(4){flex-basis:135px;min-width:135px}
+.oas-lab .oas-lab-filter-secondary>button.oas-order-clear{flex:0 0 145px;min-width:145px}
+.oas-lab .oas-lab-filter-secondary label{margin:0}
+
+.oas-lab .oas-lab-table th{background:var(--lab-primary)!important;color:#fff!important}
+
+.oas-lab .oas-lab-table-footer--orders{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:8px;color:var(--lab-muted);font-size:11px}
+.oas-lab .oas-lab-pager-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.oas-lab .oas-lab-page-size-label{font-weight:700;color:var(--lab-ink)}
+.oas-lab .oas-lab-page-size{width:72px;min-height:30px;border:1px solid var(--lab-line);border-radius:7px;background:var(--bs-body-bg,#fff);color:var(--lab-ink);padding:0 6px}
+.oas-lab .oas-lab-pager-controls button{width:30px;height:30px;border:1px solid var(--lab-line);border-radius:7px;background:var(--bs-body-bg,#fff);color:var(--lab-ink);display:grid;place-items:center;padding:0}
+.oas-lab .oas-lab-pager-controls button:disabled{opacity:.45;cursor:not-allowed}
+.oas-lab .oas-lab-pager-controls>span{min-width:20px;text-align:center;font-weight:800;color:var(--lab-ink)}
+
+.oas-lab .oas-lab-toolbar-button{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px}
+.oas-lab .oas-lab-toolbar-chip{display:inline-flex;align-items:center;min-height:34px;padding:0 12px;border-radius:7px;border:1px solid #0752b4;background:var(--lab-primary);color:#fff;font-size:12px;font-weight:750;white-space:nowrap}
+
+.oas-lab .oas-lab-assign-card{display:grid;gap:10px}
+.oas-lab .oas-lab-assign-card.is-assigned{background:linear-gradient(180deg,#edf9f1,#e2f4e7);border-color:#8bd1a0}
+.oas-lab .oas-lab-assign-card.is-unassigned{background:linear-gradient(180deg,#fff1f1,#ffe5e5);border-color:#f0aaaa}
+.oas-lab .oas-lab-assign-state{display:grid;gap:5px}
+.oas-lab .oas-lab-assign-state strong{font-size:13px;color:var(--lab-ink)}
+.oas-lab .oas-lab-assign-state small{color:#5f6f82;line-height:1.6}
+.oas-lab .oas-lab-assign-badge{display:inline-flex;align-items:center;align-self:flex-start;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:800}
+.oas-lab .oas-lab-assign-card.is-assigned .oas-lab-assign-badge{background:#15803d;color:#fff}
+.oas-lab .oas-lab-assign-card.is-unassigned .oas-lab-assign-badge{background:#c62828;color:#fff}
+.oas-lab .oas-lab-assign-card .ui-btn{justify-self:start}
+
+[data-bs-theme="dark"] .oas-lab .oas-lab-page-size,
+.oas-theme-dark .oas-lab .oas-lab-page-size,
+[data-bs-theme="dark"] .oas-lab .oas-lab-pager-controls button,
+.oas-theme-dark .oas-lab .oas-lab-pager-controls button{background:#22344a;color:#e6f0ff}
+[data-bs-theme="dark"] .oas-lab .oas-lab-assign-card.is-assigned,
+.oas-theme-dark .oas-lab .oas-lab-assign-card.is-assigned{background:#1f3c2b}
+[data-bs-theme="dark"] .oas-lab .oas-lab-assign-card.is-unassigned,
+.oas-theme-dark .oas-lab .oas-lab-assign-card.is-unassigned{background:#4a2528}
+
+/* Production details: compact header, full-width optical tables and persistent next step. */
+.oas-shell .oas-main-inner:has(.oas-lab-production) {overflow:hidden;}
+.oas-lab.oas-lab-production {box-sizing:border-box;display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden;gap:7px;padding-bottom:0;}
+.oas-lab-production .oas-lab-production-scroll {flex:1 1 auto;min-height:0;min-width:0;overflow:auto;scrollbar-width:thin;}
+.oas-lab-production .oas-lab-title-back {display:inline-grid;place-items:center;flex:0 0 34px;width:34px;height:34px;padding:0;border:1px solid #0752b4;border-radius:7px;background:var(--lab-primary);color:#fff!important;box-shadow:0 2px 5px #10355a26;cursor:pointer;}
+.oas-lab-production .oas-lab-title-back i {font-size:16px;color:#fff!important;}
+.oas-lab-production .oas-lab-title-back:disabled {opacity:.5;cursor:not-allowed;}
+.oas-lab-production .oas-lab-title-back:focus-visible {outline:2px solid #7cb9f8;outline-offset:2px;}
+.oas-lab .oas-lab-info-wide {display:flex;flex-direction:column;gap:7px;align-items:stretch;}
+.oas-lab .oas-lab-info-wide .oas-lab-info-side {display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2fr);gap:8px;align-items:stretch;}
+.oas-lab .oas-lab-info-wide .oas-lab-info-side>.oas-lab-card {margin:0;}
+.oas-lab .oas-lab-info-wide .oas-lab-assign-card {gap:5px;}
+.oas-lab .oas-lab-info-wide .oas-lab-assign-card h3 {margin-bottom:0;}
+.oas-lab .oas-lab-info-wide .oas-lab-assign-state {display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
+.oas-lab .oas-lab-info-wide .oas-lab-assign-state strong {font-size:11px;}
+.oas-lab .oas-lab-info-wide .oas-lab-info-main .oas-lab-table {min-width:660px;}
+.oas-lab .oas-lab-info-wide .oas-lab-info-main .oas-lab-measurements {min-width:730px;}
+.oas-lab .oas-lab-history-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;}
+.oas-lab .oas-lab-history-heading h3 {margin:0;}
+.oas-lab .oas-lab-cancel-action {border:1px solid #e2a5a5;border-radius:7px;background:#fff2f2;color:#a51d25;padding:6px 10px;font-weight:750;font-size:12px;cursor:pointer;}
+.oas-lab .oas-lab-cancel-action:disabled {opacity:.5;cursor:not-allowed;}
+.oas-lab-production .oas-lab-fixed-next {flex:0 0 auto;margin:0;padding:9px 13px;min-height:42px;gap:8px;border:1px solid #0752b4;border-radius:8px;background:var(--lab-primary);color:#fff!important;box-shadow:0 -2px 6px #10355a19;}
+.oas-lab-production .oas-lab-fixed-next .oas-lab-next {flex-wrap:wrap;gap:7px;}
+.oas-lab-production .oas-lab-fixed-next .oas-lab-next :is(i,strong,span) {color:#fff!important;}
+.oas-lab-production .oas-lab-fixed-next .oas-lab-next i {font-size:15px;}
+@media(max-width:800px){.oas-lab .oas-lab-info-wide .oas-lab-info-side{grid-template-columns:minmax(0,1fr);}}
+
+/* The shared invoice header normally takes 100% of its parent; this header must not. */
+.oas-shell .oas-main-inner .oas-lab-production .oas-lab-controls {display:block;height:auto;min-height:0;flex:none;padding:0;overflow:visible;}
+
+/* Compact exception actions and full-width repair table. */
+.oas-lab .oas-lab-repair-buttons{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:7px}
+.oas-lab .oas-lab-repair-actions .oas-lab-hint{margin:5px 0}
+.oas-lab .oas-lab-repair-actions .oas-lab-table-wrap{margin-bottom:7px}
+
+/* Unified treatment queue and shared document modal. */
+.oas-lab .oas-lab-metrics{grid-template-columns:repeat(auto-fit,minmax(125px,1fr))}
+.oas-lab .oas-lab-treatment-table{min-width:980px}
+.oas-lab .oas-lab-qc-modal{width:min(850px,calc(100vw - 24px))}
+.oas-lab .oas-lab-info-main .oas-lab-table{min-width:1250px}
+.oas-lab .oas-lab-repair-actions .oas-lab-table{min-width:900px}
+.oas-lab .oas-lab-hint{overflow-wrap:anywhere}
+
+/* Stable queue cells and a fixed production header (only the inner body scrolls). */
+.oas-lab-list .oas-lab-table{min-width:970px;}
+.oas-lab-list .oas-lab-table td{height:auto;min-height:33px;vertical-align:middle;line-height:1.35;}
+.oas-lab .oas-lab-code-cell{min-width:150px;}
+.oas-lab .oas-lab-code-line{display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;}
+.oas-lab .oas-lab-code-line .oas-lab-link{flex:none;direction:ltr;white-space:nowrap;}
+.oas-lab .oas-lab-cell-stack{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;}
+.oas-lab .oas-lab-date-cell{min-width:100px;}
+.oas-lab .oas-lab-state-cell{min-width:120px;}
+.oas-lab .oas-lab-date-value,.oas-lab .oas-lab-blocker,.oas-lab .oas-lab-overdue,.oas-lab .oas-lab-nowrap{white-space:nowrap;overflow-wrap:normal;word-break:normal;}
+.oas-lab .oas-lab-overdue{color:#c0392b;font-weight:700;}
+.oas-lab .oas-lab-supply-line{display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;}
+.oas-lab .oas-lab-supply-line>*{white-space:nowrap;}
+.oas-lab .oas-lab-alternative{background:var(--lab-primary);color:#fff!important;border-color:#0752b4;}
+.oas-lab .oas-lab-alternative-form{grid-template-columns:minmax(0,1fr);}
+.oas-lab .oas-lab-qc-history{min-width:720px;}
+.oas-lab .oas-lab-qc-result.Pass,.oas-lab .oas-lab-qc-result.Passed{color:#15803d;font-weight:700;}
+.oas-lab .oas-lab-qc-result.Fail,.oas-lab .oas-lab-qc-result.Failed{color:#b91c1c;font-weight:700;}
+.oas-lab .oas-lab-qc-result.Interrupted{color:#b45309;font-weight:700;}
+.oas-shell .oas-main-inner .oas-lab-production .oas-lab-fixed-heading{flex:0 0 auto;margin:0;position:relative;z-index:2;background:var(--bs-body-bg,#fff);}
+
+
+/* Lab queue: size the scroll region from available layout space, not viewport estimates. */
+.oas-shell .oas-main-inner:has(.oas-lab-list) {overflow:hidden;}
+.oas-shell .oas-main-inner .oas-lab-list {display:flex;flex-direction:column;box-sizing:border-box;height:100%;min-height:0;min-width:0;overflow:hidden;gap:7px;padding-bottom:4px;container-type:inline-size;}
+.oas-shell .oas-main-inner .oas-lab-list>.oas-lab-controls {display:block;flex:0 0 auto;height:auto;min-height:0;margin:0;padding:0;overflow:visible;}
+.oas-lab-list>.oas-lab-metrics,.oas-lab-list>.oas-lab-notice {flex:0 0 auto;margin:0;}
+.oas-lab-list>.oas-lab-table-card {display:flex;flex-direction:column;flex:1 1 0;min-height:0;min-width:0;overflow:hidden;margin:0;}
+.oas-lab-list .oas-lab-card-title {flex:0 0 auto;}
+.oas-lab-list .oas-lab-table-card>.oas-lab-table-wrap {flex:1 1 0;min-height:0;max-height:none;overflow:auto;}
+.oas-lab-list .oas-lab-table-card>.oas-lab-table-footer {flex:0 0 auto;min-height:36px;margin:0;padding:5px 1px 0;}
+/* All six filters plus reset fit on one line in the desktop workspace. */
+.oas-shell .oas-main-inner .oas-lab-list .oas-invoice-screen .oas-lab-filter-secondary {display:grid!important;grid-template-columns:minmax(0,1.05fr) minmax(0,1.35fr) minmax(0,1.05fr) minmax(0,1.05fr) minmax(0,.85fr) minmax(0,.9fr) auto!important;gap:5px;padding:6px;align-items:end;overflow:visible;}
+.oas-shell .oas-main-inner .oas-lab-list .oas-lab-filter-secondary>* {min-width:0;max-width:100%;width:auto;flex:none;margin:0;}
+.oas-shell .oas-main-inner .oas-lab-list .oas-lab-filter-secondary :is(.ui-input-date,.ui-select,.ui-lookup,.ui-lookup__popover-trigger,.ui-select__control,.ui-input-date__control,.form-select) {min-width:0;width:100%;max-width:100%;}
+.oas-shell .oas-main-inner .oas-lab-list .oas-lab-filter-secondary :is(.ui-input-date__control,.ui-select__control,.ui-lookup__popover-trigger,.form-select) {font-size:11px!important;height:32px;min-height:32px;padding-inline:5px;}
+.oas-shell .oas-main-inner .oas-lab-list .oas-lab-filter-secondary :is(.ui-text-label,.ui-lookup__label,label) {font-size:11px!important;line-height:1.3;margin:0;white-space:nowrap;}
+.oas-lab-list .oas-lab-filter-secondary .ui-lookup__popover-value {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.oas-shell .oas-main-inner .oas-lab-list .oas-lab-filter-secondary>button.oas-order-clear {min-width:0;max-width:100%;height:32px;min-height:32px;padding:0 7px;flex:none;}
+/* On genuinely narrow windows, wrap instead of clipping controls or adding a horizontal scrollbar. */
+@container (max-width:700px) {
+  .oas-shell .oas-main-inner .oas-lab-list .oas-invoice-screen .oas-lab-filter-secondary {grid-template-columns:repeat(3,minmax(0,1fr))!important;}
+}
+@media(max-width:600px) {
+  .oas-shell .oas-main-inner:has(.oas-lab-list) {overflow:auto;}
+  .oas-shell .oas-main-inner .oas-lab-list {height:auto;min-height:100%;overflow:visible;}
+  .oas-lab-list>.oas-lab-table-card {flex:auto;}
+  .oas-lab-list .oas-lab-table-card>.oas-lab-table-wrap {flex:auto;max-height:50dvh;}
+}

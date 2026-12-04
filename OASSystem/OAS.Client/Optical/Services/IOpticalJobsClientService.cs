@@ -14,6 +14,8 @@ public interface IOpticalJobsClientService
     Task<ApiCallResult<OpticalJobDetailsDto>> SendToQualityControlAsync(Guid id, OpticalJobActionRequest request, CancellationToken ct = default);
     Task<ApiCallResult<OpticalJobDetailsDto>> CompleteQualityControlAsync(Guid id, Guid qcId, CompleteOpticalQualityCheckRequest request, CancellationToken ct = default);
     Task<ApiCallResult<OpticalJobDetailsDto>> PassQualityControlAsync(Guid id, OpticalJobActionRequest request, CancellationToken ct = default);
+    Task<ApiCallResult<OpticalPostingReadinessDto>> CheckBreakagePostingAsync(Guid id, RecordOpticalJobBreakageRequest request, CancellationToken ct = default);
+    Task<ApiCallResult<OpticalPostingReadinessDto>> CheckRemakePostingAsync(Guid id, Guid remakeId, Guid? warehouseId, CancellationToken ct = default, bool changeWarehouseOnly = false);
     Task<ApiCallResult<OpticalJobDetailsDto>> RecordBreakageAsync(Guid id, RecordOpticalJobBreakageRequest request, CancellationToken ct = default);
     Task<ApiCallResult<OpticalJobDetailsDto>> CreateRemakeAsync(Guid id, CreateOpticalJobRemakeRequest request, CancellationToken ct = default);
     Task<ApiCallResult<OpticalJobDetailsDto>> StartRemakeAsync(Guid id, Guid remakeId, OpticalJobRemakeActionRequest request, CancellationToken ct = default);

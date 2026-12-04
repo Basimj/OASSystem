@@ -17,6 +17,7 @@ public sealed class OpticalJobStatusHistoryConfiguration : IEntityTypeConfigurat
         builder.Property(x => x.ToStatus).HasConversion<byte>().IsRequired();
         builder.Property(x => x.Reason).HasMaxLength(1000);
         builder.Property(x => x.ChangedBy).IsRequired();
+        builder.Property(x => x.TechnicianName).HasMaxLength(512);
         builder.Property(x => x.ChangedAtUtc).HasColumnType("datetimeoffset").IsRequired();
         builder.Property(x => x.CorrelationId).HasMaxLength(100);
         builder.HasIndex(x => new { x.OpticalJobId, x.ChangedAtUtc }).HasDatabaseName("IX_OpticalJobStatusHistory_OpticalJobId_ChangedAtUtc");

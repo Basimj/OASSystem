@@ -21,6 +21,44 @@ public sealed class ProfileAccountingPostingService(
     ISequenceNumberGenerator sequences,
     PostingRoleMappingGuard mappingGuard) : IProfileAccountingPostingService
 {
+    // Read-only preflight. Expected configuration errors are values, not exceptions.
+    public async Task<(string Code, string Message)?> CheckOpticalPostingAsync(DateOnly postingDate, CancellationToken cancellationToken = default)
+    {
+        var ct = cancellationToken;
+        var periods = await fiscalPeriods.ListAsync(new Specification<FiscalPeriod>()
+            .Where(x => x.StartDate <= postingDate && x.EndDate >= postingDate).ApplyPaging(0, 2), ct);
+        if (periods.Count == 0) return ("fiscal_period_not_found", "لا توجد فترة مالية تغطي تاريخ الترحيل.");
+        if (periods.Count > 1) return ("fiscal_period_overlap", "يوجد أكثر من فترة مالية تغطي تاريخ الترحيل.");
+        if (!periods[0].CanPostAccounting()) return ("fiscal_period_closed", "الفترة المالية مغلقة.");
+        var config = await settings.GetByIdAsync(AccountingSettings.SingletonId, ct);
+        if (config is null) return ("accounting_settings_required", "يجب إعداد المحاسبة وتحديد العملة الأساسية أولًا.");
+        if (await currencies.GetByIdAsync(config.BaseCurrencyId, ct) is null)
+            return ("base_currency_missing", "العملة الأساسية المحددة في إعدادات المحاسبة غير موجودة.");
+
+        var matches = await profiles.ListAsync(new Specification<PostingProfile>()
+            .Where(x => x.IsActive && x.Module == "Optical" && x.DocumentType == "OpticalBreakage").ApplyPaging(0, 2), ct);
+        if (matches.Count != 1)
+            return ("accounting_posting_profile_invalid", matches.Count == 0
+                ? "إعداد ترحيل تلف/كسر المعمل غير مكتمل. حدد حساب المخزون ومصروف التلف في إعدادات المحاسبة وفعّل ملف ترحيل المعمل."
+                : "يجب وجود ملف ترحيل فعال واحد فقط لتلف وكسر المعمل.");
+        var configured = await profileLines.ListAsync(new Specification<PostingProfileLine>()
+            .Where(x => x.PostingProfileId == matches[0].Id), ct);
+        foreach (var role in AccountingRoleAccountPolicy.Roles("Optical", "OpticalBreakage"))
+        {
+            var found = configured.Where(x => string.Equals(x.AccountRole, role, StringComparison.OrdinalIgnoreCase)).ToArray();
+            var label = AccountingRoleAccountPolicy.Label(role);
+            if (found.Length != 1) return ("accounting_posting_role_invalid", $"يجب تعريف حساب واحد فقط للدور {label} في ملف ترحيل المعمل.");
+            var account = await accounts.GetByIdAsync(found[0].AccountId, ct);
+            if (account is null || !account.CanReceivePosting())
+                return ("accounting_account_not_postable", $"حساب {label} غير موجود أو غير صالح للترحيل.");
+            var issue = AccountingRoleAccountPolicy.Check(role, account);
+            if (issue is not null) return issue;
+            issue = await mappingGuard.CheckConfiguredAsync(role, account.Id, ct);
+            if (issue is not null) return issue;
+        }
+        return null;
+    }
+
     public async Task ValidatePostingPeriodAsync(DateOnly postingDate, CancellationToken cancellationToken = default)
         => _ = await ResolvePeriodAsync(postingDate, cancellationToken);
 

@@ -4,27 +4,28 @@
 @namespace OAS.Client.Optical.Pages
 @using OAS.UiLib.Components.Optical
 
-<PageTitle>@(IsProductionRoute ? "متابعة التصنيع" : "أوامر المعمل") | OAS</PageTitle>
+<PageTitle>@(IsProductionRoute ? "متابعة التصنيع" : "أوامر المعمل") | SORA ERP</PageTitle>
 @if (IsProductionRoute)
 {
     <UiOpticalJobProductionSurface Selected="@_selected" IsBusy="@State.IsBusy" ErrorText="@State.Error"
                                     SearchTechniciansAsync="SearchTechniciansAsync"
                                     SearchBreakageWarehousesAsync="SearchBreakageWarehousesAsync"
                                     SearchMaterialWarehousesAsync="SearchMaterialWarehousesAsync"
-                                    SearchRemakeWarehousesAsync="SearchRemakeWarehousesAsync"
-                                    OnBack="BackToListAsync" OnOpenCustomerOrder="OpenCustomerOrderAsync"
+                                    SearchRemakeWarehousesAsync="SearchRemakeWarehousesAsync" SearchQcWarehousesAsync="SearchQcWarehousesAsync"
+                                    OnRefresh="RefreshJobAsync" OnPrint="PrintJobAsync" OnBack="BackToListAsync" OnOpenCustomerOrder="OpenCustomerOrderAsync"
                                     OnAssign="AssignAsync" OnIssueMaterials="IssueMaterialsAsync"
                                     OnStart="StartAsync" OnSendToQualityControl="SendToQualityControlAsync"
                                     OnCompleteQualityControl="CompleteQualityControlAsync"
                                     OnRecordBreakage="RecordBreakageAsync" OnCreateRemake="CreateRemakeAsync"
                                     OnStartRemake="StartRemakeAsync" OnSendRemakeToQc="SendRemakeToQcAsync"
-                                    OnReady="ReadyAsync" OnDeliver="DeliverAsync" OnCancel="CancelAsync" />
+                                    OnChangeWarehouse="ChangeWarehouseAsync" SearchAlternativeWarehousesAsync="SearchAlternativeWarehousesAsync"
+                                    OnReady="ReadyAsync" OnOpenPurchaseRequest="OpenPurchaseRequestAsync" OnCancel="CancelAsync" />
 }
 else
 {
     <UiOpticalJobsSurface Filter="@_filter" Rows="@_rows" IsBusy="@State.IsBusy" ErrorText="@State.Error"
                          PageNumber="@State.Page.PageNumber" PageSize="@State.Query.PageSize"
-                         TotalPages="@State.Page.TotalPages" TotalCount="@State.Page.TotalCount"
+                         TotalPages="@State.Page.TotalPages" TotalCount="@State.Page.TotalCount" StatusCounts="@State.Page.StatusCounts" OnExport="ExportAsync"
                          SearchTechniciansAsync="SearchTechniciansAsync"
                          OnApplyFilters="ApplyFiltersAsync" OnClearFilters="ClearFiltersAsync"
                          OnTabSelected="TabSelectedAsync" OnOpen="OpenAsync"

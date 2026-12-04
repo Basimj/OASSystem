@@ -58,6 +58,12 @@ public static class AccountingRoleAccountPolicy
     // Do not prohibit deliberate sharing of ordinary expense accounts.
     public static void ValidateSeparation(string role, Guid accountId, Func<string, Guid?> lookup)
     {
+        var issue = CheckSeparation(role, accountId, lookup);
+        if (issue is not null) throw new ConflictException(issue.Value.Code, issue.Value.Message);
+    }
+
+    public static (string Code, string Message)? CheckSeparation(string role, Guid accountId, Func<string, Guid?> lookup)
+    {
         string[] group = role.ToUpperInvariant() switch
         {
             "CUSTOMERADVANCES" or "TAXPAYABLE" or "GOODSRECEIVEDNOTINVOICED" => ["CustomerAdvances", "TaxPayable", "GoodsReceivedNotInvoiced"],
@@ -66,10 +72,17 @@ public static class AccountingRoleAccountPolicy
         };
         foreach (var other in group)
             if (!string.Equals(role, other, StringComparison.OrdinalIgnoreCase) && lookup(other) == accountId)
-                throw new ConflictException("posting_roles_must_be_distinct", $"لا يجوز استخدام الحساب نفسه لكل من {Label(role)} و{Label(other)}. حدد حسابًا مستقلًا لكل دور.");
+                return ("posting_roles_must_be_distinct", $"لا يجوز استخدام الحساب نفسه لكل من {Label(role)} و{Label(other)}. حدد حسابًا مستقلًا لكل دور.");
+        return null;
     }
 
     public static void Validate(string role, Account account)
+    {
+        var issue = Check(role, account);
+        if (issue is not null) throw new ConflictException(issue.Value.Code, issue.Value.Message);
+    }
+
+    public static (string Code, string Message)? Check(string role, Account account)
     {
         var expected = role.ToUpperInvariant() switch
         {
@@ -84,8 +97,9 @@ public static class AccountingRoleAccountPolicy
             account.AccountClass != expected.Item1 || account.NormalBalance != expected.Item2)
         {
             var label = Label(role);
-            throw new ConflictException("posting_role_account_invalid", $"الحساب {account.Code} غير مؤهل للدور المحاسبي {label}؛ راجع التصنيف والطبيعة وقابلية الترحيل.");
+            return ("posting_role_account_invalid", $"الحساب {account.Code} غير مؤهل للدور المحاسبي {label}؛ راجع التصنيف والطبيعة وقابلية الترحيل.");
         }
+        return null;
     }
 
     public static async Task<IReadOnlyList<CreatePostingProfileLineRequest>> ResolveAsync(

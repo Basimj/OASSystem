@@ -66,6 +66,16 @@ public sealed class OpticalQualityCheck : AuditableEntity<Guid>
         CheckedAtUtc = atUtc;
     }
 
+    public void Interrupt(Guid actor, DateTimeOffset atUtc, string reason)
+    {
+        EnsurePending();
+        CheckedBy = SalesDomainGuard.Required(actor, "Checked by");
+        CheckedAtUtc = atUtc;
+        GeneralNotes = SalesDomainGuard.Required(reason, 2000, "QC interruption reason");
+        Result = OpticalQualityCheckResult.Interrupted;
+        FailureAction = null;
+    }
+
     private void EnsurePending()
     {
         if (Result != OpticalQualityCheckResult.Pending) throw new DomainException("Quality check is already completed.");

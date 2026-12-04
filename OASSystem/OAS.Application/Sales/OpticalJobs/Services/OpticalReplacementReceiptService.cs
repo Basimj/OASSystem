@@ -34,26 +34,33 @@ public sealed class OpticalReplacementReceiptService(
 
         foreach (var remake in rows)
         {
-            if (!remake.ProductVariantId.HasValue) continue;
-            var available = await inventory.GetAvailableQuantityAsync(warehouseId, remake.ProductVariantId.Value, cancellationToken);
-            if (available < remake.Quantity) continue;
-
+            if (remake.IsRework || !remake.ProductVariantId.HasValue ||
+                (remake.ReplacementWarehouseId.HasValue && remake.ReplacementWarehouseId.Value != warehouseId)) continue;
+            remake.ConfigureTreatment(false, warehouseId);
             if (remake.SourceBreakageId.HasValue)
             {
                 var breakage = await breakages.GetForUpdateAsync(remake.SourceBreakageId.Value, cancellationToken);
-                if (breakage is not null && !breakage.InventoryTransactionId.HasValue)
+                if (breakage is null || breakage.Status is OpticalBreakageStatus.Closed or OpticalBreakageStatus.Cancelled) continue;
+                if (!breakage.InventoryTransactionId.HasValue)
                 {
+                    var available = await inventory.GetAvailableQuantityAsync(warehouseId, remake.ProductVariantId.Value, cancellationToken);
+                    if (available < remake.Quantity) continue;
                     var job = await jobs.GetByIdAsync(remake.OpticalJobId, cancellationToken);
                     if (job is null) continue;
                     var now = timeProvider.GetUtcNow();
                     var scrap = await inventory.ScrapAsync(breakage.Id, job.JobCode, warehouseId,
                         remake.ProductVariantId.Value, remake.Quantity, "optical-replacement", now, cancellationToken);
-                    var journalId = await accounting.PostBreakageAsync(breakage, warehouseId, scrap.TotalCostBase,
-                        breakage.RecordedBy, now, cancellationToken);
+                    Guid? journalId = scrap.TotalCostBase > 0m ? await accounting.PostBreakageAsync(breakage, warehouseId, scrap.TotalCostBase,
+                        breakage.RecordedBy, now, cancellationToken) : null;
                     breakage.LinkScrap(scrap.InventoryTransactionId, journalId);
                     breakage.MarkReplacementReceived();
                     breakages.Update(breakage);
                 }
+            }
+            else
+            {
+                var available = await inventory.GetAvailableQuantityAsync(warehouseId, remake.ProductVariantId.Value, cancellationToken);
+                if (available < remake.Quantity) continue;
             }
 
             remake.MarkReady();

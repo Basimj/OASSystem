@@ -1,0 +1,38 @@
+@namespace OAS.UiLib.Components.Optical
+@using OAS.UiLib.Core.Models
+@using OAS.UiLib.Core.Models.Sales
+
+<div class="oas-lab-form">
+    <label>نوع المعالجة<select class="form-select form-select-sm" value="@(IsRework ? "Rework" : "Remake")" @onchange="KindChanged"><option value="Remake">إعادة تصنيع</option><option value="Rework">إعادة عمل</option></select></label>
+    <label>البند<select class="form-select form-select-sm" value="@LineId" @onchange="LineChanged"><option value="">اختر البند</option>@foreach (var line in Model.Lines) { <option value="@line.Id">@line.LineNumber — @line.ProductText @(line.EyeText ?? "")</option> }</select></label>
+    <label>الكمية<input type="number" min="0.001" step="0.001" class="form-control form-control-sm" @bind="Quantity" /></label>
+    <label>السبب<input class="form-control form-control-sm" maxlength="1000" placeholder="كسر، خدش، خطأ في التصنيع أو سبب آخر" @bind="Reason" /></label>
+    @if (NeedsWarehouse)
+    {
+        <div @key="LineId">
+            <UiLookup Label="مخزن البديل" Value="@WarehouseId" SelectedItem="@WarehouseItem" SearchAsync="SearchWarehousesAsync" ValueChanged="WarehouseChanged" SelectedItemChanged="WarehouseItemChanged" UsePopover="true" MinimumSearchLength="0" Placeholder="اختر المخزن" />
+            @if (!string.IsNullOrWhiteSpace(WarehouseQuantity)) { <small class="oas-lab-hint">@WarehouseQuantity</small> }
+        </div>
+        <p class="oas-lab-hint">عند عدم توفر البديل يتم إنشاء طلب شراء. يتم الصرف عند بدء المعالجة.</p>
+    }
+    else if (IsRework) { <p class="oas-lab-hint">إصلاح البند الحالي دون صرف مواد جديدة.</p> }
+</div>
+@code {
+    [Parameter, EditorRequired] public UiOpticalJobDetailsModel Model { get; set; } = default!;
+    [Parameter] public bool FromQuality { get; set; }
+    [Parameter] public Func<string,CancellationToken,Task<IReadOnlyList<UiLookupItem>>>? SearchWarehousesAsync { get; set; }
+    private bool IsRework => FromQuality ? Model.QcFailureAction == "Rework" : Model.TreatmentIsRework;
+    private string LineId => FromQuality ? Model.QcRemakeLineId : Model.RemakeLineId;
+    private string WarehouseId => FromQuality ? Model.QcWarehouseId : Model.RemakeWarehouseId;
+    private string? WarehouseDisplay => FromQuality ? Model.QcWarehouseDisplay : Model.RemakeWarehouseDisplay;
+    private string? WarehouseQuantity => FromQuality ? Model.QcWarehouseQuantity : Model.RemakeWarehouseQuantity;
+    private bool NeedsWarehouse => !IsRework && Model.Lines.Any(l => l.Id.ToString() == LineId && l.ProductVariantId.HasValue);
+    private UiLookupItem? WarehouseItem => string.IsNullOrWhiteSpace(WarehouseId) || string.IsNullOrWhiteSpace(WarehouseDisplay) ? null : new(WarehouseId, WarehouseDisplay, WarehouseQuantity, "fa-solid fa-warehouse");
+    private decimal Quantity { get => FromQuality ? Model.QcRemakeQuantity : Model.RemakeQuantity; set { if (FromQuality) Model.QcRemakeQuantity = value; else Model.RemakeQuantity = value; } }
+    private string? Reason { get => FromQuality ? Model.QcFailureReason : Model.RemakeReason; set { if (FromQuality) Model.QcFailureReason = value; else Model.RemakeReason = value; } }
+    private void KindChanged(ChangeEventArgs e) { var rework = e.Value?.ToString() == "Rework"; if (FromQuality) Model.QcFailureAction = rework ? "Rework" : "Remake"; else Model.TreatmentIsRework = rework; ClearWarehouse(); }
+    private void LineChanged(ChangeEventArgs e) { var id = e.Value?.ToString() ?? ""; if (FromQuality) Model.QcRemakeLineId = id; else Model.RemakeLineId = id; ClearWarehouse(); }
+    private void ClearWarehouse() { if (FromQuality) { Model.QcWarehouseId = ""; Model.QcWarehouseDisplay = null; Model.QcWarehouseQuantity = null; } else { Model.RemakeWarehouseId = ""; Model.RemakeWarehouseDisplay = null; Model.RemakeWarehouseQuantity = null; } }
+    private void WarehouseChanged(string? id) { if (FromQuality) Model.QcWarehouseId = id ?? ""; else Model.RemakeWarehouseId = id ?? ""; if (string.IsNullOrWhiteSpace(id)) ClearWarehouse(); }
+    private void WarehouseItemChanged(UiLookupItem? item) { if (FromQuality) { Model.QcWarehouseDisplay = item?.PrimaryText; Model.QcWarehouseQuantity = item?.SecondaryText; } else { Model.RemakeWarehouseDisplay = item?.PrimaryText; Model.RemakeWarehouseQuantity = item?.SecondaryText; } }
+}

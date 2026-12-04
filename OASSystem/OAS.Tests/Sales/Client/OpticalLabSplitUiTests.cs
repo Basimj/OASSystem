@@ -20,7 +20,7 @@ public sealed class OpticalLabSplitUiTests
     {
         var list = Read("Shared/UiLib/Components/Optical/UiOpticalJobsSurface.razor");
         Assert.That(list, Does.Contain("قائمة أوامر المعمل"));
-        Assert.That(list, Does.Contain("فتح التصنيع"));
+        Assert.That(list, Does.Contain("OnOpen.InvokeAsync(row)"));
         Assert.That(list, Does.Not.Contain("OnRecordBreakage"));
         Assert.That(list, Does.Not.Contain("OnIssueMaterials"));
     }
@@ -29,7 +29,8 @@ public sealed class OpticalLabSplitUiTests
     public void ProductionRestrictsActionsByServerState()
     {
         var production = Read("Shared/UiLib/Components/Optical/UiOpticalJobProductionSurface.razor");
-        Assert.That(production, Does.Contain("CanIssue =>"));
+        Assert.That(production, Does.Not.Contain("(\"materials\", \"صرف المواد\")"));
+        Assert.That(production, Does.Not.Contain("_section == \"materials\""));
         Assert.That(production, Does.Contain("CanBreakage =>"));
         Assert.That(production, Does.Contain("CanAssign =>"));
         Assert.That(production, Does.Contain("_section == \"exceptions\""));

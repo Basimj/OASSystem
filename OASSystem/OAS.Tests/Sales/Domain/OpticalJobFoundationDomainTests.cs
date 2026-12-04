@@ -9,6 +9,24 @@ namespace OAS.Tests.Sales.Domain;
 public sealed class OpticalJobFoundationDomainTests
 {
     [Test]
+    public void StatusHistory_PreservesTechnicianSeparatelyFromRecordingUser()
+    {
+        var actor = Guid.NewGuid();
+        var technician = Guid.NewGuid();
+        var job = CreateJobWithLine();
+        var history = OpticalJobStatusHistory.Create(Guid.NewGuid(), job.Id, OpticalJobStatus.MaterialsAvailable,
+            OpticalJobStatus.InProduction, "بدء التصنيع", actor, DateTimeOffset.UtcNow,
+            technicianId: technician, technicianName: "الفني الأول");
+        job.AssignTechnician(Guid.NewGuid(), DateTimeOffset.UtcNow);
+        Assert.Multiple(() =>
+        {
+            Assert.That(history.TechnicianId, Is.EqualTo(technician));
+            Assert.That(history.TechnicianName, Is.EqualTo("الفني الأول"));
+            Assert.That(history.ChangedBy, Is.EqualTo(actor));
+        });
+    }
+
+    [Test]
     public void ValidProductionLifecycle_ReachesReadyForDelivery()
     {
         var job = CreateJobWithLine();

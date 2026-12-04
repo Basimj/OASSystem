@@ -9,6 +9,9 @@ public sealed record OpticalJobWorkQueueRequest
     public int PageSize { get; init; } = PageRequest.DefaultPageSize;
     public string? Search { get; init; }
     public OpticalJobStatus? Status { get; init; }
+    public bool OpenOnly { get; init; }
+    public bool BlockedOnly { get; init; }
+    public bool OverdueOnly { get; init; }
     public Guid? TechnicianId { get; init; }
     public DateOnly? RequiredDate { get; init; }
     public DateOnly? RequiredDateFrom { get; init; }

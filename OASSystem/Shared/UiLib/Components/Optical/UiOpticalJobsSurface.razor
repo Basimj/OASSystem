@@ -3,40 +3,44 @@
 @using OAS.UiLib.Core.Models
 
 <div class="oas-lab oas-lab-list" dir="rtl">
-    <div class="oas-lab-heading"><div><h2><i class="fa-solid fa-glasses"></i> أوامر المعمل</h2><p>متابعة أوامر المعمل وحالات التنفيذ — دون بيانات مالية</p></div><span class="oas-lab-route">المبيعات / المعمل / أوامر المعمل</span></div>
-    <div class="oas-lab-metrics" aria-label="حالات الأوامر في الصفحة الحالية">
-        @foreach (var metric in Metrics)
+    <div class="oas-invoice-screen oas-order-unified oas-lab-controls">
+        <header class="oas-invoice-page-heading" dir="rtl">
+            <div class="oas-invoice-page-heading__top">
+                <div class="oas-invoice-page-heading__title"><i class="fa-solid fa-flask" aria-hidden="true"></i><h1>أوامر المعمل</h1></div>
+                <div class="invoice-main-toolbar">
+                    <UiButton Text="تصدير" IconCssClass="fa-solid fa-file-excel" Variant="ButtonVariant.Secondary" AdditionalCssClass="oas-lab-export" Size="ControlSize.Small" Disabled="@(IsBusy || TotalCount == 0)" OnClick="_ => OnExport.InvokeAsync()" />
+                    <UiButton Text="تحديث" IconCssClass="fa-solid fa-rotate" AdditionalCssClass="order-list-refresh" Size="ControlSize.Small" Disabled="@IsBusy" OnClick="_ => OnApplyFilters.InvokeAsync()" />
+                    <UiButton Text="فلاتر" IconCssClass="fa-solid fa-filter" AdditionalCssClass="order-list-filter" Size="ControlSize.Small" Variant="ButtonVariant.Secondary" aria-expanded="@(_filtersOpen ? "true" : "false")" OnClick="ToggleFilters" />
+                    <div class="order-toolbar-search"><UiSearchInput Value="@Filter.Search" ValueChanged="v => Filter.Search = v" OnSearch="_ => OnApplyFilters.InvokeAsync()" Placeholder="رقم أمر المعمل، الطلب، العميل أو الجوال..." /></div>
+                </div>
+            </div>
+        </header>
+        @if (_filtersOpen)
         {
-            <button type="button" class="oas-lab-metric @(Filter.Status == metric.Key ? "is-selected" : "")" @onclick="() => TabSelectedAsync(metric.Key)">
-                <span>@metric.Title</span><strong>@Count(metric.Key)</strong><small>في الصفحة الحالية</small>
-            </button>
-        }
-    </div>
-    <div class="oas-lab-status-tabs" role="tablist" aria-label="حالة أمر المعمل">
-        @foreach (var tab in Tabs)
-        {
-            <button type="button" role="tab" aria-selected="@(Filter.Status == tab.Key)" class="@(Filter.Status == tab.Key ? "active" : "")" @onclick="() => TabSelectedAsync(tab.Key)">@tab.Title</button>
+            <div class="invoice-extra-fields oas-lab-filter-secondary" role="group" aria-label="فلاتر المعمل">
+                <div class="invoice-extra-field"><UiSelect Label="الحالة" Value="@Filter.Status" ValueChanged="TabSelectedAsync" Options="@StatusOptions" Placeholder="الكل" /></div>
+                <div class="invoice-extra-field"><UiLookup Label="الفني" Value="@Filter.TechnicianId" SelectedItem="@TechnicianFilterItem" SearchAsync="SearchTechniciansAsync" ValueChanged="TechnicianFilterChangedAsync" SelectedItemChanged="TechnicianFilterItemChanged" Placeholder="كل الفنيين" UsePopover="true" /></div>
+                <div class="invoice-extra-field"><UiInputDate Label="الإنجاز من" Value="@Filter.RequiredDateFrom" ValueChanged="RequiredDateFromChangedAsync" /></div>
+                <div class="invoice-extra-field"><UiInputDate Label="إلى" Value="@Filter.RequiredDateTo" ValueChanged="RequiredDateToChangedAsync" /></div>
+                <div class="invoice-extra-field"><UiSelect Label="الكسر" Value="@FlagValue(Filter.HasBreakage)" ValueChanged="BreakageFilterChangedAsync" Options="@BreakageOptions" Placeholder="الكل" /></div>
+                <div class="invoice-extra-field"><UiSelect Label="المعالجات" Value="@FlagValue(Filter.HasRemake)" ValueChanged="RemakeFilterChangedAsync" Options="@RemakeOptions" Placeholder="الكل" /></div>
+                <button type="button" class="oas-order-clear" title="مسح الفلاتر" aria-label="مسح الفلاتر" disabled="@IsBusy" @onclick="() => OnClearFilters.InvokeAsync()"><i class="fa-solid fa-rotate-left"></i> مسح</button>
+            </div>
         }
     </div>
     @if (!string.IsNullOrWhiteSpace(ErrorText)) { <div class="oas-lab-notice" role="alert">@ErrorText</div> }
-    <section class="oas-lab-card oas-lab-filters">
-        <div class="oas-lab-filter-top">
-            <div class="oas-lab-search"><UiSearchInput Value="@Filter.Search" ValueChanged="v => Filter.Search = v" OnSearch="_ => OnApplyFilters.InvokeAsync()" Placeholder="بحث برقم أمر المعمل أو الطلب أو العميل أو الجوال" /></div>
-            <UiButton Text="بحث وتحديث" IconCssClass="fa-solid fa-magnifying-glass" Size="ControlSize.Small" Loading="@IsBusy" OnClick="_ => OnApplyFilters.InvokeAsync()" />
-            <UiButton Text="مسح الفلاتر" Variant="ButtonVariant.Ghost" Size="ControlSize.Small" OnClick="_ => OnClearFilters.InvokeAsync()" />
-        </div>
-        <div class="oas-lab-filter-secondary">
-            <UiLookup Label="الفني" Value="@Filter.TechnicianId" SelectedItem="@TechnicianFilterItem" SearchAsync="SearchTechniciansAsync" ValueChanged="TechnicianFilterChangedAsync" Placeholder="كل الفنيين" />
-            <label>موعد الإنجاز من <UiInputDate Value="@Filter.RequiredDateFrom" ValueChanged="RequiredDateFromChangedAsync" /></label>
-            <label>إلى <UiInputDate Value="@Filter.RequiredDateTo" ValueChanged="RequiredDateToChangedAsync" /></label>
-            <label>الكسر<select class="form-select form-select-sm" value="@FlagValue(Filter.HasBreakage)" @onchange="BreakageFilterChangedAsync"><option value="">كل الحالات</option><option value="true">يوجد كسر مفتوح</option><option value="false">دون كسر مفتوح</option></select></label>
-            <label>إعادة التصنيع<select class="form-select form-select-sm" value="@FlagValue(Filter.HasRemake)" @onchange="RemakeFilterChangedAsync"><option value="">كل الحالات</option><option value="true">إعادة مفتوحة</option><option value="false">دون إعادة مفتوحة</option></select></label>
-        </div>
-    </section>
+    <div class="oas-lab-metrics" aria-label="حالات أوامر المعمل المطابقة للفلاتر العامة">
+        @foreach (var metric in Metrics)
+        {
+            <button type="button" class="oas-lab-metric @metric.Color @(Filter.Status == metric.Key ? "is-selected" : "")" disabled="@IsBusy" aria-pressed="@(Filter.Status == metric.Key)" @onclick='() => TabSelectedAsync(Filter.Status == metric.Key ? "" : metric.Key)'>
+                <i class="@metric.Icon" aria-hidden="true"></i><span>@metric.Title</span><strong>@Count(metric.Key)</strong>
+            </button>
+        }
+    </div>
     <section class="oas-lab-card oas-lab-table-card">
         <div class="oas-lab-card-title"><h3>قائمة أوامر المعمل</h3><span>إجمالي النتائج المطابقة: @TotalCount</span></div>
         <div class="oas-lab-table-wrap">
-            <table class="oas-lab-table"><thead><tr><th>أمر المعمل</th><th>طلب العميل</th><th>العميل</th><th>الإطار</th><th>الفني</th><th>موعد الإنجاز</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>
+            <table class="oas-lab-table"><thead><tr><th>أمر المعمل</th><th>طلب العميل</th><th>العميل</th><th>الإطار</th><th>الفني</th><th>موعد الإنجاز</th><th>الحالة / المانع</th><th>الإجراء</th></tr></thead><tbody>
             @if (Rows.Count == 0)
             {
                 <tr><td colspan="8" class="oas-lab-empty">@(IsBusy ? "جارٍ تحميل الأوامر..." : "لا توجد أوامر معمل تطابق البحث الحالي")</td></tr>
@@ -46,19 +50,30 @@
                 @foreach (var row in Rows)
                 {
                     <tr @key="row.Id">
-                        <td><strong>@row.JobCode</strong>@if(row.HasOpenBreakage){<span class="oas-lab-alert" title="يوجد كسر مفتوح"> ⚠</span>}@if(row.HasOpenRemake){<span class="oas-lab-alert" title="إعادة تصنيع مفتوحة"> ↻</span>}</td>
-                        <td>@(row.OrderCode ?? "—")</td><td>@row.CustomerText</td><td>@(row.Frame ?? "—")</td><td>@(row.Technician ?? "غير معيّن")</td><td>@(row.RequiredDate ?? "—")</td>
-                        <td><span class="ui-sales-status @row.StatusCss">@row.StatusText</span></td>
-                        <td><button class="oas-lab-link" type="button" @onclick="() => OnOpen.InvokeAsync(row)">فتح التصنيع <i class="fa-solid fa-arrow-up-right-from-square"></i></button></td>
+                        <td class="oas-lab-code-cell"><div class="oas-lab-code-line"><button class="oas-lab-link" type="button" @onclick="() => OnOpen.InvokeAsync(row)">@row.JobCode</button>@if(row.HasOpenBreakage){<span class="oas-lab-alert" title="يوجد كسر مفتوح" aria-label="يوجد كسر مفتوح"><i class="fa-solid fa-triangle-exclamation"></i></span>}@if(row.HasOpenRemake){<span class="oas-lab-alert" title="معالجة مفتوحة" aria-label="معالجة مفتوحة"><i class="fa-solid fa-rotate"></i></span>}</div></td>
+                        <td>@(row.OrderCode ?? "—")</td><td>@row.CustomerText</td><td>@(row.Frame ?? "—")</td><td>@(row.Technician ?? "غير معيّن")</td><td class="oas-lab-date-cell"><div class="oas-lab-cell-stack"><span class="oas-lab-date-value" dir="ltr">@(row.RequiredDate ?? "—")</span>@if (row.IsOverdue) { <small class="oas-lab-overdue">متأخر</small> }</div></td>
+                        <td class="oas-lab-state-cell"><div class="oas-lab-cell-stack"><span class="oas-lab-status @row.StatusKey">@row.StatusText</span>@if (!string.IsNullOrWhiteSpace(row.Blocker)) { <small class="oas-lab-alert oas-lab-blocker">@row.Blocker</small> }</div></td>
+                        <td><button class="oas-lab-link" type="button" @onclick="() => OnOpen.InvokeAsync(row)"><i class="fa-solid fa-eye"></i> عرض</button></td>
                     </tr>
                 }
             }
             </tbody></table>
         </div>
-        <div class="oas-lab-table-footer">
-            <label>عدد الأوامر في الصفحة <select class="form-select form-select-sm" value="@PageSize" @onchange="PageSizeChangedAsync"><option value="5">5</option><option value="10">10</option><option value="15">15</option><option value="25">25</option></select></label>
-            <span>صفحة @PageNumber من @Math.Max(1,TotalPages) — إجمالي @TotalCount</span>
-            <div><button type="button" disabled="@(PageNumber <= 1 || IsBusy)" @onclick="() => OnPrevious.InvokeAsync()">السابق</button><button type="button" disabled="@(PageNumber >= TotalPages || IsBusy)" @onclick="() => OnNext.InvokeAsync()">التالي</button></div>
+        <div class="oas-lab-table-footer oas-lab-table-footer--orders">
+            <span>عرض @StartRecord إلى @EndRecord من أصل @TotalCount سجل</span>
+            <div class="oas-lab-pager-controls">
+                <label class="oas-lab-page-size-label" for="oas-lab-page-size">عدد السجلات في الصفحة</label>
+                <select id="oas-lab-page-size" class="oas-lab-page-size" value="@PageSize" @onchange="PageSizeChangedAsync" disabled="@IsBusy">
+                    <option value="5">5</option>
+                    <option value="10">10</option>
+                    <option value="15">15</option>
+                    <option value="20">20</option>
+                    <option value="25">25</option>
+                </select>
+                <button type="button" @onclick="() => OnPrevious.InvokeAsync()" disabled="@(PageNumber <= 1 || IsBusy)" aria-label="السابق"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+                <span>@PageNumber</span>
+                <button type="button" @onclick="() => OnNext.InvokeAsync()" disabled="@(PageNumber >= Math.Max(TotalPages, 1) || IsBusy)" aria-label="التالي"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+            </div>
         </div>
     </section>
 </div>
@@ -81,23 +96,35 @@
     [Parameter] public EventCallback OnPrevious { get; set; }
     [Parameter] public EventCallback OnNext { get; set; }
 
-    // Counts are explicitly page-level. Never describe them as entire-database totals.
-    private string Count(string status) => !string.IsNullOrEmpty(Filter.Status) && Filter.Status != status ? "—" : (string.IsNullOrEmpty(status) ? Rows.Count : Rows.Count(r => r.StatusKey == status)).ToString();
-    private static readonly (string Key, string Title)[] Metrics = [
-        ("", "المعروضة"), ("AwaitingMaterials", "بانتظار مواد"), ("MaterialsAvailable", "مواد متوفرة"),
-        ("InProduction", "قيد التصنيع"), ("AwaitingQC", "بانتظار الجودة"), ("ReadyForDelivery", "جاهزة للتسليم")];
+    [Parameter] public IReadOnlyDictionary<string,long>? StatusCounts { get; set; }
+    [Parameter] public EventCallback OnExport { get; set; }
+    private bool _filtersOpen;
+    private void ToggleFilters() => _filtersOpen = !_filtersOpen;
+    private string Count(string status) => StatusCounts is null ? "—" : (StatusCounts.TryGetValue(status, out var count) ? count : 0).ToString();
+    private long StartRecord => TotalCount == 0 ? 0 : ((PageNumber - 1L) * PageSize) + 1;
+    private long EndRecord => TotalCount == 0 ? 0 : Math.Min(TotalCount, StartRecord + Rows.Count - 1);
+    private static readonly (string Key, string Title, string Color, string Icon)[] Metrics = [
+        ("Open", "الأوامر المفتوحة", "blue", "fa-solid fa-clipboard-list"),
+        ("AwaitingMaterials", "بانتظار المواد", "orange", "fa-solid fa-boxes-stacked"),
+        ("InProduction", "قيد التصنيع", "blue", "fa-solid fa-gears"),
+        ("AwaitingQC", "بانتظار الفحص", "purple", "fa-solid fa-microscope"),
+        ("ReadyForDelivery", "جاهزة للتسليم", "green", "fa-solid fa-box"), ("Blocked", "تحتاج متابعة", "orange", "fa-solid fa-triangle-exclamation"), ("Overdue", "متأخرة", "orange", "fa-solid fa-clock")];
     private static readonly (string Key, string Title)[] Tabs = [
-        ("", "الكل"), ("Approved", "معتمد"), ("AwaitingMaterials", "بانتظار مواد"),
+        ("Open", "الأوامر المفتوحة"), ("Blocked", "تحتاج متابعة"), ("Overdue", "متأخرة"), ("Approved", "معتمد"), ("AwaitingMaterials", "بانتظار مواد"),
         ("MaterialsAvailable", "مواد متوفرة"), ("MaterialsIssued", "مواد مصروفة"),
         ("InProduction", "قيد التصنيع"), ("AwaitingQC", "بانتظار الجودة"),
         ("QCPassed", "اجتاز الجودة"), ("ReadyForDelivery", "جاهز للتسليم"), ("Delivered", "تم التسليم"), ("Cancelled", "ملغى")];
+    private static readonly IReadOnlyList<UiSelectOption> StatusOptions = Tabs.Select(x => new UiSelectOption(x.Key,x.Title)).ToArray();
+    private static readonly IReadOnlyList<UiSelectOption> BreakageOptions = [new("true", "مفتوح"), new("false", "دون كسر")];
+    private static readonly IReadOnlyList<UiSelectOption> RemakeOptions = [new("true", "مفتوحة"), new("false", "دون معالجة")];
     private UiLookupItem? TechnicianFilterItem => string.IsNullOrWhiteSpace(Filter.TechnicianId) || string.IsNullOrWhiteSpace(Filter.TechnicianDisplay) ? null : new(Filter.TechnicianId, Filter.TechnicianDisplay, null, "fa-solid fa-user-gear");
-    private Task TabSelectedAsync(string key) => OnTabSelected.InvokeAsync(key);
-    private async Task TechnicianFilterChangedAsync(string? id) { Filter.TechnicianId = id ?? ""; Filter.TechnicianDisplay = null; await OnApplyFilters.InvokeAsync(); }
+    private Task TabSelectedAsync(string? key) => OnTabSelected.InvokeAsync(key ?? "");
+    private void TechnicianFilterItemChanged(UiLookupItem? item) => Filter.TechnicianDisplay = item?.PrimaryText;
+    private async Task TechnicianFilterChangedAsync(string? id) { Filter.TechnicianId = id ?? ""; if (string.IsNullOrWhiteSpace(id)) Filter.TechnicianDisplay = null; await OnApplyFilters.InvokeAsync(); }
     private async Task RequiredDateFromChangedAsync(DateOnly? date) { Filter.RequiredDateFrom = date; await OnApplyFilters.InvokeAsync(); }
     private async Task RequiredDateToChangedAsync(DateOnly? date) { Filter.RequiredDateTo = date; await OnApplyFilters.InvokeAsync(); }
-    private async Task BreakageFilterChangedAsync(ChangeEventArgs e) { Filter.HasBreakage = ParseFlag(e.Value?.ToString()); await OnApplyFilters.InvokeAsync(); }
-    private async Task RemakeFilterChangedAsync(ChangeEventArgs e) { Filter.HasRemake = ParseFlag(e.Value?.ToString()); await OnApplyFilters.InvokeAsync(); }
+    private async Task BreakageFilterChangedAsync(string? value) { Filter.HasBreakage = ParseFlag(value); await OnApplyFilters.InvokeAsync(); }
+    private async Task RemakeFilterChangedAsync(string? value) { Filter.HasRemake = ParseFlag(value); await OnApplyFilters.InvokeAsync(); }
     private Task PageSizeChangedAsync(ChangeEventArgs e) => int.TryParse(e.Value?.ToString(), out var size) ? OnPageSizeChanged.InvokeAsync(size) : Task.CompletedTask;
     private static bool? ParseFlag(string? s) => s == "true" ? true : s == "false" ? false : null;
     private static string FlagValue(bool? x) => x.HasValue ? (x.Value ? "true" : "false") : "";

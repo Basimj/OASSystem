@@ -38,7 +38,7 @@ public sealed class CompleteOpticalQualityControlCommandValidator : AbstractVali
         RuleForEach(x => x.Request.Items).ChildRules(i => { i.RuleFor(x => x.CheckCode).NotEmpty().MaximumLength(50); i.RuleFor(x => x.Result).IsInEnum(); i.RuleFor(x => x.Notes).MaximumLength(1000); });
         RuleFor(x => x.Request).Must(r => r.Items.All(i => i.Result != OpticalQualityCheckItemResult.NotChecked)).WithErrorCode("qc_incomplete");
         RuleFor(x => x.Request).Must(r => !r.Items.Any(i => i.Result == OpticalQualityCheckItemResult.Fail) || (r.FailureAction.HasValue && !string.IsNullOrWhiteSpace(r.Reason))).WithErrorCode("qc_failure_action_required");
-        RuleFor(x => x.Request).Must(r => r.FailureAction != OpticalQcFailureAction.Remake || r.RemakeLineId.HasValue).WithErrorCode("qc_remake_line_required");
+        RuleFor(x => x.Request).Must(r => !r.Items.Any(i => i.Result == OpticalQualityCheckItemResult.Fail) || r.RemakeLineId.HasValue).WithErrorCode("qc_remake_line_required");
     }
 }
 public sealed class RecordOpticalJobBreakageCommandValidator : AbstractValidator<RecordOpticalJobBreakageCommand>

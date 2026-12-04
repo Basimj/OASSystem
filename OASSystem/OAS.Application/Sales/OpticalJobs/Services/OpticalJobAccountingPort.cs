@@ -11,6 +11,24 @@ public sealed class OpticalJobAccountingPort(IProfileAccountingPostingService po
     private const string DamageRole = "ProductionDamageExpense";
     private const string InventoryRole = "Inventory";
 
+    public Task<Guid> PostRemakeAsync(OpticalJobRemake remake, Guid warehouseId, decimal totalCostBase,
+        Guid postedBy, DateTimeOffset postedAtUtc, CancellationToken cancellationToken = default)
+    {
+        if (totalCostBase <= 0m) throw new ArgumentOutOfRangeException(nameof(totalCostBase));
+        var date = DateOnly.FromDateTime(postedAtUtc.UtcDateTime);
+        IReadOnlyList<ProfileAccountingPostingLine> lines =
+        [
+            new(DocumentType, DamageRole, false, totalCostBase, 0m, false,
+                "Optical remake expense", ProductVariantId: remake.ProductVariantId,
+                WarehouseId: warehouseId, SourceLineId: remake.OpticalJobLineId),
+            new(DocumentType, InventoryRole, false, 0m, totalCostBase, false,
+                "Optical remake inventory", ProductVariantId: remake.ProductVariantId,
+                WarehouseId: warehouseId, SourceLineId: remake.OpticalJobLineId)
+        ];
+        return posting.PostAsync(new ProfileAccountingPostingRequest(Module, "OpticalRemake", remake.Id,
+            date, date, $"Optical remake {remake.Id:D}", null, 1m, lines), postedBy, postedAtUtc.UtcDateTime, cancellationToken);
+    }
+
     public Task<Guid> PostBreakageAsync(OpticalJobBreakage breakage, Guid warehouseId, decimal totalCostBase,
         Guid postedBy, DateTimeOffset postedAtUtc, CancellationToken cancellationToken = default)
     {

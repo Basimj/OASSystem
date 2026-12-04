@@ -9,6 +9,7 @@ using OAS.Domain.Accounting.Entities;
 using OAS.Domain.Entities.Inventory;
 using OAS.Domain.Features.Employees.Entities;
 using OAS.Domain.Sales.Entities;
+using OAS.Domain.Identity.Entities;
 using OAS.Infrastructure.Persistence;
 using ContractEyeSide = OAS.Contracts.Sales.Enums.EyeSide;
 using ContractLineType = OAS.Contracts.Sales.Enums.OpticalJobLineType;
@@ -68,12 +69,6 @@ public sealed class OpticalJobQueryService(OasDbContext db) : IOpticalJobQuerySe
                 AssignedTechnicianName = employee == null ? null : employee.FirstName + " " + employee.LastName
             };
 
-        if (request.Status.HasValue)
-        {
-            // The entity is mapped using the Domain enum. Convert before EF parameterization.
-            var domainStatus = (OAS.Domain.Sales.Enums.OpticalJobStatus)(byte)request.Status.Value;
-            query = query.Where(x => x.Status == domainStatus);
-        }
         if (request.TechnicianId.HasValue)
             query = query.Where(x => x.AssignedTechnicianId == request.TechnicianId.Value);
         if (request.RequiredDate.HasValue)
@@ -105,6 +100,35 @@ public sealed class OpticalJobQueryService(OasDbContext db) : IOpticalJobQuerySe
             query = request.HasRemake.Value ? query.Where(x => openRemakeJobIds.Contains(x.Id)) : query.Where(x => !openRemakeJobIds.Contains(x.Id));
         }
 
+        // Count the whole filtered queue, not just the current page. Status cards act as filters.
+        var counts = await query.GroupBy(x => x.Status)
+            .Select(g => new { Status = g.Key, Count = g.LongCount() }).ToListAsync(cancellationToken);
+        var statusCounts = counts.ToDictionary(x => ((ContractJobStatus)(byte)x.Status).ToString(), x => x.Count);
+        statusCounts["Open"] = counts.Where(x => x.Status != OAS.Domain.Sales.Enums.OpticalJobStatus.Delivered && x.Status != OAS.Domain.Sales.Enums.OpticalJobStatus.Cancelled).Sum(x => x.Count);
+        var activeQueue = query.Where(x => x.Status != OAS.Domain.Sales.Enums.OpticalJobStatus.Delivered && x.Status != OAS.Domain.Sales.Enums.OpticalJobStatus.Cancelled && x.Status != OAS.Domain.Sales.Enums.OpticalJobStatus.ReadyForDelivery);
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var waitingMaterialsIds = db.Set<OpticalJobRemake>().AsNoTracking().Where(x => x.Status == OAS.Domain.Sales.Enums.OpticalRemakeStatus.AwaitingMaterials).Select(x => x.OpticalJobId);
+        var waitingStartIds = db.Set<OpticalJobRemake>().AsNoTracking().Where(x => x.Status == OAS.Domain.Sales.Enums.OpticalRemakeStatus.Open || x.Status == OAS.Domain.Sales.Enums.OpticalRemakeStatus.Ready).Select(x => x.OpticalJobId);
+        var materialQueue = activeQueue.Where(x => x.Status == OAS.Domain.Sales.Enums.OpticalJobStatus.AwaitingMaterials || waitingMaterialsIds.Contains(x.Id));
+        statusCounts["AwaitingMaterials"] = await materialQueue.LongCountAsync(cancellationToken);
+        var blockedQueue = activeQueue.Where(x => x.Status == OAS.Domain.Sales.Enums.OpticalJobStatus.AwaitingMaterials || waitingMaterialsIds.Contains(x.Id) || waitingStartIds.Contains(x.Id) ||
+            ((x.Status == OAS.Domain.Sales.Enums.OpticalJobStatus.MaterialsAvailable || x.Status == OAS.Domain.Sales.Enums.OpticalJobStatus.MaterialsIssued) && !x.AssignedTechnicianId.HasValue));
+        var overdueQueue = activeQueue.Where(x => x.RequiredDate.HasValue && x.RequiredDate.Value < today);
+        statusCounts["Blocked"] = await blockedQueue.LongCountAsync(cancellationToken);
+        statusCounts["Overdue"] = await overdueQueue.LongCountAsync(cancellationToken);
+        if (request.BlockedOnly) query = query.Where(x => blockedQueue.Select(y => y.Id).Contains(x.Id));
+        if (request.OverdueOnly) query = query.Where(x => overdueQueue.Select(y => y.Id).Contains(x.Id));
+        if (request.Status.HasValue)
+        {
+            // The entity is mapped using the Domain enum. Convert before EF parameterization.
+            var domainStatus = (OAS.Domain.Sales.Enums.OpticalJobStatus)(byte)request.Status.Value;
+            query = domainStatus == OAS.Domain.Sales.Enums.OpticalJobStatus.AwaitingMaterials
+                ? query.Where(x => materialQueue.Select(y => y.Id).Contains(x.Id))
+                : query.Where(x => x.Status == domainStatus);
+        }
+        if (request.OpenOnly)
+            query = query.Where(x => x.Status != OAS.Domain.Sales.Enums.OpticalJobStatus.Delivered && x.Status != OAS.Domain.Sales.Enums.OpticalJobStatus.Cancelled);
+
         query = ApplySort(query, request.SortBy, request.SortDirection);
         var total = await query.LongCountAsync(cancellationToken);
         var rows = await query.Skip((page.PageNumber - 1) * page.PageSize).Take(page.PageSize).ToListAsync(cancellationToken);
@@ -117,6 +141,8 @@ public sealed class OpticalJobQueryService(OasDbContext db) : IOpticalJobQuerySe
             .Where(x => jobIds.Contains(x.OpticalJobId) && x.Status != OAS.Domain.Sales.Enums.OpticalRemakeStatus.Completed && x.Status != OAS.Domain.Sales.Enums.OpticalRemakeStatus.Cancelled)
             .Select(x => x.OpticalJobId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
 
+        var waitingMaterialJobs = (await waitingMaterialsIds.Where(x => jobIds.Contains(x)).Distinct().ToListAsync(cancellationToken)).ToHashSet();
+        var waitingStartJobs = (await waitingStartIds.Where(x => jobIds.Contains(x)).Distinct().ToListAsync(cancellationToken)).ToHashSet();
         return new PagedResult<OpticalJobWorkQueueDto>
         {
             Items = rows.Select(x =>
@@ -145,11 +171,15 @@ public sealed class OpticalJobQueryService(OasDbContext db) : IOpticalJobQuerySe
                     x.AssignedTechnicianName,
                     breakageJobs.Contains(x.Id),
                     remakeJobs.Contains(x.Id),
-                    x.CreatedAtUtc);
+                    x.CreatedAtUtc,
+                    waitingMaterialJobs.Contains(x.Id) || x.Status == OAS.Domain.Sales.Enums.OpticalJobStatus.AwaitingMaterials ? "بانتظار مواد" : waitingStartJobs.Contains(x.Id) ? "معالجة لم تبدأ" :
+                        !x.AssignedTechnicianId.HasValue && x.Status is (OAS.Domain.Sales.Enums.OpticalJobStatus.MaterialsAvailable or OAS.Domain.Sales.Enums.OpticalJobStatus.MaterialsIssued) ? "لم يعين فني" : null,
+                    x.RequiredDate.HasValue && x.RequiredDate.Value < today && x.Status is not (OAS.Domain.Sales.Enums.OpticalJobStatus.Delivered or OAS.Domain.Sales.Enums.OpticalJobStatus.Cancelled or OAS.Domain.Sales.Enums.OpticalJobStatus.ReadyForDelivery));
             }).ToArray(),
             PageNumber = page.PageNumber,
             PageSize = page.PageSize,
-            TotalCount = total
+            TotalCount = total,
+            StatusCounts = statusCounts
         };
     }
 
@@ -176,8 +206,10 @@ public sealed class OpticalJobQueryService(OasDbContext db) : IOpticalJobQuerySe
         var lines = await BuildDetailsLinesAsync(id, cancellationToken);
         var timeline = await BuildTimelineAsync(id, cancellationToken);
         var openBreakages = await BuildBreakagesAsync(id, cancellationToken);
-        var openRemakes = await BuildRemakesAsync(id, cancellationToken);
-        var latestQc = await BuildLatestQualityCheckAsync(id, cancellationToken);
+        var treatmentHistory = await BuildRemakesAsync(id, cancellationToken);
+        var openRemakes = treatmentHistory.Where(x => x.Status is not (ContractRemakeStatus.Completed or ContractRemakeStatus.Cancelled)).ToArray();
+        var qcHistory = await BuildQualityChecksAsync(id, cancellationToken);
+        var latestQc = qcHistory.FirstOrDefault();
         var jobEntity = row.Job;
         return new OpticalJobDetailsDto(
             jobEntity.Id,
@@ -208,7 +240,7 @@ public sealed class OpticalJobQueryService(OasDbContext db) : IOpticalJobQuerySe
             timeline,
             openBreakages,
             openRemakes,
-            latestQc);
+            latestQc, treatmentHistory, qcHistory);
     }
 
     private async Task<IReadOnlyList<OpticalJobLineDto>> BuildDetailsLinesAsync(Guid jobId, CancellationToken ct)
@@ -284,9 +316,10 @@ public sealed class OpticalJobQueryService(OasDbContext db) : IOpticalJobQuerySe
     {
         var rows = await db.Set<OpticalJobStatusHistory>().AsNoTracking()
             .Where(x => x.OpticalJobId == jobId).OrderByDescending(x => x.ChangedAtUtc).ToListAsync(ct);
+        var actors = await BuildActorNamesAsync(rows.Select(x => x.ChangedBy), ct);
         return rows.Select(x => new OpticalJobTimelineItemDto(
             x.FromStatus.HasValue ? (ContractJobStatus?)(byte)x.FromStatus.Value : null,
-            (ContractJobStatus)(byte)x.ToStatus, x.Reason, x.ChangedBy, x.ChangedAtUtc, x.CorrelationId)).ToArray();
+            (ContractJobStatus)(byte)x.ToStatus, x.Reason, x.ChangedBy, x.ChangedAtUtc, x.CorrelationId, actors.GetValueOrDefault(x.ChangedBy), x.TechnicianId, x.TechnicianName)).ToArray();
     }
 
     private async Task<IReadOnlyList<OpticalJobBreakageDto>> BuildBreakagesAsync(Guid jobId, CancellationToken ct)
@@ -303,25 +336,58 @@ public sealed class OpticalJobQueryService(OasDbContext db) : IOpticalJobQuerySe
     private async Task<IReadOnlyList<OpticalJobRemakeDto>> BuildRemakesAsync(Guid jobId, CancellationToken ct)
     {
         var rows = await db.Set<OpticalJobRemake>().AsNoTracking()
-            .Where(x => x.OpticalJobId == jobId && x.Status != OAS.Domain.Sales.Enums.OpticalRemakeStatus.Completed && x.Status != OAS.Domain.Sales.Enums.OpticalRemakeStatus.Cancelled)
-            .OrderByDescending(x => x.CreatedAtUtc).ToListAsync(ct);
-        return rows.Select(x => new OpticalJobRemakeDto(x.Id, x.OpticalJobId, x.SourceQualityCheckId, x.SourceBreakageId,
-            x.OpticalJobLineId, x.ProductVariantId, x.Quantity, (ContractRemakeStatus)(byte)x.Status, x.Reason,
-            x.ReplacementPurchaseRequestLineId, x.StartedAtUtc, x.CompletedAtUtc, Convert.ToBase64String(x.RowVersion))).ToArray();
+            .Where(x => x.OpticalJobId == jobId).OrderByDescending(x => x.CreatedAtUtc).ToListAsync(ct);
+        var warehouseIds = rows.Where(x => x.ReplacementWarehouseId.HasValue).Select(x => x.ReplacementWarehouseId!.Value).Distinct().ToArray();
+        var warehouses = await db.Set<Warehouse>().AsNoTracking().Where(x => warehouseIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
+        var demandIds = rows.Where(x => x.ReplacementPurchaseRequestLineId.HasValue).Select(x => x.ReplacementPurchaseRequestLineId!.Value).ToArray();
+        var demands = await (from l in db.Set<OAS.Domain.Purchasing.Entities.PurchaseRequestLine>().AsNoTracking()
+                             join p in db.Set<OAS.Domain.Purchasing.Entities.PurchaseRequest>().AsNoTracking() on l.PurchaseRequestId equals p.Id
+                             where demandIds.Contains(l.Id)
+                             select new { LineId = l.Id, p.Id, p.RequestCode }).ToDictionaryAsync(x => x.LineId, ct);
+        var breakageIds = rows.Where(x => x.SourceBreakageId.HasValue).Select(x => x.SourceBreakageId!.Value).ToArray();
+        var issuedBreakages = (await db.Set<OpticalJobBreakage>().AsNoTracking().Where(x => breakageIds.Contains(x.Id) && x.InventoryTransactionId.HasValue).Select(x => x.Id).ToListAsync(ct)).ToHashSet();
+        return rows.Select(x => {
+            var demand = x.ReplacementPurchaseRequestLineId.HasValue ? demands.GetValueOrDefault(x.ReplacementPurchaseRequestLineId.Value) : null;
+            return new OpticalJobRemakeDto(x.Id, x.OpticalJobId, x.SourceQualityCheckId, x.SourceBreakageId,
+                x.OpticalJobLineId, x.ProductVariantId, x.Quantity, (ContractRemakeStatus)(byte)x.Status, x.Reason,
+                x.ReplacementPurchaseRequestLineId, x.StartedAtUtc, x.CompletedAtUtc, Convert.ToBase64String(x.RowVersion),
+                x.IsRework, x.ReplacementWarehouseId, x.ReplacementWarehouseId.HasValue ? warehouses.GetValueOrDefault(x.ReplacementWarehouseId.Value) : null,
+                demand?.RequestCode, demand?.Id, !x.IsRework && x.ProductVariantId.HasValue && (x.StartedAtUtc.HasValue || (x.SourceBreakageId.HasValue && issuedBreakages.Contains(x.SourceBreakageId.Value))));
+        }).ToArray();
     }
 
-    private async Task<OpticalQualityCheckDto?> BuildLatestQualityCheckAsync(Guid jobId, CancellationToken ct)
+    private async Task<IReadOnlyList<OpticalQualityCheckDto>> BuildQualityChecksAsync(Guid jobId, CancellationToken ct)
     {
-        var check = await db.Set<OpticalQualityCheck>().AsNoTracking().Where(x => x.OpticalJobId == jobId)
-            .OrderByDescending(x => x.AttemptNumber).FirstOrDefaultAsync(ct);
-        if (check is null) return null;
-        var items = await db.Set<OpticalQualityCheckItem>().AsNoTracking().Where(x => x.QualityCheckId == check.Id)
+        var checks = await db.Set<OpticalQualityCheck>().AsNoTracking().Where(x => x.OpticalJobId == jobId)
+            .OrderByDescending(x => x.AttemptNumber).ToListAsync(ct);
+        var ids = checks.Select(x => x.Id).ToArray();
+        var items = await db.Set<OpticalQualityCheckItem>().AsNoTracking().Where(x => ids.Contains(x.QualityCheckId))
             .OrderBy(x => x.Sequence).ToListAsync(ct);
-        return new OpticalQualityCheckDto(check.Id, check.OpticalJobId, check.AttemptNumber, (ContractQcResult)(byte)check.Result,
+        var grouped = items.ToLookup(x => x.QualityCheckId);
+        var actors = await BuildActorNamesAsync(checks.Where(x => x.CheckedBy.HasValue).Select(x => x.CheckedBy!.Value), ct);
+        return checks.Select(check => new OpticalQualityCheckDto(check.Id, check.OpticalJobId, check.AttemptNumber, (ContractQcResult)(byte)check.Result,
             check.FailureAction.HasValue ? (ContractQcAction?)(byte)check.FailureAction.Value : null, check.GeneralNotes,
             check.CheckedBy, check.CheckedAtUtc, Convert.ToBase64String(check.RowVersion),
-            items.Select(x => new OpticalQualityCheckItemDto(x.Id, x.CheckCode, x.CheckName, (ContractQcItemResult)(byte)x.Result,
-                x.Notes, x.Sequence, Convert.ToBase64String(x.RowVersion))).ToArray());
+            grouped[check.Id].Select(x => new OpticalQualityCheckItemDto(x.Id, x.CheckCode, x.CheckName, (ContractQcItemResult)(byte)x.Result,
+                x.Notes, x.Sequence, Convert.ToBase64String(x.RowVersion))).ToArray(),
+            check.CheckedBy.HasValue ? actors.GetValueOrDefault(check.CheckedBy.Value) : null)).ToArray();
+    }
+
+    private async Task<Dictionary<Guid, string>> BuildActorNamesAsync(IEnumerable<Guid> actorIds, CancellationToken ct)
+    {
+        var ids = actorIds.Where(x => x != Guid.Empty).Distinct().ToArray();
+        if (ids.Length == 0) return new();
+        var users = await db.Set<UserAccount>().AsNoTracking().Where(x => ids.Contains(x.Id))
+            .Select(x => new { x.Id, x.FirstName, x.LastName, x.UserName }).ToListAsync(ct);
+        var result = users.ToDictionary(x => x.Id, x => string.IsNullOrWhiteSpace(x.FirstName + x.LastName) ? x.UserName : (x.FirstName + " " + x.LastName).Trim());
+        var employees = await db.Set<Employee>().AsNoTracking().Where(x => x.UserAccountId.HasValue && ids.Contains(x.UserAccountId.Value))
+            .Select(x => new { x.UserAccountId, x.FirstName, x.LastName }).ToListAsync(ct);
+        foreach (var employee in employees)
+        {
+            var name = (employee.FirstName + " " + employee.LastName).Trim();
+            if (!string.IsNullOrWhiteSpace(name)) result[employee.UserAccountId!.Value] = name;
+        }
+        return result;
     }
 
     private static IQueryable<JobRow> ApplySort(IQueryable<JobRow> query, string? sortBy, SortDirection direction)

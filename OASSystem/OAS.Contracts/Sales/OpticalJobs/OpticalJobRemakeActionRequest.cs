@@ -3,4 +3,5 @@ namespace OAS.Contracts.Sales.OpticalJobs;
 public sealed record OpticalJobRemakeActionRequest(
     string RowVersion,
     string RemakeRowVersion,
-    Guid? WarehouseId = null);
+    Guid? WarehouseId = null,
+    bool ChangeWarehouseOnly = false);
