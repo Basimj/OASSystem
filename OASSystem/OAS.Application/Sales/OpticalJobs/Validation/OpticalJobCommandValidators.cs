@@ -37,8 +37,9 @@ public sealed class CompleteOpticalQualityControlCommandValidator : AbstractVali
         RuleFor(x => x.Id).NotEmpty(); RuleFor(x => x.QualityCheckId).NotEmpty(); RuleFor(x => x.Request.RowVersion).NotEmpty(); RuleFor(x => x.Request.QualityCheckRowVersion).NotEmpty(); RuleFor(x => x.Request.Items).NotEmpty();
         RuleForEach(x => x.Request.Items).ChildRules(i => { i.RuleFor(x => x.CheckCode).NotEmpty().MaximumLength(50); i.RuleFor(x => x.Result).IsInEnum(); i.RuleFor(x => x.Notes).MaximumLength(1000); });
         RuleFor(x => x.Request).Must(r => r.Items.All(i => i.Result != OpticalQualityCheckItemResult.NotChecked)).WithErrorCode("qc_incomplete");
-        RuleFor(x => x.Request).Must(r => !r.Items.Any(i => i.Result == OpticalQualityCheckItemResult.Fail) || (r.FailureAction.HasValue && !string.IsNullOrWhiteSpace(r.Reason))).WithErrorCode("qc_failure_action_required");
-        RuleFor(x => x.Request).Must(r => !r.Items.Any(i => i.Result == OpticalQualityCheckItemResult.Fail) || r.RemakeLineId.HasValue).WithErrorCode("qc_remake_line_required");
+        RuleFor(x => x.Request).Must(r => !r.Items.Any(i => i.Result == OpticalQualityCheckItemResult.Fail) || r.AcceptWithRemarks || r.Treatments is { Count: > 0 } || (r.FailureAction.HasValue && !string.IsNullOrWhiteSpace(r.Reason))).WithErrorCode("qc_failure_action_required");
+        RuleFor(x => x.Request).Must(r => !r.Items.Any(i => i.Result == OpticalQualityCheckItemResult.Fail) || r.AcceptWithRemarks || r.Treatments is { Count: > 0 } || r.RemakeLineId.HasValue).WithErrorCode("qc_remake_line_required");
+        RuleFor(x => x.Request.AcceptanceReason).NotEmpty().MaximumLength(1000).When(x => x.Request.AcceptWithRemarks);
     }
 }
 public sealed class RecordOpticalJobBreakageCommandValidator : AbstractValidator<RecordOpticalJobBreakageCommand>
@@ -60,7 +61,7 @@ public sealed class SendOpticalJobToQualityControlCommandValidator : AbstractVal
 public sealed class PassOpticalJobQualityControlCommandValidator : AbstractValidator<PassOpticalJobQualityControlCommand>
 { public PassOpticalJobQualityControlCommandValidator() { RuleFor(x => x.Id).NotEmpty(); RuleFor(x => x.Request.RowVersion).NotEmpty(); } }
 public sealed class StartOpticalJobRemakeCommandValidator : AbstractValidator<StartOpticalJobRemakeCommand>
-{ public StartOpticalJobRemakeCommandValidator() { RuleFor(x => x.Id).NotEmpty(); RuleFor(x => x.RemakeId).NotEmpty(); RuleFor(x => x.Request.RowVersion).NotEmpty(); RuleFor(x => x.Request.RemakeRowVersion).NotEmpty(); } }
+{ public StartOpticalJobRemakeCommandValidator() { RuleFor(x => x.Id).NotEmpty(); RuleFor(x => x.RemakeId).NotEmpty(); RuleFor(x => x.Request.RowVersion).NotEmpty(); RuleFor(x => x.Request.RemakeRowVersion).NotEmpty(); RuleFor(x => x.Request.CancellationReason).MaximumLength(500); RuleFor(x => x.Request).Must(r => !r.ChangeWarehouseOnly || string.IsNullOrWhiteSpace(r.CancellationReason)); } }
 public sealed class SendOpticalJobRemakeToQcCommandValidator : AbstractValidator<SendOpticalJobRemakeToQcCommand>
 { public SendOpticalJobRemakeToQcCommandValidator() { RuleFor(x => x.Id).NotEmpty(); RuleFor(x => x.RemakeId).NotEmpty(); RuleFor(x => x.Request.RowVersion).NotEmpty(); RuleFor(x => x.Request.RemakeRowVersion).NotEmpty(); } }
 public sealed class DeliverOpticalJobCommandValidator : AbstractValidator<DeliverOpticalJobCommand>

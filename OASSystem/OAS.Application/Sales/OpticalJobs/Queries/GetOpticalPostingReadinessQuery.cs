@@ -4,6 +4,9 @@ using OAS.Application.Abstractions.Persistence;
 using OAS.Application.Accounting.Abstractions;
 using OAS.Application.Inventory.Repositories;
 using OAS.Application.Sales.Authorization;
+using OAS.Application.Sales.Abstractions;
+using OAS.Application.Abstractions.Persistence.Specifications;
+using OAS.Domain.Accounting.Entities;
 using OAS.Contracts.Sales.OpticalJobs;
 using OAS.Domain.Entities.Inventory;
 using OAS.Domain.Sales.Entities;
@@ -17,7 +20,7 @@ public sealed record GetOpticalBreakagePostingReadinessQuery(Guid JobId, Guid Li
     public IReadOnlyCollection<string> RequiredPermissions { get; } = [SalesPermissions.OpticalJobs.RecordBreakage];
 }
 
-public sealed record GetOpticalRemakePostingReadinessQuery(Guid JobId, Guid RemakeId, Guid? WarehouseId, bool ChangeWarehouseOnly = false)
+public sealed record GetOpticalRemakePostingReadinessQuery(Guid JobId, Guid RemakeId, Guid? WarehouseId, bool ChangeWarehouseOnly = false, bool CancelTreatment = false)
     : IQuery<OpticalPostingReadinessDto>, IAuthorizedRequest
 {
     public IReadOnlyCollection<string> RequiredPermissions { get; } = [SalesPermissions.OpticalJobs.Remake];
@@ -31,7 +34,9 @@ public sealed class GetOpticalPostingReadinessQueryHandler(
     IReadRepository<Warehouse, Guid> warehouses,
     IInventoryBalanceRepository balances,
     IProfileAccountingPostingService posting,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    IOpticalJobInventoryPort inventory,
+    IReadRepository<FiscalPeriod, Guid> periods)
     : IRequestHandler<GetOpticalBreakagePostingReadinessQuery, OpticalPostingReadinessDto>,
       IRequestHandler<GetOpticalRemakePostingReadinessQuery, OpticalPostingReadinessDto>
 {
@@ -49,7 +54,10 @@ public sealed class GetOpticalPostingReadinessQueryHandler(
         if (request.Quantity <= 0m || request.Quantity > line.Quantity)
             return Block("optical_breakage_quantity_invalid", "كمية الكسر غير صالحة.");
         if (!request.RequiresReplacement) return Ready();
-        return await CheckIssueAsync(request.WarehouseId, variantId, request.Quantity, ct);
+        if (request.WarehouseId is not Guid warehouseId || warehouseId == Guid.Empty)
+            return Block("optical_remake_warehouse_required", "اختر مخزن البديل.");
+        var warehouse = await warehouses.GetByIdAsync(warehouseId, ct);
+        return warehouse is { IsActive: true, AllowsSalesAllocation: true } ? Ready() : Block("optical_job_warehouse_invalid", "اختر مخزنًا فعالًا ومخصصًا للبيع.");
     }
 
     public async Task<OpticalPostingReadinessDto> Handle(GetOpticalRemakePostingReadinessQuery request, CancellationToken ct)
@@ -60,6 +68,11 @@ public sealed class GetOpticalPostingReadinessQueryHandler(
         var remake = await remakes.GetByIdAsync(request.RemakeId, ct);
         if (remake is null || remake.OpticalJobId != job.Id)
             return Block("optical_remake_job_mismatch", "إعادة التصنيع لا تخص أمر المعمل.");
+        if (request.CancelTreatment)
+            return job.Status == OpticalJobStatus.InProduction && !remake.StartedAtUtc.HasValue &&
+                remake.Status is (OpticalRemakeStatus.Open or OpticalRemakeStatus.Ready or OpticalRemakeStatus.AwaitingMaterials) &&
+                !remake.SourceQualityCheckId.HasValue && !remake.SourceBreakageId.HasValue
+                ? Ready() : Block("optical_treatment_cancel_locked", "لا يمكن إلغاء هذه المعالجة دون معالجة آثارها أو نتيجة الجودة.");
         if (request.ChangeWarehouseOnly)
         {
             if (remake.Status != OpticalRemakeStatus.AwaitingMaterials || remake.StartedAtUtc.HasValue || remake.IsRework || remake.ProductVariantId is not Guid replacementVariant)
@@ -78,7 +91,7 @@ public sealed class GetOpticalPostingReadinessQueryHandler(
             if (targetWarehouse is null || !targetWarehouse.IsActive || !targetWarehouse.AllowsSalesAllocation)
                 return Block("optical_job_warehouse_invalid", "اختر مخزنًا فعالًا ومخصصًا للبيع.");
             var targetBalance = await balances.GetByWarehouseAndVariantAsync(target, replacementVariant, ct);
-            return targetBalance is not null && targetBalance.AvailableQuantity >= remake.Quantity
+            return targetBalance is not null && targetBalance.AvailableQuantity + await inventory.GetReservedReplacementAsync(remake.Id, target, replacementVariant, ct) >= remake.Quantity
                 ? Ready() : Block("optical_remake_materials_unavailable", "الكمية المتاحة في المخزن المختار غير كافية.");
         }
         if (job.Status == OpticalJobStatus.QCPassed && remake.Status is (OpticalRemakeStatus.InProduction or OpticalRemakeStatus.AwaitingQC) ||
@@ -95,12 +108,10 @@ public sealed class GetOpticalPostingReadinessQueryHandler(
                 return Block("optical_remake_breakage_mismatch", "بيانات الكسر لا تطابق إعادة التصنيع.");
             if (source.InventoryTransactionId.HasValue) return Ready();
         }
-        if (remake.Status == OpticalRemakeStatus.AwaitingMaterials && remake.ReplacementPurchaseRequestLineId.HasValue)
-            return Block("optical_remake_materials_unavailable", "بانتظار استلام طلب شراء البديل المرتبط. حدّث الأمر بعد الاستلام.");
-        return await CheckIssueAsync(remake.ReplacementWarehouseId ?? request.WarehouseId, variantId, remake.Quantity, ct);
+        return await CheckIssueAsync(remake.ReplacementWarehouseId ?? request.WarehouseId, variantId, remake.Quantity, ct, remake.Id);
     }
 
-    private async Task<OpticalPostingReadinessDto> CheckIssueAsync(Guid? warehouseId, Guid variantId, decimal quantity, CancellationToken ct)
+    private async Task<OpticalPostingReadinessDto> CheckIssueAsync(Guid? warehouseId, Guid variantId, decimal quantity, CancellationToken ct, Guid? remakeId = null)
     {
         if (warehouseId is not Guid id || id == Guid.Empty)
             return Block("optical_remake_warehouse_required", "اختر مخزن البديل قبل المتابعة.");
@@ -109,9 +120,14 @@ public sealed class GetOpticalPostingReadinessQueryHandler(
             return Block("optical_job_warehouse_invalid", "اختر مخزنًا فعالًا ومخصصًا للبيع لصرف البديل.");
         var balance = await balances.GetByWarehouseAndVariantAsync(id, variantId, ct);
         // Insufficient stock creates a purchase request, not a journal. Zero-cost issues do not post a journal either.
-        if (balance is null || balance.AvailableQuantity < quantity || balance.AverageUnitCost == 0m)
-            return Ready();
-        var issue = await posting.CheckOpticalPostingAsync(DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime), ct);
+        var reserved = remakeId.HasValue ? await inventory.GetReservedReplacementAsync(remakeId.Value, id, variantId, ct) : 0m;
+        if (balance is null || balance.AvailableQuantity + reserved < quantity) return Ready();
+        var date = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
+        var matches = await periods.ListAsync(new Specification<FiscalPeriod>().Where(x => x.StartDate <= date && x.EndDate >= date), ct);
+        if (matches.Count != 1 || !matches[0].CanPostAccounting() || matches[0].InventoryLocked)
+            return Block("optical_inventory_period_locked", "لا توجد فترة مالية ومخزنية مفتوحة لصرف مواد المعمل.");
+        if (balance.AverageUnitCost == 0m) return Ready();
+        var issue = await posting.CheckOpticalPostingAsync(date, ct);
         return issue is null ? Ready() : Block(issue.Value.Code, issue.Value.Message);
     }
 }

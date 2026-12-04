@@ -22,6 +22,8 @@ public sealed class OpticalJobsClientService(OasApiClient api) : IOpticalJobsCli
     public Task<OpticalJobDetailsDto?> GetDetailsAsync(Guid id, CancellationToken ct = default) => api.GetAsync<OpticalJobDetailsDto>($"api/optical/jobs/{id:D}", ct);
     public Task<ApiCallResult<OpticalJobDetailsDto>> AssignAsync(Guid id, AssignOpticalJobRequest r, CancellationToken ct = default) => Post($"{id:D}/assign", r, ct);
     public Task<ApiCallResult<OpticalJobDetailsDto>> IssueMaterialsAsync(Guid id, IssueOpticalJobMaterialsRequest r, CancellationToken ct = default) => Post($"{id:D}/materials/issue", r, ct);
+    public Task<ApiCallResult<OpticalPostingReadinessDto>> CheckStartPostingAsync(Guid id, CancellationToken ct = default)
+        => api.GetResultAsync<OpticalPostingReadinessDto>($"api/optical/jobs/{id:D}/start/posting-readiness", ct);
     public Task<ApiCallResult<OpticalJobDetailsDto>> StartAsync(Guid id, OpticalJobActionRequest r, CancellationToken ct = default) => Post($"{id:D}/start", r, ct);
     public Task<ApiCallResult<OpticalJobDetailsDto>> SendToQualityControlAsync(Guid id, OpticalJobActionRequest r, CancellationToken ct = default) => Post($"{id:D}/send-to-quality-control", r, ct);
     public Task<ApiCallResult<OpticalJobDetailsDto>> CompleteQualityControlAsync(Guid id, Guid qcId, CompleteOpticalQualityCheckRequest r, CancellationToken ct = default) => Post($"{id:D}/qc/{qcId:D}/complete", r, ct);
@@ -33,9 +35,9 @@ public sealed class OpticalJobsClientService(OasApiClient api) : IOpticalJobsCli
         if (request.WarehouseId is Guid warehouseId) query += $"&warehouseId={warehouseId:D}";
         return api.GetResultAsync<OpticalPostingReadinessDto>($"api/optical/jobs/{id:D}/breakages/posting-readiness?{query}", ct);
     }
-    public Task<ApiCallResult<OpticalPostingReadinessDto>> CheckRemakePostingAsync(Guid id, Guid remakeId, Guid? warehouseId, CancellationToken ct = default, bool changeWarehouseOnly = false)
+    public Task<ApiCallResult<OpticalPostingReadinessDto>> CheckRemakePostingAsync(Guid id, Guid remakeId, Guid? warehouseId, CancellationToken ct = default, bool changeWarehouseOnly = false, bool cancelTreatment = false)
     {
-        var query = $"?changeWarehouseOnly={changeWarehouseOnly.ToString().ToLowerInvariant()}";
+        var query = $"?changeWarehouseOnly={changeWarehouseOnly.ToString().ToLowerInvariant()}&cancelTreatment={cancelTreatment.ToString().ToLowerInvariant()}";
         if (warehouseId.HasValue) query += $"&warehouseId={warehouseId.Value:D}";
         return api.GetResultAsync<OpticalPostingReadinessDto>($"api/optical/jobs/{id:D}/remakes/{remakeId:D}/posting-readiness{query}", ct);
     }

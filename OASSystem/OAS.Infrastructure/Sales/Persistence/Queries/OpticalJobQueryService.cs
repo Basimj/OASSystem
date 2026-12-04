@@ -95,7 +95,7 @@ public sealed class OpticalJobQueryService(OasDbContext db) : IOpticalJobQuerySe
         if (request.HasRemake.HasValue)
         {
             var openRemakeJobIds = db.Set<OpticalJobRemake>().AsNoTracking()
-                .Where(x => x.Status != OAS.Domain.Sales.Enums.OpticalRemakeStatus.Completed && x.Status != OAS.Domain.Sales.Enums.OpticalRemakeStatus.Cancelled)
+                .Where(x => x.Status != OAS.Domain.Sales.Enums.OpticalRemakeStatus.Completed && x.Status != OAS.Domain.Sales.Enums.OpticalRemakeStatus.Cancelled && x.Status != OAS.Domain.Sales.Enums.OpticalRemakeStatus.FailedQC)
                 .Select(x => x.OpticalJobId);
             query = request.HasRemake.Value ? query.Where(x => openRemakeJobIds.Contains(x.Id)) : query.Where(x => !openRemakeJobIds.Contains(x.Id));
         }
@@ -138,7 +138,7 @@ public sealed class OpticalJobQueryService(OasDbContext db) : IOpticalJobQuerySe
             .Where(x => jobIds.Contains(x.OpticalJobId) && x.Status != OAS.Domain.Sales.Enums.OpticalBreakageStatus.Closed && x.Status != OAS.Domain.Sales.Enums.OpticalBreakageStatus.Cancelled)
             .Select(x => x.OpticalJobId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
         var remakeJobs = (await db.Set<OpticalJobRemake>().AsNoTracking()
-            .Where(x => jobIds.Contains(x.OpticalJobId) && x.Status != OAS.Domain.Sales.Enums.OpticalRemakeStatus.Completed && x.Status != OAS.Domain.Sales.Enums.OpticalRemakeStatus.Cancelled)
+            .Where(x => jobIds.Contains(x.OpticalJobId) && x.Status != OAS.Domain.Sales.Enums.OpticalRemakeStatus.Completed && x.Status != OAS.Domain.Sales.Enums.OpticalRemakeStatus.Cancelled && x.Status != OAS.Domain.Sales.Enums.OpticalRemakeStatus.FailedQC)
             .Select(x => x.OpticalJobId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
 
         var waitingMaterialJobs = (await waitingMaterialsIds.Where(x => jobIds.Contains(x)).Distinct().ToListAsync(cancellationToken)).ToHashSet();
@@ -207,7 +207,7 @@ public sealed class OpticalJobQueryService(OasDbContext db) : IOpticalJobQuerySe
         var timeline = await BuildTimelineAsync(id, cancellationToken);
         var openBreakages = await BuildBreakagesAsync(id, cancellationToken);
         var treatmentHistory = await BuildRemakesAsync(id, cancellationToken);
-        var openRemakes = treatmentHistory.Where(x => x.Status is not (ContractRemakeStatus.Completed or ContractRemakeStatus.Cancelled)).ToArray();
+        var openRemakes = treatmentHistory.Where(x => x.Status is not (ContractRemakeStatus.Completed or ContractRemakeStatus.Cancelled or ContractRemakeStatus.FailedQC)).ToArray();
         var qcHistory = await BuildQualityChecksAsync(id, cancellationToken);
         var latestQc = qcHistory.FirstOrDefault();
         var jobEntity = row.Job;
@@ -345,14 +345,32 @@ public sealed class OpticalJobQueryService(OasDbContext db) : IOpticalJobQuerySe
                              where demandIds.Contains(l.Id)
                              select new { LineId = l.Id, p.Id, p.RequestCode }).ToDictionaryAsync(x => x.LineId, ct);
         var breakageIds = rows.Where(x => x.SourceBreakageId.HasValue).Select(x => x.SourceBreakageId!.Value).ToArray();
-        var issuedBreakages = (await db.Set<OpticalJobBreakage>().AsNoTracking().Where(x => breakageIds.Contains(x.Id) && x.InventoryTransactionId.HasValue).Select(x => x.Id).ToListAsync(ct)).ToHashSet();
+        var issuedBreakages = await db.Set<OpticalJobBreakage>().AsNoTracking()
+            .Where(x => breakageIds.Contains(x.Id) && x.InventoryTransactionId.HasValue).ToDictionaryAsync(x => x.Id, ct);
+        var remakeIds = rows.Select(x => x.Id).ToArray();
+        var legacyTxIds = issuedBreakages.Values.Select(x => x.InventoryTransactionId!.Value).Distinct().ToArray();
+        var txs = await db.Set<InventoryTransaction>().AsNoTracking()
+            .Where(t => t.Status == OAS.Domain.Enums.Inventory.InventoryTransactionStatus.Posted &&
+                (legacyTxIds.Contains(t.Id) || (t.ReferenceType == "OpticalJobMaterialIssue" && t.ReferenceId.HasValue && remakeIds.Contains(t.ReferenceId.Value))))
+            .ToListAsync(ct);
+        var txIds = txs.Select(t => t.Id).ToArray();
+        var txCosts = await db.Set<InventoryTransactionLine>().AsNoTracking().Where(l => txIds.Contains(l.TransactionId))
+            .GroupBy(l => l.TransactionId).Select(g => new { Id = g.Key, Cost = g.Sum(l => l.TotalCost) }).ToDictionaryAsync(x => x.Id, x => x.Cost, ct);
+        var journals = await db.Set<JournalEntry>().AsNoTracking().Where(j => j.SourceModule == "Optical" && j.SourceDocumentId.HasValue &&
+            ((j.SourceDocumentType == "OpticalRemake" && remakeIds.Contains(j.SourceDocumentId.Value)) ||
+             (j.SourceDocumentType == "OpticalBreakage" && breakageIds.Contains(j.SourceDocumentId.Value)))).ToListAsync(ct);
         return rows.Select(x => {
             var demand = x.ReplacementPurchaseRequestLineId.HasValue ? demands.GetValueOrDefault(x.ReplacementPurchaseRequestLineId.Value) : null;
+            var source = x.SourceBreakageId.HasValue ? issuedBreakages.GetValueOrDefault(x.SourceBreakageId.Value) : null;
+            var tx = source?.InventoryTransactionId is Guid oldTx ? txs.FirstOrDefault(t => t.Id == oldTx) : txs.FirstOrDefault(t => t.ReferenceType == "OpticalJobMaterialIssue" && t.ReferenceId == x.Id);
+            var journal = source?.JournalEntryId is Guid oldJournal ? journals.FirstOrDefault(j => j.Id == oldJournal) : journals.FirstOrDefault(j => j.SourceDocumentType == "OpticalRemake" && j.SourceDocumentId == x.Id);
             return new OpticalJobRemakeDto(x.Id, x.OpticalJobId, x.SourceQualityCheckId, x.SourceBreakageId,
                 x.OpticalJobLineId, x.ProductVariantId, x.Quantity, (ContractRemakeStatus)(byte)x.Status, x.Reason,
                 x.ReplacementPurchaseRequestLineId, x.StartedAtUtc, x.CompletedAtUtc, Convert.ToBase64String(x.RowVersion),
                 x.IsRework, x.ReplacementWarehouseId, x.ReplacementWarehouseId.HasValue ? warehouses.GetValueOrDefault(x.ReplacementWarehouseId.Value) : null,
-                demand?.RequestCode, demand?.Id, !x.IsRework && x.ProductVariantId.HasValue && (x.StartedAtUtc.HasValue || (x.SourceBreakageId.HasValue && issuedBreakages.Contains(x.SourceBreakageId.Value))));
+                demand?.RequestCode, demand?.Id, tx is not null || source is not null || (!x.IsRework && x.ProductVariantId.HasValue && x.StartedAtUtc.HasValue),
+                tx is not null && txCosts.TryGetValue(tx.Id, out var cost) ? cost : x.IsRework ? 0m : (decimal?)null,
+                tx?.Id, tx?.TransactionNumber, journal?.Id, journal?.JournalNumber, x.ResultQualityCheckId);
         }).ToArray();
     }
 

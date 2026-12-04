@@ -16,6 +16,8 @@ public sealed class OpticalJobRemakeConfiguration : IEntityTypeConfiguration<Opt
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.OpticalJobId).IsRequired();
         builder.Property(x => x.SourceQualityCheckId);
+        builder.Property(x => x.ResultQualityCheckId);
+        builder.HasOne<OpticalQualityCheck>().WithMany().HasForeignKey(x => x.ResultQualityCheckId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_OpticalJobRemakes_ResultQualityCheck");
         builder.Property(x => x.SourceBreakageId);
         builder.Property(x => x.OpticalJobLineId).IsRequired();
         builder.Property(x => x.ProductVariantId);

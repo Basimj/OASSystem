@@ -29,6 +29,8 @@ else
     private RenderFragment SettlementContent => @<div>
         @if (_loadedOrderId == OrderId)
         {
+            @if (!string.IsNullOrWhiteSpace(_qualityAcceptanceNote))
+            { <div class="alert alert-warning" role="status"><strong>اعتماد الجودة بتحفظ:</strong> @_qualityAcceptanceNote</div> }
             <UiDeliverySettlementSurface Model="@_model" IsBusy="@(_busy || !_readyForDelivery)" ErrorText="@_loadError" SuccessText="@_successText"
                 SearchCurrenciesAsync="SearchCurrenciesAsync" SearchCashAccountsAsync="SearchCashAccountsAsync"
                 SearchBankAccountsAsync="SearchBankAccountsAsync" SearchSettlementAccountsAsync="SearchSettlementAccountsAsync"

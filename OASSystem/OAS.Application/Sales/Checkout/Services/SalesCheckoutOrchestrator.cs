@@ -14,6 +14,7 @@ using OAS.Domain.Accounting.Entities;
 using OAS.Domain.Exceptions;
 using OAS.Domain.Sales.Entities;
 using OAS.Domain.Sales.Enums;
+using OAS.Domain.Features.Employees.Entities;
 using ContractPaymentPlan = OAS.Contracts.Sales.Enums.SalesPaymentPlan;
 using ContractOrderStatus = OAS.Contracts.Sales.Enums.CustomerOrderStatus;
 using ContractLineType = OAS.Contracts.Sales.Enums.SalesLineType;
@@ -39,7 +40,10 @@ public sealed class SalesCheckoutOrchestrator(
     IPermissionChecker permissions,
     SalesDtoAssembler assembler,
     IUnitOfWork unitOfWork,
-    TimeProvider timeProvider) : ISalesCheckoutOrchestrator
+    TimeProvider timeProvider,
+    IRepository<OpticalJobStatusHistory, Guid> labHistory,
+    IReadRepository<Employee, Guid> employees,
+    ICurrentUser currentUser) : ISalesCheckoutOrchestrator
 {
     private const decimal MoneyTolerance = 0.0001m;
 
@@ -140,7 +144,9 @@ public sealed class SalesCheckoutOrchestrator(
         if (invoice.Status != SalesInvoiceStatus.Posted)
             throw new ConflictException("sales_checkout_invoice_not_posted", "تعذر ترحيل فاتورة المبيعات لإكمال عملية البيع.");
 
-        hasShortage = invoice.Lines.Any(x => x.IsActive && x.RequiresInventory && !x.TotalCostSnapshot.HasValue);
+        // Missing cost snapshots on production lines are intentional until the lab starts.
+        hasShortage = order.Status is CustomerOrderStatus.AwaitingStock or CustomerOrderStatus.PartiallyAvailable ||
+            invoice.Lines.Any(x => x.IsActive && x.RequiresInventory && !x.RequiresProduction && !x.TotalCostSnapshot.HasValue);
         await settlement.ApplyAdvancesToInvoiceAsync(order, invoice, cancellationToken);
 
         SalesPaymentCollectionResult? receiptCollection = null;
@@ -219,8 +225,14 @@ public sealed class SalesCheckoutOrchestrator(
             {
                 if (job.Status != OpticalJobStatus.ReadyForDelivery)
                     throw new ConflictException("sales_delivery_optical_job_not_ready", "أمر المعمل ليس جاهزًا للتسليم.");
-                job.MarkDelivered(timeProvider.GetUtcNow());
+                var deliveredAt = timeProvider.GetUtcNow();
+                var from = job.Status;
+                job.MarkDelivered(deliveredAt);
                 opticalJobs.Update(job);
+                var technician = job.AssignedTechnicianId is Guid tech ? await employees.GetByIdAsync(tech, cancellationToken) : null;
+                var actor = Guid.TryParse(currentUser.UserId, out var actorId) && actorId != Guid.Empty ? actorId : new Guid("00000000-0000-0000-0000-000000000001");
+                await labHistory.AddAsync(OpticalJobStatusHistory.Create(Guid.NewGuid(), job.Id, from, job.Status,
+                    "تم تسليم الطلب من طلبات العملاء.", actor, deliveredAt, null, job.AssignedTechnicianId, technician?.DisplayName), cancellationToken);
             }
         }
 

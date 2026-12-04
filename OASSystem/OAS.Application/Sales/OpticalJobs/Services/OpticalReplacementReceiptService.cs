@@ -8,15 +8,13 @@ namespace OAS.Application.Sales.OpticalJobs.Services;
 
 /// <summary>
 /// Resumes optical remakes when a supplier receipt supplies their replacement material.
-/// The extra replacement unit is consumed exactly once here (using the breakage id as
-/// the inventory/accounting idempotency source); the original sale item is never issued again.
+/// Reserve delivered materials; issue and accounting belong to StartRemakeAsync.
 /// </summary>
 public sealed class OpticalReplacementReceiptService(
     IRepository<OpticalJobRemake, Guid> remakes,
     IRepository<OpticalJobBreakage, Guid> breakages,
     IReadRepository<OpticalJob, Guid> jobs,
     IOpticalJobInventoryPort inventory,
-    IOpticalJobAccountingPort accounting,
     TimeProvider timeProvider) : IOpticalReplacementReceiptService
 {
     public async Task ReconcileAsync(Guid warehouseId, IReadOnlyCollection<Guid> purchaseRequestLineIds,
@@ -41,27 +39,18 @@ public sealed class OpticalReplacementReceiptService(
             {
                 var breakage = await breakages.GetForUpdateAsync(remake.SourceBreakageId.Value, cancellationToken);
                 if (breakage is null || breakage.Status is OpticalBreakageStatus.Closed or OpticalBreakageStatus.Cancelled) continue;
-                if (!breakage.InventoryTransactionId.HasValue)
+                if (breakage.InventoryTransactionId.HasValue)
                 {
-                    var available = await inventory.GetAvailableQuantityAsync(warehouseId, remake.ProductVariantId.Value, cancellationToken);
-                    if (available < remake.Quantity) continue;
-                    var job = await jobs.GetByIdAsync(remake.OpticalJobId, cancellationToken);
-                    if (job is null) continue;
-                    var now = timeProvider.GetUtcNow();
-                    var scrap = await inventory.ScrapAsync(breakage.Id, job.JobCode, warehouseId,
-                        remake.ProductVariantId.Value, remake.Quantity, "optical-replacement", now, cancellationToken);
-                    Guid? journalId = scrap.TotalCostBase > 0m ? await accounting.PostBreakageAsync(breakage, warehouseId, scrap.TotalCostBase,
-                        breakage.RecordedBy, now, cancellationToken) : null;
-                    breakage.LinkScrap(scrap.InventoryTransactionId, journalId);
-                    breakage.MarkReplacementReceived();
-                    breakages.Update(breakage);
+                    remake.MarkReady();
+                    remakes.Update(remake);
+                    continue;
                 }
             }
-            else
-            {
-                var available = await inventory.GetAvailableQuantityAsync(warehouseId, remake.ProductVariantId.Value, cancellationToken);
-                if (available < remake.Quantity) continue;
-            }
+            var job = await jobs.GetByIdAsync(remake.OpticalJobId, cancellationToken);
+            if (job is null || !job.IsActive) continue;
+            var reserved = await inventory.ReserveReplacementAsync(job.Id, remake.Id, warehouseId,
+                remake.ProductVariantId.Value, remake.Quantity, timeProvider.GetUtcNow(), cancellationToken);
+            if (reserved < remake.Quantity) { remakes.Update(remake); continue; }
 
             remake.MarkReady();
             remakes.Update(remake);

@@ -32,6 +32,11 @@ public sealed class SalesStockReservationService(
         var reservedCount = 0;
         foreach (var line in inventoryLines)
         {
+            // Mixed invoices may already have issued their direct-sale lines. Never reserve them again.
+            var consumed = await reservations.ListAsync(new Specification<StockReservation>().Where(x =>
+                x.SourceModule == SalesSourceReferences.Module && x.SourceDocumentType == SalesSourceReferences.CustomerOrder &&
+                x.SourceDocumentId == order.Id && x.SourceLineId == line.Id && x.Status == StockReservationStatus.Consumed), cancellationToken);
+            if (consumed.Sum(x => x.Quantity) >= line.Quantity) { reservedCount++; continue; }
             var existing = await FindActiveAsync(SalesSourceReferences.CustomerOrder, order.Id, line.Id, cancellationToken);
             if (existing.Count > 0)
             {
@@ -150,9 +155,12 @@ public sealed class SalesStockReservationService(
     public Task ReleaseInvoiceReservationsAsync(Guid invoiceId, DateTimeOffset releasedAtUtc, CancellationToken cancellationToken = default) =>
         ReleaseAsync(SalesSourceReferences.SalesInvoice, invoiceId, releasedAtUtc, cancellationToken);
 
-    public async Task ValidateInvoiceReservationsAsync(SalesInvoice invoice, CancellationToken cancellationToken = default)
+    public Task ValidateInvoiceReservationsAsync(SalesInvoice invoice, CancellationToken cancellationToken = default)
+        => ValidateInvoiceReservationsForLinesAsync(invoice, invoice.Lines.Where(x => x.IsActive && x.RequiresInventory).Select(x => x.Id).ToArray(), cancellationToken);
+
+    public async Task ValidateInvoiceReservationsForLinesAsync(SalesInvoice invoice, IReadOnlyCollection<Guid> lineIds, CancellationToken cancellationToken = default)
     {
-        foreach (var line in invoice.Lines.Where(x => x.IsActive && x.RequiresInventory))
+        foreach (var line in invoice.Lines.Where(x => x.IsActive && x.RequiresInventory && lineIds.Contains(x.Id)))
         {
             if (!await AllowsSalesAllocationAsync(line.WarehouseId!.Value, cancellationToken))
                 throw new ConflictException("sales_warehouse_not_sellable", "المخزن المرتبط بالسطر حجر/غير متاح للبيع.");

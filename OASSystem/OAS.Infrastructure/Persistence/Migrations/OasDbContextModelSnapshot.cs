@@ -10855,6 +10855,7 @@ namespace OAS.Infrastructure.Persistence.Migrations
                 {
                     b.Property<bool>("IsRework").HasColumnType("bit");
                     b.Property<Guid?>("ReplacementWarehouseId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("ResultQualityCheckId").HasColumnType("uniqueidentifier");
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
@@ -10946,6 +10947,7 @@ namespace OAS.Infrastructure.Persistence.Migrations
                     b.HasIndex("SourceBreakageId");
 
                     b.HasIndex("SourceQualityCheckId");
+                    b.HasIndex("ResultQualityCheckId");
 
                     b.HasIndex("Status")
                         .HasDatabaseName("IX_tbl_OpticalJobRemakes_Status");
@@ -15043,6 +15045,11 @@ namespace OAS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_tbl_OpticalJobRemakes_Breakages");
 
+                    b.HasOne("OAS.Domain.Sales.Entities.OpticalQualityCheck", null)
+                        .WithMany()
+                        .HasForeignKey("ResultQualityCheckId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_OpticalJobRemakes_ResultQualityCheck");
                     b.HasOne("OAS.Domain.Sales.Entities.OpticalQualityCheck", null)
                         .WithMany()
                         .HasForeignKey("SourceQualityCheckId")

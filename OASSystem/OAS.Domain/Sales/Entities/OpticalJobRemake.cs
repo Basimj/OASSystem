@@ -29,6 +29,7 @@ public sealed class OpticalJobRemake : AuditableEntity<Guid>
 
     public Guid OpticalJobId { get; private set; }
     public Guid? SourceQualityCheckId { get; private set; }
+    public Guid? ResultQualityCheckId { get; private set; }
     public Guid? SourceBreakageId { get; private set; }
     public Guid OpticalJobLineId { get; private set; }
     public Guid? ProductVariantId { get; private set; }
@@ -71,9 +72,11 @@ public sealed class OpticalJobRemake : AuditableEntity<Guid>
         ReplacementPurchaseRequestLineId = null;
         Status = OpticalRemakeStatus.Ready;
     }
+    public void DetachPurchaseDemand() => ReplacementPurchaseRequestLineId = null;
     public void MarkReady() => Status = OpticalRemakeStatus.Ready;
     public void Start(DateTimeOffset atUtc) { if (Status is not (OpticalRemakeStatus.Open or OpticalRemakeStatus.Ready)) throw new DomainException("Remake is not ready to start."); Status = OpticalRemakeStatus.InProduction; StartedAtUtc ??= atUtc; }
     public void SendToQc() { if (Status != OpticalRemakeStatus.InProduction) throw new DomainException("Remake must be in production before QC."); Status = OpticalRemakeStatus.AwaitingQC; }
-    public void Complete(DateTimeOffset atUtc) { if (Status != OpticalRemakeStatus.AwaitingQC) throw new DomainException("Remake must be awaiting QC before completion."); Status = OpticalRemakeStatus.Completed; CompletedAtUtc = atUtc; }
-    public void Cancel() { if (Status == OpticalRemakeStatus.Completed) throw new DomainException("Completed remake cannot be cancelled."); Status = OpticalRemakeStatus.Cancelled; }
+    public void Complete(DateTimeOffset atUtc, Guid? qualityCheckId = null) { if (Status != OpticalRemakeStatus.AwaitingQC) throw new DomainException("Remake must be awaiting QC before completion."); Status = OpticalRemakeStatus.Completed; CompletedAtUtc = atUtc; ResultQualityCheckId = qualityCheckId; }
+    public void FailQualityControl(Guid qualityCheckId, DateTimeOffset atUtc) { if (Status != OpticalRemakeStatus.AwaitingQC || qualityCheckId == Guid.Empty) throw new DomainException("Remake is not awaiting quality control."); Status = OpticalRemakeStatus.FailedQC; CompletedAtUtc = atUtc; ResultQualityCheckId = qualityCheckId; }
+    public void Cancel() { if (Status is OpticalRemakeStatus.Completed or OpticalRemakeStatus.FailedQC) throw new DomainException("Completed remake cannot be cancelled."); Status = OpticalRemakeStatus.Cancelled; }
 }

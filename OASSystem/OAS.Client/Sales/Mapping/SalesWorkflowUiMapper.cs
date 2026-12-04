@@ -113,7 +113,7 @@ public static class SalesWorkflowUiMapper
         PaymentCurrencies=x.Payment.Currencies.Select(c=>new UiOrderPaymentCurrencyModel(c.CurrencyCode,c.DecimalPlaces,c.Total,c.Settled,c.Remaining)).ToArray(),
         OrderId=x.CustomerOrderId, OrderCode=x.OrderCode, CustomerText=$"{x.CustomerCode} - {x.CustomerName}", Mobile=x.Mobile,
         StatusText=OrderStatus(x.Status), StatusKey=x.Status.ToString(), RequiredDate=x.RequiredDate?.ToString("yyyy-MM-dd"), Notes=x.Notes,
-        SupplyText=x.SupplySummary.SummaryText ?? SupplySummary(x.SupplySummary), JobId=x.OpticalJobId, JobCode=x.OpticalJobCode,
+        SupplyText=x.SupplySummary.SummaryText ?? SupplySummary(x.SupplySummary), JobId=x.OpticalJobId, JobCode=x.OpticalJobCode, QualityAcceptanceNote=x.QualityAcceptanceNote,
         Lines=x.Lines.Select(l=>new UiOrderLineOperationsModel(l.LineNumber,LineType(l.LineType),Display(l.ProductCode,l.ProductName) ?? l.ProductName,l.Eye.HasValue?Eye(l.Eye.Value):null,l.Quantity,l.WarehouseName,Availability(l.Availability.ToString(),l.ShortageQuantity),AvailabilityCss(l.Availability.ToString(),l.ShortageQuantity),l.ReservedQuantity,l.ShortageQuantity,SupplyStatus(l.ProcurementStatus),l.SupplierName,l.ExpectedDeliveryDate?.ToString("yyyy-MM-dd"),Optical(l.OpticalSnapshot),l.RequiresProduction)).ToList(),
         Timeline=x.Timeline.OrderByDescending(t=>t.OccurredAt).Select(t=>new UiTimelineItemModel(t.DisplayText,t.OccurredAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),t.SourceDocumentCode ?? t.Actor)).ToList()
     };
@@ -139,6 +139,7 @@ public static class SalesWorkflowUiMapper
     public static UiOpticalJobDetailsModel ToUi(OpticalJobDetailsDto x) => new()
     {
         Id=x.Id,CustomerOrderId=x.CustomerOrderId,JobCode=x.JobCode,OrderCode=x.CustomerOrderCode,CustomerText=Display(x.CustomerCode,x.CustomerName) ?? x.CustomerName ?? x.CustomerCode ?? "عميل",Mobile=x.Mobile,RequiredDate=x.RequiredDate?.ToString("yyyy-MM-dd"),StatusText=OpticalStatus(x.Status),StatusKey=x.Status.ToString(),Technician=x.AssignedTechnicianName,TechnicianId=x.AssignedTechnicianId?.ToString() ?? string.Empty,SavedTechnicianId=x.AssignedTechnicianId?.ToString() ?? string.Empty,RowVersion=x.RowVersion,Notes=x.Notes,
+        StartedAtUtc=x.StartedAtUtc,CompletedAtUtc=x.CompletedAtUtc,
         Lines=x.Lines.OrderBy(l=>l.LineNumber).Select(l=>new UiOpticalJobLineModel(l.Id,l.ProductVariantId,l.GroupId,l.LineNumber,OpticalLineType(l.LineType),Display(l.ProductCode,l.ProductName) ?? l.DescriptionSnapshot,l.Eye.HasValue?Eye(l.Eye.Value):null,l.Quantity,Optical(l.OpticalSnapshot),l.Notes)
         { Measurements = l.OpticalSnapshot is { } m ? new UiOpticalMeasurementsModel(m.SPH,m.CYL,m.Axis,m.ADD,m.PD,m.MonocularPD,m.FittingHeight,m.Prism,m.PrismBase?.ToString(),m.VA,m.LensTypeSnapshot,m.MaterialSnapshot,m.CoatingSnapshot,m.RefractiveIndexSnapshot) : null }).ToList(),
         LatestQualityCheck=x.LatestQualityCheck is null?null:MapQuality(x.LatestQualityCheck),
@@ -149,7 +150,7 @@ public static class SalesWorkflowUiMapper
         Timeline=(x.Timeline??[]).OrderByDescending(t=>t.ChangedAtUtc).Select(t=>new UiOpticalTimelineModel(t.FromStatus.HasValue?OpticalStatus(t.FromStatus.Value):"—",OpticalStatus(t.ToStatus),OpticalHistoryReason(t.Reason),t.ChangedAtUtc,t.ChangedByName ?? ((t.ChangedBy == Guid.Empty || t.ChangedBy == new Guid("00000000-0000-0000-0000-000000000001")) ? "النظام" : "مستخدم غير معروف"), t.TechnicianName ?? (t.TechnicianId.HasValue ? "فني غير معروف" : null))).ToList()
     };
 
-    private static UiOpticalRemakeModel MapTreatment(OpticalJobRemakeDto r) => new(r.Id,r.OpticalJobLineId,r.Status.ToString(),r.Quantity,r.Reason,r.ReplacementPurchaseRequestLineId,r.RowVersion,r.SourceBreakageId,r.IsRework,r.SourceQualityCheckId,r.ProductVariantId,r.ReplacementWarehouseId,r.ReplacementWarehouseName,r.PurchaseRequestCode,r.PurchaseRequestId,r.ReplacementIssued);
+    private static UiOpticalRemakeModel MapTreatment(OpticalJobRemakeDto r) => new(r.Id,r.OpticalJobLineId,r.Status.ToString(),r.Quantity,r.Reason,r.ReplacementPurchaseRequestLineId,r.RowVersion,r.SourceBreakageId,r.IsRework,r.SourceQualityCheckId,r.ProductVariantId,r.ReplacementWarehouseId,r.ReplacementWarehouseName,r.PurchaseRequestCode,r.PurchaseRequestId,r.ReplacementIssued,r.TotalCostBase,r.InventoryTransactionId,r.InventoryTransactionNumber,r.JournalEntryId,r.JournalNumber,r.ResultQualityCheckId);
     private static string OpticalCheckName(string code, string fallback) => code.ToUpperInvariant() switch
     {
         "POWER" => "القوة البصرية", "PD" => "المسافة بين الحدقتين (PD)", "FITTING_HEIGHT" => "ارتفاع التركيب",

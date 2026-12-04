@@ -12,5 +12,5 @@ public interface ISalesInvoicePostingWorkflow
         SalesInvoice invoice,
         CancellationToken cancellationToken = default);
 
-    Task CompleteDeferredInventoryAsync(SalesInvoice invoice, CancellationToken cancellationToken = default, string? receiptPostedBy = null);
+    Task CompleteDeferredInventoryAsync(SalesInvoice invoice, CancellationToken cancellationToken = default, string? receiptPostedBy = null, bool atProductionStart = false);
 }

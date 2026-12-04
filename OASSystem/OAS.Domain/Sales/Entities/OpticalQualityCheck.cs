@@ -66,6 +66,17 @@ public sealed class OpticalQualityCheck : AuditableEntity<Guid>
         CheckedAtUtc = atUtc;
     }
 
+    public void CompleteAcceptedWithRemarks(Guid checkedBy, DateTimeOffset atUtc, string reason, bool hasFailedItem)
+    {
+        EnsurePending();
+        if (!hasFailedItem) throw new DomainException("Acceptance with remarks requires a failed inspection item.");
+        CheckedBy = SalesDomainGuard.Required(checkedBy, "Checked by");
+        GeneralNotes = SalesDomainGuard.Required(reason, 2000, "QC acceptance reason");
+        Result = OpticalQualityCheckResult.AcceptedWithRemarks;
+        CheckedAtUtc = atUtc;
+        FailureAction = null;
+    }
+
     public void Interrupt(Guid actor, DateTimeOffset atUtc, string reason)
     {
         EnsurePending();

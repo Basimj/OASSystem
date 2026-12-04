@@ -19,5 +19,6 @@ public sealed record CustomerOrderOperationsDetailsDto(
     IReadOnlyList<CustomerOrderLineOperationsDto> Lines,
     IReadOnlyList<CustomerOrderOperationalTimelineItemDto> Timeline)
 {
+    public string? QualityAcceptanceNote { get; init; }
     public CustomerOrderPaymentSummaryDto Payment { get; init; } = CustomerOrderPaymentSummaryDto.Empty;
 }

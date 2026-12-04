@@ -13,4 +13,5 @@ public sealed record SalesCheckoutContextDto(
     SalesCreditContextDto Credit,
     SalesPaymentSummaryDto PaymentSummary,
     Guid? SalesInvoiceId = null,
-    string? InvoiceCode = null);
+    string? InvoiceCode = null,
+    string? QualityAcceptanceNote = null);

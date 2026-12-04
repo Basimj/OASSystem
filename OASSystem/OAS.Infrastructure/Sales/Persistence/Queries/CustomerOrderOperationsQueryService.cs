@@ -160,6 +160,9 @@ public sealed class CustomerOrderOperationsQueryService(
             .Select(j => new { j.Id, j.JobCode })
             .FirstOrDefaultAsync(cancellationToken);
 
+        var latestQc = opticalJob is null ? null : await db.Set<OpticalQualityCheck>().AsNoTracking()
+            .Where(q => q.OpticalJobId == opticalJob.Id).OrderByDescending(q => q.AttemptNumber)
+            .Select(q => new { q.Result, q.GeneralNotes }).FirstOrDefaultAsync(cancellationToken);
         var lines = await BuildLineDetailsAsync(customerOrderId, today, cancellationToken);
         var supply = (await BuildSupplySummariesAsync([customerOrderId], today, cancellationToken))
             .GetValueOrDefault(customerOrderId) ?? EmptySupplySummary();
@@ -182,7 +185,8 @@ public sealed class CustomerOrderOperationsQueryService(
             opticalJob?.JobCode,
             lines,
             timeline)
-        { Payment = GetPayment(payments, customerOrderId) };
+        { Payment = GetPayment(payments, customerOrderId),
+          QualityAcceptanceNote = latestQc?.Result == OAS.Domain.Sales.Enums.OpticalQualityCheckResult.AcceptedWithRemarks ? latestQc.GeneralNotes : null };
     }
 
     private static CustomerOrderPaymentSummaryDto GetPayment(

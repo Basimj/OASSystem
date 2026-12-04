@@ -276,8 +276,12 @@ public sealed class SalesInvoice : AuditableEntity<Guid>
     {
         EnsureConfirmed();
         if (!JournalEntryId.HasValue) throw new DomainException("Journal entry must be assigned before posting the sales invoice.");
-        if (deferInventory && (!CustomerOrderId.HasValue || _lines.Any(x => x.IsActive && x.RequiresInventory && (x.UnitCostSnapshot.HasValue || x.TotalCostSnapshot.HasValue))))
-            throw new DomainException("Deferred inventory requires a linked order and no previously posted stock costs.");
+        if (deferInventory && (!CustomerOrderId.HasValue || _lines.Any(x => x.IsActive && x.RequiresInventory && x.RequiresProduction && (x.UnitCostSnapshot.HasValue || x.TotalCostSnapshot.HasValue))))
+            throw new DomainException("Deferred inventory requires a linked order and no posted production stock costs.");
+        if (deferInventory && !_lines.Any(x => x.IsActive && x.RequiresProduction) && _lines.Any(x => x.IsActive && x.RequiresInventory && x.TotalCostSnapshot.HasValue))
+            throw new DomainException("Partial cost posting requires production lines.");
+        if (deferInventory && _lines.Any(x => x.IsActive && x.RequiresInventory && (x.UnitCostSnapshot.HasValue != x.TotalCostSnapshot.HasValue)))
+            throw new DomainException("Inventory cost snapshots must be complete.");
         if (!deferInventory && _lines.Where(x => x.IsActive && x.RequiresInventory).Any(x => !x.UnitCostSnapshot.HasValue || !x.TotalCostSnapshot.HasValue))
             throw new DomainException("All inventory sales lines must have cost snapshots before posting.");
         Status = SalesInvoiceStatus.Posted;

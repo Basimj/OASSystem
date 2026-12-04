@@ -11,7 +11,12 @@ public sealed record CompleteOpticalQualityCheckRequest(
     Guid? RemakeLineId = null,
     decimal RemakeQuantity = 1m,
     string? QualityCheckRowVersion = null,
-    Guid? WarehouseId = null);
+    Guid? WarehouseId = null,
+    IReadOnlyList<OpticalQualityTreatmentRequest>? Treatments = null,
+    bool AcceptWithRemarks = false,
+    string? AcceptanceReason = null);
+
+public sealed record OpticalQualityTreatmentRequest(Guid LineId, OpticalQcFailureAction Action, decimal Quantity, string Reason, Guid? WarehouseId);
 
 public sealed record OpticalQualityCheckItemRequest(
     string CheckCode,

@@ -14,6 +14,12 @@ namespace OAS.Application.Sales.OpticalJobs.Services;
 public sealed class OpticalJobPurchasingPort(IPurchaseRequestRepository requests, IPurchasingReferenceDataPort references,
     IPurchasingCodeService codes, ICurrentUser currentUser, IReadRepository<Warehouse, Guid> warehouses) : IOpticalJobPurchasingPort
 {
+    public async Task<bool> IsReplacementDemandValidAsync(Guid purchaseRequestLineId, CancellationToken ct = default)
+    {
+        var request = await requests.GetByLineIdAsync(purchaseRequestLineId, ct);
+        return request is not null && request.Status is not (PurchaseRequestStatus.Cancelled or PurchaseRequestStatus.Rejected);
+    }
+
     public async Task<string> ReleaseReplacementDemandAsync(OpticalJob job, Guid purchaseRequestLineId, bool allowCancellation, DateTimeOffset atUtc, CancellationToken cancellationToken = default)
     {
         var snapshot = await requests.GetByLineIdAsync(purchaseRequestLineId, cancellationToken);
@@ -29,7 +35,7 @@ public sealed class OpticalJobPurchasingPort(IPurchaseRequestRepository requests
             var allocated = await requests.GetAllocatedQuantitiesAsync([purchaseRequestLineId], cancellationToken);
             if (!allocated.TryGetValue(purchaseRequestLineId, out var quantity) || quantity == 0m)
             {
-                request.Cancel(atUtc, currentUser.UserId, "توفر البديل في مخزن آخر؛ لم يعد مطلوبًا للمعالجة.");
+                request.Cancel(atUtc, currentUser.UserId, "لم يعد طلب البديل مطلوبًا للمعالجة.");
                 requests.Update(request);
                 return $"تم إلغاء طلب التوريد المسودة {request.RequestCode}.";
             }

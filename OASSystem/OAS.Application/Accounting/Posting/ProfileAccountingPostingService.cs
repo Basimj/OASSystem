@@ -30,6 +30,7 @@ public sealed class ProfileAccountingPostingService(
         if (periods.Count == 0) return ("fiscal_period_not_found", "لا توجد فترة مالية تغطي تاريخ الترحيل.");
         if (periods.Count > 1) return ("fiscal_period_overlap", "يوجد أكثر من فترة مالية تغطي تاريخ الترحيل.");
         if (!periods[0].CanPostAccounting()) return ("fiscal_period_closed", "الفترة المالية مغلقة.");
+        if (periods[0].InventoryLocked) return ("optical_inventory_period_locked", "الفترة المخزنية مغلقة.");
         var config = await settings.GetByIdAsync(AccountingSettings.SingletonId, ct);
         if (config is null) return ("accounting_settings_required", "يجب إعداد المحاسبة وتحديد العملة الأساسية أولًا.");
         if (await currencies.GetByIdAsync(config.BaseCurrencyId, ct) is null)

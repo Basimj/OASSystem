@@ -29,12 +29,16 @@ public sealed class PreValidateSalesInvoicePostingQueryHandler(
         if (invoice.Status != SalesInvoiceStatus.Confirmed)
             issues.Add(new(SalesErrorCodes.InvoiceInvalidStatus, "يجب أن تكون الفاتورة مؤكدة قبل الترحيل."));
 
-        var deferInventory = invoice.CustomerOrderId.HasValue && !await stock.HasSufficientStockForInvoiceAsync(invoice, ct);
+        var hasProduction = invoice.Lines.Any(x => x.IsActive && x.RequiresProduction);
+        var directIds = invoice.Lines.Where(x => x.IsActive && x.RequiresInventory && !x.RequiresProduction).Select(x => x.Id).ToArray();
+        if (hasProduction && !invoice.CustomerOrderId.HasValue)
+            issues.Add(new("sales_production_order_required", "بنود التصنيع يجب أن ترتبط بطلب عميل قبل ترحيل الفاتورة."));
+        var deferInventory = hasProduction || (invoice.CustomerOrderId.HasValue && !await stock.HasSufficientStockForInvoiceAsync(invoice, ct));
         try
         {
             await periods.GetOpenPostingPeriodAsync(
                 invoice.PostingDate,
-                !deferInventory && invoice.Lines.Any(x => x.IsActive && x.RequiresInventory),
+                hasProduction ? directIds.Length > 0 : !deferInventory && invoice.Lines.Any(x => x.IsActive && x.RequiresInventory),
                 ct);
         }
         catch (ConflictException ex)
@@ -65,7 +69,8 @@ public sealed class PreValidateSalesInvoicePostingQueryHandler(
 
         try
         {
-            if (!deferInventory) await stock.ValidateInvoiceReservationsAsync(invoice, ct);
+            if (hasProduction && directIds.Length > 0) await stock.ValidateInvoiceReservationsForLinesAsync(invoice, directIds, ct);
+            else if (!deferInventory) await stock.ValidateInvoiceReservationsAsync(invoice, ct);
         }
         catch (ConflictException ex)
         {

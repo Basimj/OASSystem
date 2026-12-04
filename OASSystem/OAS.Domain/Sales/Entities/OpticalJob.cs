@@ -161,6 +161,13 @@ public sealed class OpticalJob : AuditableEntity<Guid>
         Status = OpticalJobStatus.MaterialsAvailable;
     }
 
+    public void AcceptQualityWithRemarks(DateTimeOffset completedAtUtc)
+    {
+        EnsureStatus(OpticalJobStatus.AwaitingQC);
+        Status = OpticalJobStatus.ReadyForDelivery;
+        CompletedAtUtc = completedAtUtc;
+    }
+
     public void MarkReadyForDelivery(DateTimeOffset completedAtUtc)
     {
         if (Status != OpticalJobStatus.QCPassed)

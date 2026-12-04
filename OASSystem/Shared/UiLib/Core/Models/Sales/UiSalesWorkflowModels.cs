@@ -124,6 +124,7 @@ public sealed class UiOrderOperationsDetailsModel
     public string? RequiredDate { get; set; }
     public string? Notes { get; set; }
     public string SupplyText { get; set; } = string.Empty;
+    public string? QualityAcceptanceNote { get; set; }
     public Guid? JobId { get; set; }
     public string? JobCode { get; set; }
     public List<UiOrderLineOperationsModel> Lines { get; set; } = [];
@@ -208,7 +209,7 @@ public sealed record UiOpticalBreakageModel(Guid Id, Guid OpticalJobLineId, stri
 public sealed record UiOpticalRemakeModel(Guid Id, Guid OpticalJobLineId, string Status, decimal Quantity, string Reason, Guid? ReplacementPurchaseRequestLineId, string RowVersion, Guid? SourceBreakageId = null,
     bool IsRework = false, Guid? SourceQualityCheckId = null, Guid? ProductVariantId = null,
     Guid? WarehouseId = null, string? WarehouseName = null, string? PurchaseRequestCode = null,
-    Guid? PurchaseRequestId = null, bool ReplacementIssued = false);
+    Guid? PurchaseRequestId = null, bool ReplacementIssued = false, decimal? TotalCostBase = null, Guid? InventoryTransactionId = null, string? InventoryTransactionNumber = null, Guid? JournalEntryId = null, string? JournalNumber = null, Guid? ResultQualityCheckId = null);
 public sealed record UiOpticalTimelineModel(string FromStatus, string ToStatus, string? Reason, DateTimeOffset ChangedAtUtc, string? Actor = null, string? Technician = null);
 
 public sealed class UiOpticalJobDetailsModel
@@ -227,6 +228,8 @@ public sealed class UiOpticalJobDetailsModel
     public string SavedTechnicianId { get; set; } = string.Empty;
     public string RowVersion { get; set; } = string.Empty;
     public string? Notes { get; set; }
+    public DateTimeOffset? StartedAtUtc { get; set; }
+    public DateTimeOffset? CompletedAtUtc { get; set; }
     public List<UiOpticalJobLineModel> Lines { get; set; } = [];
     public UiOpticalQualityCheckModel? LatestQualityCheck { get; set; }
     public List<UiOpticalBreakageModel> Breakages { get; set; } = [];
@@ -259,11 +262,16 @@ public sealed class UiOpticalJobDetailsModel
     public string RemakeWarehouseId { get; set; } = string.Empty;
     public string? RemakeWarehouseDisplay { get; set; }
 
+    public List<UiOpticalQcTreatmentDraft> QcTreatments { get; set; } = [];
     public string QcFailureAction { get; set; } = "Rework";
+    public bool QcAcceptWithRemarks { get; set; }
+    public string? QcAcceptanceReason { get; set; }
     public string? QcFailureReason { get; set; }
     public string QcRemakeLineId { get; set; } = string.Empty;
     public decimal QcRemakeQuantity { get; set; } = 1m;
 }
+
+public sealed record UiOpticalQcTreatmentDraft(Guid LineId, string Action, decimal Quantity, string Reason, Guid? WarehouseId, string? WarehouseDisplay);
 
 public sealed class UiDeliverySettlementModel
 {

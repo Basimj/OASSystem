@@ -8,5 +8,6 @@ public enum OpticalRemakeStatus : byte
     InProduction = 4,
     AwaitingQC = 5,
     Completed = 6,
-    Cancelled = 7
+    Cancelled = 7,
+    FailedQC = 8
 }

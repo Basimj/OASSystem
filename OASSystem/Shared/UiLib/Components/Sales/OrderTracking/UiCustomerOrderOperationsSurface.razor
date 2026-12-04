@@ -139,6 +139,8 @@
                     </section>
                     <section><h3><i class="fa-solid fa-flask" aria-hidden="true"></i> المعمل</h3>
                         <div class="oas-ordertrack__detail-line oas-ordertrack__lab-detail"><span>أمر المعمل</span><span class="oas-ordertrack__status @LabStyle(detail.JobCode, detail.Lines.Any(x => x.RequiresProduction))" title="@LabText(detail.JobCode, detail.Lines.Any(x => x.RequiresProduction))">@(detail.JobCode ?? (detail.Lines.Any(x => x.RequiresProduction) ? "لم يتم الربط" : "غير مطلوب"))</span></div>
+                        @if (!string.IsNullOrWhiteSpace(detail.QualityAcceptanceNote))
+                        { <div class="oas-ordertrack__detail-line" role="status"><strong>جاهز بتحفظ:</strong> @detail.QualityAcceptanceNote</div> }
                     </section>
                     <section><h3><i class="fa-solid fa-route" aria-hidden="true"></i> الخطوة التالية</h3>
                         <div class="oas-ordertrack__detail-line">@DetailNextStep(detail)</div>

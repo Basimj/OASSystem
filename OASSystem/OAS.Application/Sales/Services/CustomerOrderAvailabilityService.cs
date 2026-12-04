@@ -46,7 +46,10 @@ public sealed class CustomerOrderAvailabilityService(
             var onHand = balance?.OnHandQuantity ?? 0m;
             var reserved = balance?.ReservedQuantity ?? 0m;
             var available = balance?.AvailableQuantity ?? 0m;
-            var remainingToCover = Math.Max(0m, line.Quantity - alreadyReserved);
+            var consumed = await reservations.ListAsync(new Specification<StockReservation>().Where(x =>
+                x.SourceModule == SalesSourceReferences.Module && x.SourceDocumentType == SalesSourceReferences.CustomerOrder &&
+                x.SourceDocumentId == order.Id && x.SourceLineId == line.Id && x.Status == StockReservationStatus.Consumed), cancellationToken);
+            var remainingToCover = Math.Max(0m, line.Quantity - alreadyReserved - consumed.Sum(x => x.Quantity));
             var shortage = Math.Max(0m, remainingToCover - available);
             var status = shortage <= 0m
                 ? "Available"

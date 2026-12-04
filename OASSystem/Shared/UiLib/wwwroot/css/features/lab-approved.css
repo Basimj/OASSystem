@@ -204,7 +204,7 @@
 .oas-lab .oas-lab-qc-history{min-width:720px;}
 .oas-lab .oas-lab-qc-result.Pass,.oas-lab .oas-lab-qc-result.Passed{color:#15803d;font-weight:700;}
 .oas-lab .oas-lab-qc-result.Fail,.oas-lab .oas-lab-qc-result.Failed{color:#b91c1c;font-weight:700;}
-.oas-lab .oas-lab-qc-result.Interrupted{color:#b45309;font-weight:700;}
+.oas-lab .oas-lab-qc-result.AcceptedWithRemarks,.oas-lab .oas-lab-qc-result.Interrupted{color:#b45309;font-weight:700;}
 .oas-shell .oas-main-inner .oas-lab-production .oas-lab-fixed-heading{flex:0 0 auto;margin:0;position:relative;z-index:2;background:var(--bs-body-bg,#fff);}
 
 

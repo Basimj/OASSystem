@@ -20,15 +20,16 @@ public sealed class SalesInventoryPostingService(
     IInventoryPostingService inventoryPosting,
     ISequenceNumberGenerator sequences) : ISalesInventoryPostingService
 {
-    public async Task<SalesInventoryPostingResult> PostAsync(
-        SalesInvoice invoice,
-        string postedBy,
-        DateTimeOffset postedAtUtc,
-        CancellationToken cancellationToken = default)
+    public Task<SalesInventoryPostingResult> PostAsync(SalesInvoice invoice, string postedBy, DateTimeOffset postedAtUtc, CancellationToken cancellationToken = default)
+        => PostLinesAsync(invoice, invoice.Lines.Where(x => x.IsActive && x.RequiresInventory).Select(x => x.Id).ToArray(), postedBy, postedAtUtc, cancellationToken);
+
+    public async Task<SalesInventoryPostingResult> PostLinesAsync(SalesInvoice invoice, IReadOnlyCollection<Guid> lineIds, string postedBy, DateTimeOffset postedAtUtc, CancellationToken cancellationToken = default)
     {
         var ids = new List<Guid>();
         var costs = new List<SalesInventoryLineCostResult>();
-        var inventoryLines = invoice.Lines.Where(x => x.IsActive && x.RequiresInventory).ToList();
+        var inventoryLines = invoice.Lines.Where(x => x.IsActive && x.RequiresInventory && lineIds.Contains(x.Id)).ToList();
+        if (inventoryLines.Count != lineIds.Distinct().Count() || inventoryLines.Any(x => x.TotalCostSnapshot.HasValue))
+            throw new ConflictException("sales_inventory_selection_invalid", "توجد بنود غير صالحة للصرف أو مصروفة سابقًا.");
 
         foreach (var group in inventoryLines.GroupBy(x => x.WarehouseId!.Value))
         {
@@ -46,7 +47,8 @@ public sealed class SalesInventoryPostingService(
             foreach (var invoiceLine in group.OrderBy(x => x.LineNumber))
             {
                 var activeReservations = await GetReservationsAsync(invoice, invoiceLine, cancellationToken);
-                if (activeReservations.Count != 1 || activeReservations[0].Quantity != invoiceLine.Quantity)
+                if (activeReservations.Count != 1 || activeReservations[0].Quantity != invoiceLine.Quantity ||
+                    activeReservations[0].WarehouseId != group.Key || activeReservations[0].ProductVariantId != invoiceLine.ProductVariantId)
                     throw new ConflictException(SalesErrorCodes.ReservationConflict, "حجز المخزون الخاص بسطر الفاتورة غير مطابق للكمية المطلوبة.");
 
                 var unitCost = await inventoryPosting.GetOutboundUnitCostAsync(

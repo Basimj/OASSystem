@@ -4,4 +4,5 @@ public sealed record OpticalJobRemakeActionRequest(
     string RowVersion,
     string RemakeRowVersion,
     Guid? WarehouseId = null,
-    bool ChangeWarehouseOnly = false);
+    bool ChangeWarehouseOnly = false,
+    string? CancellationReason = null);

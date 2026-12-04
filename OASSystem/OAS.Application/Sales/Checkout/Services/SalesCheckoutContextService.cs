@@ -22,7 +22,9 @@ public sealed class SalesCheckoutContextService(
     ICustomerOrderAvailabilityService availability,
     ISalesCreditExposureService creditExposure,
     ISalesSettlementService settlement,
-    SalesDtoAssembler assembler) : ISalesCheckoutContextService
+    SalesDtoAssembler assembler,
+    IReadRepository<OpticalJob, Guid> opticalJobs,
+    IReadRepository<OpticalQualityCheck, Guid> qualityChecks) : ISalesCheckoutContextService
 {
     public async Task<SalesCheckoutContextDto> GetAsync(Guid customerOrderId, CancellationToken cancellationToken = default)
     {
@@ -60,7 +62,12 @@ public sealed class SalesCheckoutContextService(
             cancellationToken)).OrderByDescending(x => x.CreatedAtUtc).FirstOrDefault();
         var payment = await settlement.GetPaymentSummaryAsync(order, invoice, 0m, cancellationToken);
 
-        return new SalesCheckoutContextDto(orderDto, customerDto, prescriptionContext, availabilityDto, credit, payment, invoice?.Id, invoice?.InvoiceCode);
+        var job = (await opticalJobs.ListAsync(new Specification<OpticalJob>().Where(x => x.CustomerOrderId == order.Id &&
+            (x.IsActive || x.Status == OpticalJobStatus.Delivered)), cancellationToken)).OrderByDescending(x => x.IsActive).ThenByDescending(x => x.CreatedAtUtc).FirstOrDefault();
+        var qc = job is null ? null : (await qualityChecks.ListAsync(new Specification<OpticalQualityCheck>().Where(x => x.OpticalJobId == job.Id), cancellationToken))
+            .OrderByDescending(x => x.AttemptNumber).FirstOrDefault();
+        return new SalesCheckoutContextDto(orderDto, customerDto, prescriptionContext, availabilityDto, credit, payment, invoice?.Id, invoice?.InvoiceCode,
+            qc?.Result == OpticalQualityCheckResult.AcceptedWithRemarks ? qc.GeneralNotes : null);
     }
 
     private async Task<CustomerPrescriptionContextDto> GetPrescriptionContextAsync(Customer customer, CancellationToken ct)

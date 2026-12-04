@@ -63,6 +63,10 @@ public sealed class OpticalJobsController(ISender sender) : ControllerBase
         return Ok(await sender.Send(new GetOpticalJobQuery(id), cancellationToken));
     }
 
+    [HttpGet("{id:guid}/start/posting-readiness")]
+    public async Task<ActionResult<OpticalPostingReadinessDto>> CheckStartPosting(Guid id, CancellationToken cancellationToken)
+        => Ok(await sender.Send(new GetOpticalStartPostingReadinessQuery(id), cancellationToken));
+
     [HttpPost("{id:guid}/start")]
     public async Task<ActionResult<OpticalJobDetailsDto>> Start(
         Guid id,
@@ -113,8 +117,8 @@ public sealed class OpticalJobsController(ISender sender) : ControllerBase
 
     [HttpGet("{id:guid}/remakes/{remakeId:guid}/posting-readiness")]
     public async Task<ActionResult<OpticalPostingReadinessDto>> CheckRemakePosting(
-        Guid id, Guid remakeId, [FromQuery] Guid? warehouseId, CancellationToken cancellationToken, [FromQuery] bool changeWarehouseOnly = false)
-        => Ok(await sender.Send(new GetOpticalRemakePostingReadinessQuery(id, remakeId, warehouseId, changeWarehouseOnly), cancellationToken));
+        Guid id, Guid remakeId, [FromQuery] Guid? warehouseId, CancellationToken cancellationToken, [FromQuery] bool changeWarehouseOnly = false, [FromQuery] bool cancelTreatment = false)
+        => Ok(await sender.Send(new GetOpticalRemakePostingReadinessQuery(id, remakeId, warehouseId, changeWarehouseOnly, cancelTreatment), cancellationToken));
 
     [HttpPost("{id:guid}/breakages")]
     public async Task<ActionResult<OpticalJobDetailsDto>> RecordBreakage(

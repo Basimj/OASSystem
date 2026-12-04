@@ -86,7 +86,7 @@ public sealed class CustomerOrderFulfillmentService(
             {
                 await invoicePosting.PostAsync(invoice, cancellationToken);
             }
-            else if (invoice.Status == SalesInvoiceStatus.Posted)
+            else if (invoice.Status == SalesInvoiceStatus.Posted && !order.RequiresProduction)
             {
                 // Financial posting already completed. Issue real stock and book its cost separately.
                 await invoicePosting.CompleteDeferredInventoryAsync(invoice, cancellationToken, receiptPostedBy);

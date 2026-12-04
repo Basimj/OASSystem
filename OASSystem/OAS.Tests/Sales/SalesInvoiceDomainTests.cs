@@ -60,6 +60,25 @@ public sealed class SalesInvoiceDomainTests
     }
 
     [Test]
+    public void MixedInvoice_PostsDirectCostAndDefersProductionCost()
+    {
+        var invoice = CreateOrderInvoice(Guid.NewGuid());
+        var direct = CreateInventoryLine(invoice.Id, 1, 1m, 75m);
+        var production = SalesInvoiceLine.Create(Guid.NewGuid(), invoice.Id, 2, Guid.NewGuid(), null,
+            SalesLineType.Lens, Guid.NewGuid(), Guid.NewGuid(), "LN-001", "Lens", "Lens", "piece",
+            1m, 100m, 100m, SalesDiscountType.None, null, null, null, null, true, null,
+            TaxCalculationMode.Exclusive, 2, 1m, 2);
+        invoice.AddLine(direct); invoice.AddLine(production);
+        invoice.Confirm(DateTimeOffset.UtcNow, "tester");
+        invoice.SetLineCostSnapshot(direct.Id, 40m, 40m);
+        invoice.SetJournalEntry(Guid.NewGuid());
+        invoice.Post(DateTimeOffset.UtcNow, "tester", deferInventory: true);
+        Assert.That(direct.TotalCostSnapshot, Is.EqualTo(40m));
+        Assert.That(production.TotalCostSnapshot, Is.Null);
+        Assert.That(invoice.Status, Is.EqualTo(SalesInvoiceStatus.Posted));
+    }
+
+    [Test]
     public void DirectInvoice_CannotUseDeferredInventoryWithoutAnOrder()
     {
         var invoice = CreateInvoice();

@@ -11,4 +11,6 @@ public interface ISalesStockReservationService
     Task ReleaseOrderReservationsAsync(Guid orderId, DateTimeOffset releasedAtUtc, CancellationToken cancellationToken = default);
     Task ReleaseInvoiceReservationsAsync(Guid invoiceId, DateTimeOffset releasedAtUtc, CancellationToken cancellationToken = default);
     Task ValidateInvoiceReservationsAsync(SalesInvoice invoice, CancellationToken cancellationToken = default);
+    Task ValidateInvoiceReservationsForLinesAsync(SalesInvoice invoice, IReadOnlyCollection<Guid> lineIds, CancellationToken cancellationToken = default)
+        => ValidateInvoiceReservationsAsync(invoice, cancellationToken);
 }

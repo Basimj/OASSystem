@@ -34,11 +34,14 @@ public sealed class SalesInvoiceAccountingPostingService(
     public Task<Guid> PostFinancialOnlyAsync(SalesInvoice invoice, Guid postedBy, DateTime postedAtUtc, CancellationToken cancellationToken = default)
         => PostCoreAsync(invoice, postedBy, postedAtUtc, true, cancellationToken);
 
-    private async Task<Guid> PostCoreAsync(SalesInvoice invoice, Guid postedBy, DateTime postedAtUtc, bool deferInventory, CancellationToken cancellationToken)
+    public Task<Guid> PostWithDeferredLinesAsync(SalesInvoice invoice, Guid postedBy, DateTime postedAtUtc, CancellationToken cancellationToken = default)
+        => PostCoreAsync(invoice, postedBy, postedAtUtc, false, cancellationToken, partialInventory: true);
+
+    private async Task<Guid> PostCoreAsync(SalesInvoice invoice, Guid postedBy, DateTime postedAtUtc, bool deferInventory, CancellationToken cancellationToken, bool partialInventory = false)
     {
         var period = await postingPeriods.GetOpenPostingPeriodAsync(
             invoice.PostingDate,
-            !deferInventory && invoice.Lines.Any(x => x.IsActive && x.RequiresInventory),
+            !deferInventory && invoice.Lines.Any(x => x.IsActive && x.RequiresInventory && (!partialInventory || x.TotalCostSnapshot.HasValue)),
             cancellationToken);
         var customer = await customers.GetByIdAsync(invoice.CustomerId, cancellationToken)
             ?? throw new NotFoundException(nameof(Customer), invoice.CustomerId);
@@ -77,7 +80,7 @@ public sealed class SalesInvoiceAccountingPostingService(
         Guid? taxAccount = invoice.TaxAmount > 0m
             ? await RequiredRoleAsync(configured, TaxPayableRole, cancellationToken)
             : null;
-        var inventoryLines = invoice.Lines.Where(x => !deferInventory && x.IsActive && x.RequiresInventory).ToList();
+        var inventoryLines = invoice.Lines.Where(x => !deferInventory && x.IsActive && x.RequiresInventory && (!partialInventory || x.TotalCostSnapshot.HasValue)).ToList();
         Guid? inventoryAccount = inventoryLines.Count > 0
             ? await RequiredRoleAsync(configured, InventoryRole, cancellationToken)
             : null;

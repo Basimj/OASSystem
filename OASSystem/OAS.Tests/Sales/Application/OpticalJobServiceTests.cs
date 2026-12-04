@@ -94,7 +94,7 @@ public sealed class OpticalJobServiceTests
     private const string Version = "AQ==";
 
     [Test]
-    public async Task Breakage_LastReplacement_StartDoesNotCheckOrIssueAgain()
+    public async Task Breakage_LastReplacement_ReservesThenIssuesExactlyOnce()
     {
         var f = await CreateInProductionAsync(1m);
         await f.Service.RecordBreakageAsync(f.Job.Id, new RecordOpticalJobBreakageRequest(f.Line.Id,
@@ -102,6 +102,8 @@ public sealed class OpticalJobServiceTests
         var remake = f.Remakes.Items.Single();
         typeof(OpticalJobRemake).GetProperty(nameof(OpticalJobRemake.RowVersion))!.SetValue(remake, new byte[] { 1 });
         Assert.That(f.Inventory.Available, Is.Zero);
+        Assert.That(f.Inventory.ScrapCalls, Is.Zero);
+        Assert.That(f.Accounting.BreakageCalls, Is.Zero);
         await f.Service.StartRemakeAsync(f.Job.Id, remake.Id, new OpticalJobRemakeActionRequest(Version, Version));
         Assert.Multiple(() => {
             Assert.That(remake.Status, Is.EqualTo(OpticalRemakeStatus.InProduction));
@@ -115,7 +117,7 @@ public sealed class OpticalJobServiceTests
 
     // Use the actual EF repository and SQL Server model without connecting to a database.
     // The original code changed the newly tracked breakage to Modified before SaveChanges.
-    [TestCase(true, 1, OpticalBreakageStatus.ReplacementAvailable, OpticalRemakeStatus.Ready)]
+    [TestCase(true, 1, OpticalBreakageStatus.AwaitingReplacement, OpticalRemakeStatus.Ready)]
     [TestCase(true, 0, OpticalBreakageStatus.AwaitingReplacement, OpticalRemakeStatus.AwaitingMaterials)]
     [TestCase(false, 1, OpticalBreakageStatus.Closed, null)]
     public async Task RecordBreakage_NewEntitiesRemainAddedUntilSave(bool requiresReplacement, int available,
@@ -124,8 +126,8 @@ public sealed class OpticalJobServiceTests
         using var context = new OasDbContext(new DbContextOptionsBuilder<OasDbContext>()
             .UseSqlServer("Server=(localdb)\\mssqllocaldb;Database=tracking_only;Trusted_Connection=True;")
             .Options);
-        var breakageRepository = new EfRepository<OpticalJobBreakage, Guid>(context);
-        var remakeRepository = new EfRepository<OpticalJobRemake, Guid>(context);
+        var breakageRepository = new TrackingOnlyRepository<OpticalJobBreakage>(context);
+        var remakeRepository = new TrackingOnlyRepository<OpticalJobRemake>(context);
         var f = await CreateInProductionAsync(available, breakageRepository, remakeRepository);
 
         var id = await f.Service.RecordBreakageAsync(f.Job.Id, new RecordOpticalJobBreakageRequest(f.Line.Id,
@@ -139,8 +141,8 @@ public sealed class OpticalJobServiceTests
             Assert.That(breakage.State, Is.EqualTo(EntityState.Added));
             Assert.That(breakage.Entity.Status, Is.EqualTo(expectedBreakageStatus));
             Assert.That(remakes.Length, Is.EqualTo(requiresReplacement ? 1 : 0));
-            Assert.That(f.Inventory.ScrapCalls, Is.EqualTo(requiresReplacement && available > 0 ? 1 : 0));
-            Assert.That(f.Accounting.BreakageCalls, Is.EqualTo(requiresReplacement && available > 0 ? 1 : 0));
+            Assert.That(f.Inventory.ScrapCalls, Is.Zero);
+            Assert.That(f.Accounting.BreakageCalls, Is.Zero);
             Assert.That(f.Purchasing.Calls, Is.EqualTo(requiresReplacement && available == 0 ? 1 : 0));
             if (remakes.Length == 1)
             {
@@ -181,7 +183,7 @@ public sealed class OpticalJobServiceTests
         await f.Service.StartRemakeAsync(f.Job.Id, id, request);
         Assert.That(remake.Status, Is.EqualTo(OpticalRemakeStatus.AwaitingMaterials));
         Assert.That(remake.ReplacementPurchaseRequestLineId, Is.Not.Null);
-        Assert.ThrowsAsync<ConflictException>(async () => await f.Service.StartRemakeAsync(f.Job.Id, id, request));
+        await f.Service.StartRemakeAsync(f.Job.Id, id, request);
         Assert.Multiple(() => {
             Assert.That(f.Inventory.IssueCalls, Is.Zero);
             Assert.That(f.Purchasing.Calls, Is.EqualTo(1));
@@ -210,7 +212,7 @@ public sealed class OpticalJobServiceTests
             Assert.That(f.Accounting.RemakeCalls, Is.Zero);
         });
         var receipt = new OpticalReplacementReceiptService(f.Remakes, new FakeGenericRepository<OpticalJobBreakage, Guid>(),
-            new FakeGenericRepository<OpticalJob, Guid>([f.Job]), f.Inventory, f.Accounting, TimeProvider.System);
+            new FakeGenericRepository<OpticalJob, Guid>([f.Job]), f.Inventory, TimeProvider.System);
         await receipt.ReconcileAsync(f.WarehouseId, [oldDemand]);
         Assert.That(remake.Status, Is.EqualTo(OpticalRemakeStatus.Ready));
         Assert.That(remake.ReplacementWarehouseId, Is.EqualTo(alternative));
@@ -324,6 +326,36 @@ public sealed class OpticalJobServiceTests
         });
     }
 
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public async Task FinalQc_DirectReadinessOrSafeAcceptance(bool accept, bool criticalFailure)
+    {
+        var checks = new FakeGenericRepository<OpticalQualityCheck, Guid>();
+        var items = new FakeGenericRepository<OpticalQualityCheckItem, Guid>();
+        var f = await CreateInProductionAsync(2m, qcRepo: checks, qcItems: items);
+        await f.Service.SendToQualityControlAsync(f.Job.Id, new OpticalJobActionRequest(Version));
+        var check = checks.Items.Single();
+        typeof(OpticalQualityCheck).GetProperty(nameof(OpticalQualityCheck.RowVersion))!.SetValue(check, new byte[] { 1 });
+        foreach (var item in check.Items) await items.AddAsync(item);
+        var result = check.Items.Select(i => new OpticalQualityCheckItemRequest(i.CheckCode,
+            accept && i.CheckCode == (criticalFailure ? "POWER" : "COSMETIC_CONDITION")
+                ? OAS.Contracts.Sales.Enums.OpticalQualityCheckItemResult.Fail
+                : OAS.Contracts.Sales.Enums.OpticalQualityCheckItemResult.Pass)).ToArray();
+        var request = new CompleteOpticalQualityCheckRequest(Version, result, QualityCheckRowVersion: Version,
+            AcceptWithRemarks: accept, AcceptanceReason: accept ? "ملاحظة شكلية موثقة" : null);
+        if (criticalFailure)
+        {
+            Assert.ThrowsAsync<ConflictException>(async () => await f.Service.CompleteQualityControlAsync(f.Job.Id, check.Id, request));
+            Assert.That(f.Job.Status, Is.EqualTo(OpticalJobStatus.AwaitingQC));
+            return;
+        }
+        await f.Service.CompleteQualityControlAsync(f.Job.Id, check.Id, request);
+        Assert.That(f.Job.Status, Is.EqualTo(OpticalJobStatus.ReadyForDelivery));
+        Assert.That(check.Result, Is.EqualTo(accept ? OpticalQualityCheckResult.AcceptedWithRemarks : OpticalQualityCheckResult.Passed));
+        Assert.That(f.Inventory.IssueCalls, Is.Zero);
+    }
+
     [Test]
     public async Task ManualTreatmentDuringQc_IsRejected()
     {
@@ -332,6 +364,55 @@ public sealed class OpticalJobServiceTests
         Assert.ThrowsAsync<ConflictException>(async () => await f.Service.CreateRemakeAsync(f.Job.Id,
             new CreateOpticalJobRemakeRequest(f.Line.Id, null, null, f.Line.ProductVariantId, 1m, "broken", f.WarehouseId, Version)));
         Assert.That(f.Remakes.Items, Is.Empty);
+    }
+
+    [Test]
+    public async Task Remake_PartialStock_RequestsOnlyMissingQuantity_AndCancellationReleasesReservation()
+    {
+        var f = await CreateInProductionAsync(0.4m);
+        var id = await f.Service.CreateRemakeAsync(f.Job.Id, new CreateOpticalJobRemakeRequest(f.Line.Id, null, null,
+            f.Line.ProductVariantId, 1m, "scratch", f.WarehouseId, Version));
+        var remake = f.Remakes.Items.Single();
+        typeof(OpticalJobRemake).GetProperty(nameof(OpticalJobRemake.RowVersion))!.SetValue(remake, new byte[] { 1 });
+        Assert.That(f.Purchasing.LastRequestedQuantity, Is.EqualTo(0.6m));
+        Assert.That(f.Inventory.Available, Is.Zero);
+        await f.Service.StartRemakeAsync(f.Job.Id, id, new OpticalJobRemakeActionRequest(Version, Version, CancellationReason: "entered by mistake"));
+        Assert.Multiple(() => {
+            Assert.That(remake.Status, Is.EqualTo(OpticalRemakeStatus.Cancelled));
+            Assert.That(f.Inventory.Available, Is.EqualTo(0.4m));
+            Assert.That(f.Accounting.RemakeCalls, Is.Zero);
+            Assert.That(f.Purchasing.ReleasedDemand, Is.Not.Null);
+        });
+    }
+
+    [Test]
+    public async Task Remake_CurrentWarehouseBecomesAvailable_NoDuplicatePurchaseOrIssue()
+    {
+        var f = await CreateInProductionAsync(0m);
+        var id = await f.Service.CreateRemakeAsync(f.Job.Id, new CreateOpticalJobRemakeRequest(f.Line.Id, null, null,
+            f.Line.ProductVariantId, 1m, "scratch", f.WarehouseId, Version));
+        var remake = f.Remakes.Items.Single();
+        typeof(OpticalJobRemake).GetProperty(nameof(OpticalJobRemake.RowVersion))!.SetValue(remake, new byte[] { 1 });
+        f.Inventory.Available = 1m;
+        await f.Service.StartRemakeAsync(f.Job.Id, id, new OpticalJobRemakeActionRequest(Version, Version, f.WarehouseId, true));
+        Assert.That(f.Inventory.IssueCalls, Is.Zero);
+        await f.Service.StartRemakeAsync(f.Job.Id, id, new OpticalJobRemakeActionRequest(Version, Version));
+        Assert.Multiple(() => { Assert.That(f.Inventory.IssueCalls, Is.EqualTo(1)); Assert.That(f.Purchasing.Calls, Is.EqualTo(1)); Assert.That(f.Accounting.RemakeCalls, Is.EqualTo(1)); });
+    }
+
+    [Test]
+    public async Task Remake_CancelledPurchaseRequest_CanRetryWithoutDuplicateActiveDemand()
+    {
+        var f = await CreateInProductionAsync(0m);
+        var id = await f.Service.CreateRemakeAsync(f.Job.Id, new CreateOpticalJobRemakeRequest(f.Line.Id, null, null,
+            f.Line.ProductVariantId, 1m, "scratch", f.WarehouseId, Version));
+        var remake = f.Remakes.Items.Single();
+        typeof(OpticalJobRemake).GetProperty(nameof(OpticalJobRemake.RowVersion))!.SetValue(remake, new byte[] { 1 });
+        f.Purchasing.DemandValid = false;
+        await f.Service.StartRemakeAsync(f.Job.Id, id, new OpticalJobRemakeActionRequest(Version, Version));
+        await f.Service.StartRemakeAsync(f.Job.Id, id, new OpticalJobRemakeActionRequest(Version, Version));
+        Assert.That(f.Purchasing.Calls, Is.EqualTo(2));
+        Assert.That(f.Inventory.IssueCalls, Is.Zero);
     }
 
     private static async Task<(OpticalJobService Service, OpticalJob Job, OpticalJobLine Line, Guid WarehouseId,
@@ -405,6 +486,14 @@ public sealed class OpticalJobServiceTests
         return order;
     }
 
+    private sealed class TrackingOnlyRepository<TEntity>(OasDbContext context) : FakeGenericRepository<TEntity, Guid>, IRepository<TEntity, Guid>
+        where TEntity : Entity<Guid>
+    {
+        public new async Task AddAsync(TEntity entity, CancellationToken cancellationToken = default)
+        { await base.AddAsync(entity, cancellationToken); await context.Set<TEntity>().AddAsync(entity, cancellationToken); }
+        public new void Update(TEntity entity) { base.Update(entity); context.Set<TEntity>().Update(entity); }
+    }
+
     private sealed class ReadRepository<TEntity>(List<TEntity> items) : IReadRepository<TEntity, Guid>
         where TEntity : Entity<Guid>
     {
@@ -445,6 +534,19 @@ public sealed class OpticalJobServiceTests
         public Guid? LastIssueWarehouse { get; private set; }
         public int IssueCalls { get; private set; }
         public int ScrapCalls { get; private set; }
+        private readonly Dictionary<Guid, (Guid Warehouse, Guid Variant, decimal Quantity)> _reserved = new();
+        public Task<decimal> GetReservedReplacementAsync(Guid remakeId, Guid warehouseId, Guid variantId, CancellationToken ct = default) =>
+            Task.FromResult(_reserved.TryGetValue(remakeId, out var row) && row.Warehouse == warehouseId && row.Variant == variantId ? row.Quantity : 0m);
+        public async Task<decimal> ReserveReplacementAsync(Guid jobId, Guid remakeId, Guid warehouseId, Guid variantId, decimal quantity, DateTimeOffset atUtc, CancellationToken ct = default)
+        {
+            var existing = await GetReservedReplacementAsync(remakeId, warehouseId, variantId, ct);
+            var more = Math.Min(quantity - existing, Available);
+            Available -= more;
+            _reserved[remakeId] = (warehouseId, variantId, existing + more);
+            return existing + more;
+        }
+        public Task ReleaseReplacementAsync(Guid remakeId, DateTimeOffset atUtc, bool consuming, CancellationToken ct = default)
+        { if (_reserved.Remove(remakeId, out var row)) Available += row.Quantity; return Task.CompletedTask; }
         public Task<decimal> GetAvailableQuantityAsync(Guid warehouseId, Guid productVariantId, CancellationToken cancellationToken = default) => Task.FromResult(Available);
         public Task<OpticalJobInventoryPostingResult> IssueMaterialsAsync(Guid opticalJobId, Guid requestId, string jobCode, Guid warehouseId, IReadOnlyCollection<OpticalJobMaterialIssueLine> lines, string createdBy, DateTimeOffset atUtc, CancellationToken cancellationToken = default)
         { LastIssueWarehouse = warehouseId; IssueCalls++; Available -= lines.Sum(x => x.Quantity); return Task.FromResult(new OpticalJobInventoryPostingResult(Guid.NewGuid(), 1m)); }
@@ -465,15 +567,19 @@ public sealed class OpticalJobServiceTests
     private sealed class NoopPurchasingPort : IOpticalJobPurchasingPort
     {
         public int Calls { get; private set; }
+        public decimal LastRequestedQuantity { get; private set; }
+        public bool DemandValid { get; set; } = true;
+        public Task<bool> IsReplacementDemandValidAsync(Guid purchaseRequestLineId, CancellationToken ct = default) => Task.FromResult(DemandValid);
         public Guid? ReleasedDemand { get; private set; }
         public Task<string> ReleaseReplacementDemandAsync(OpticalJob job, Guid purchaseRequestLineId, bool allowCancellation, DateTimeOffset atUtc, CancellationToken cancellationToken = default)
         { ReleasedDemand = purchaseRequestLineId; return Task.FromResult("released demand"); }
         public Task<Guid?> CreateReplacementDemandAsync(OpticalJob job, OpticalJobLine line, Guid warehouseId, Guid productVariantId, decimal quantity, DateOnly requestDate, string reason, CancellationToken cancellationToken = default)
-        { Calls++; return Task.FromResult<Guid?>(Guid.NewGuid()); }
+        { Calls++; LastRequestedQuantity = quantity; DemandValid = true; return Task.FromResult<Guid?>(Guid.NewGuid()); }
     }
 
     private sealed class NoopSalesPort : IOpticalJobSalesPort
     {
+        public Task IssueInitialMaterialsAsync(OpticalJob job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task MarkReadyForDeliveryAsync(OpticalJob job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task EnsureDeliveryEligibleAsync(OpticalJob job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task MarkDeliveredAsync(OpticalJob job, CancellationToken cancellationToken = default) => Task.CompletedTask;

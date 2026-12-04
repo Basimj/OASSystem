@@ -21,4 +21,10 @@ public sealed record OpticalJobRemakeDto(
     string? ReplacementWarehouseName = null,
     string? PurchaseRequestCode = null,
     Guid? PurchaseRequestId = null,
-    bool ReplacementIssued = false);
+    bool ReplacementIssued = false,
+    decimal? TotalCostBase = null,
+    Guid? InventoryTransactionId = null,
+    string? InventoryTransactionNumber = null,
+    Guid? JournalEntryId = null,
+    string? JournalNumber = null,
+    Guid? ResultQualityCheckId = null);

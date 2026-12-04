@@ -182,7 +182,7 @@ public partial class OpticalJobsPage : ComponentBase
         if (_selected is not { } job || job.StatusKey is not ("MaterialsAvailable" or "MaterialsIssued") ||
             string.IsNullOrWhiteSpace(job.SavedTechnicianId) || job.Breakages.Count > 0 || job.Remakes.Any(x => x.Status == "AwaitingMaterials"))
         { Snackbar.Error("تحقق من توفر المواد وتعيين الفني قبل بدء العمل."); return Task.CompletedTask; }
-        return MutateAsync(() => Jobs.StartAsync(job.Id, new OpticalJobActionRequest(job.RowVersion)), "تم بدء العمل في الطلب.");
+        return MutateAsync(() => Jobs.StartAsync(job.Id, new OpticalJobActionRequest(job.RowVersion)), "تم بدء العمل وصرف المواد المحجوزة للطلب.", () => Jobs.CheckStartPostingAsync(job.Id));
     }
 
     private async Task IssueMaterialsAsync()
@@ -225,35 +225,43 @@ public partial class OpticalJobsPage : ComponentBase
             return;
         }
         var hasFailure = items.Any(x => x.Result == OpticalQualityCheckItemResult.Fail);
-        var action = hasFailure && Enum.TryParse<OpticalQcFailureAction>(_selected.QcFailureAction, out var parsed) ? parsed : (OpticalQcFailureAction?)null;
-        if (hasFailure && string.IsNullOrWhiteSpace(_selected.QcFailureReason))
-        {
-            Snackbar.Error("اكتب سبب فشل فحص الجودة.");
-            return;
-        }
+        var hasLens = _selected.Lines.Any(l => l.TypeText is "عدسة" or "عدسة لاصقة");
+        var hasFrame = _selected.Lines.Any(l => l.TypeText == "إطار");
+        if (items.Any(x => x.Result == OpticalQualityCheckItemResult.NotApplicable && (x.CheckCode switch
+            { "POWER" => hasLens, "FRAME" => hasFrame, "ALIGNMENT" => hasFrame, "COSMETIC_CONDITION" => hasLens || hasFrame, _ => false })))
+        { Snackbar.Error("لا يمكن استثناء الفحوص الإلزامية لهذا الأمر."); return; }
         if (!hasFailure && !items.Any(x => x.Result == OpticalQualityCheckItemResult.Pass))
         { Snackbar.Error("يجب أن ينجح فحص واحد على الأقل."); return; }
         if (_selected.Remakes.Any(x => x.Status != "AwaitingQC") || _selected.Breakages.Any(b =>
             b.Status is not ("ReplacementAvailable" or "ReplacementReceived") || !_selected.Remakes.Any(r => r.SourceBreakageId == b.Id)))
         { Snackbar.Error("توجد معالجات معلقة. افتح تبويب المعالجات واستكملها قبل اعتماد الفحص."); return; }
-        var remakeLine = hasFailure ? ParseGuid(_selected.QcRemakeLineId) : null;
-        Guid? warehouse = null;
-        if (hasFailure)
+        var acceptWithRemarks = hasFailure && _selected.QcAcceptWithRemarks;
+        if (acceptWithRemarks && (items.Any(x => x.Result == OpticalQualityCheckItemResult.Fail && x.CheckCode != "COSMETIC_CONDITION") || string.IsNullOrWhiteSpace(_selected.QcAcceptanceReason)))
+        { Snackbar.Error("القبول بتحفظ للملاحظات الشكلية فقط، مع توثيق السبب."); return; }
+        var drafts = _selected.QcTreatments.ToList();
+        if (hasFailure && !acceptWithRemarks && (!string.IsNullOrWhiteSpace(_selected.QcRemakeLineId) || drafts.Count == 0))
         {
-            var line = _selected.Lines.FirstOrDefault(x => x.Id == remakeLine);
-            if (!action.HasValue || line is null || _selected.QcRemakeQuantity <= 0m || _selected.QcRemakeQuantity > line.Quantity)
-            { Snackbar.Error("حدد نوع المعالجة والبند والكمية الصحيحة."); return; }
-            if (HasPendingTreatment(_selected, line.Id)) { Snackbar.Error("توجد معالجة معلقة للبند."); return; }
-            if (action == OpticalQcFailureAction.Remake && line.ProductVariantId.HasValue)
+            if (ParseGuid(_selected.QcRemakeLineId) is not Guid lineId || string.IsNullOrWhiteSpace(_selected.QcFailureReason))
+            { Snackbar.Error("حدد البند وسبب فشل فحص الجودة."); return; }
+            drafts.Add(new(lineId, _selected.QcFailureAction, _selected.QcRemakeQuantity, _selected.QcFailureReason, ParseGuid(_selected.QcWarehouseId), _selected.QcWarehouseDisplay));
+        }
+        var treatments = new List<OpticalQualityTreatmentRequest>();
+        if (hasFailure && !acceptWithRemarks)
+        {
+            if (drafts.Select(x => x.LineId).Distinct().Count() != drafts.Count) { Snackbar.Error("لا تكرر معالجة البند نفسه في محاولة واحدة."); return; }
+            foreach (var draft in drafts)
             {
-                warehouse = ParseGuid(_selected.QcWarehouseId);
-                if (!warehouse.HasValue) { Snackbar.Error("اختر مخزن البديل."); return; }
+                var line = _selected.Lines.FirstOrDefault(x => x.Id == draft.LineId);
+                if (!Enum.TryParse<OpticalQcFailureAction>(draft.Action, out var action) || line is null || draft.Quantity <= 0 || draft.Quantity > line.Quantity || string.IsNullOrWhiteSpace(draft.Reason) || draft.Reason.Length > 1000 || HasPendingTreatment(_selected, line.Id))
+                { Snackbar.Error("تحقق من بيانات جميع المعالجات المطلوبة."); return; }
+                if (action == OpticalQcFailureAction.Remake && line.ProductVariantId.HasValue && !draft.WarehouseId.HasValue) { Snackbar.Error("اختر مخزن البديل."); return; }
+                treatments.Add(new(line.Id, action, draft.Quantity, draft.Reason, draft.WarehouseId));
             }
         }
-        var request = new CompleteOpticalQualityCheckRequest(_selected.RowVersion, items, action,
-            hasFailure ? _selected.QcFailureReason : null, qc.GeneralNotes, remakeLine, _selected.QcRemakeQuantity, qc.RowVersion, warehouse);
+        var request = new CompleteOpticalQualityCheckRequest(_selected.RowVersion, items, Notes: qc.GeneralNotes, QualityCheckRowVersion: qc.RowVersion, Treatments: treatments,
+            AcceptWithRemarks: acceptWithRemarks, AcceptanceReason: acceptWithRemarks ? _selected.QcAcceptanceReason : null);
         await MutateAsync(() => Jobs.CompleteQualityControlAsync(_selected.Id, qc.Id, request),
-            hasFailure ? "تم تسجيل فشل الجودة وفتح مسار المعالجة." : "تم اجتياز فحص الجودة.");
+            acceptWithRemarks ? "تم اعتماد الجاهزية بتحفظ. التسليم من طلبات العملاء." : hasFailure ? "تم تسجيل فشل الجودة وفتح مسار المعالجة." : "تم اجتياز فحص الجودة واعتماد الجاهزية للتسليم.");
     }
 
     private Task ReadyAsync()
@@ -341,6 +349,28 @@ public partial class OpticalJobsPage : ComponentBase
             () => Jobs.StartRemakeAsync(jobId, remakeId, request),
             "تم تحديث إعادة التصنيع حسب توفر البديل.",
             () => Jobs.CheckRemakePostingAsync(jobId, remakeId, warehouseId));
+    }
+
+    private Task CancelTreatmentAsync((Guid Id, string Reason) value)
+    {
+        var job = _selected;
+        var remake = job?.Remakes.FirstOrDefault(x => x.Id == value.Id);
+        if (job is null || remake is null || string.IsNullOrWhiteSpace(value.Reason)) { Snackbar.Error("حدد سبب إلغاء المعالجة."); return Task.CompletedTask; }
+        var reason = value.Reason.Trim();
+        if (reason.Length > 500) { Snackbar.Error("سبب الإلغاء يجب ألا يتجاوز 500 حرف."); return Task.CompletedTask; }
+        var request = new OpticalJobRemakeActionRequest(job.RowVersion, remake.RowVersion, CancellationReason: reason);
+        return MutateAsync(() => Jobs.StartRemakeAsync(job.Id, remake.Id, request), "تم إلغاء المعالجة وفك حجز البديل.",
+            () => Jobs.CheckRemakePostingAsync(job.Id, remake.Id, null, cancelTreatment: true));
+    }
+
+    private Task RefreshReplacementAsync(Guid remakeId)
+    {
+        var job = _selected;
+        var remake = job?.Remakes.FirstOrDefault(x => x.Id == remakeId);
+        if (job is null || remake?.WarehouseId is not Guid warehouse) return Task.CompletedTask;
+        var request = new OpticalJobRemakeActionRequest(job.RowVersion, remake.RowVersion, warehouse, ChangeWarehouseOnly: true);
+        return MutateAsync(() => Jobs.StartRemakeAsync(job.Id, remake.Id, request), "تم تحديث توفر البديل وحجزه.",
+            () => Jobs.CheckRemakePostingAsync(job.Id, remake.Id, warehouse, changeWarehouseOnly: true));
     }
 
     private Task ChangeWarehouseAsync(Guid remakeId)

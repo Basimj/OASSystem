@@ -10,6 +10,7 @@ using OAS.Contracts.Sales.CustomerOrders;
 using OAS.Domain.Accounting.Entities;
 using OAS.Domain.Sales.Entities;
 using OAS.Domain.Sales.Enums;
+using OAS.Domain.Features.Employees.Entities;
 
 namespace OAS.Application.Sales.CustomerOrders.Commands;
 
@@ -17,7 +18,11 @@ public sealed class CancelCustomerOrderCommandHandler(
     ICustomerOrderAggregateRepository repository,
     IReadRepository<SalesInvoice, Guid> invoices,
     IReadRepository<CustomerAdvance, Guid> advances,
-    IReadRepository<OpticalJob, Guid> opticalJobs,
+    IRepository<OpticalJob, Guid> opticalJobs,
+    IRepository<OpticalJobStatusHistory, Guid> labHistory,
+    IReadRepository<OpticalJobRemake, Guid> labRemakes,
+    IReadRepository<OpticalJobBreakage, Guid> labBreakages,
+    IReadRepository<Employee, Guid> employees,
     ICustomerDemandProcurementPort customerDemand,
     ISalesStockReservationService stock,
     ICurrentUser currentUser,
@@ -55,13 +60,14 @@ public sealed class CancelCustomerOrderCommandHandler(
                 "لا يمكن إلغاء طلب العميل لوجود عربون فعال. يجب رد العربون أو تسويته أولًا.");
 
         var activeJobs = await opticalJobs.ListAsync(
-            new Specification<OpticalJob>().Where(x =>
-                x.CustomerOrderId == order.Id && x.IsActive),
-            ct);
-        if (activeJobs.Count > 0)
-            throw new ConflictException(
-                "sales_order_cancel_optical_job_exists",
-                "لا يمكن إلغاء طلب العميل لوجود أمر معمل فعال. أغلق أو ألغِ أمر المعمل أولًا.");
+            new Specification<OpticalJob>().Where(x => x.CustomerOrderId == order.Id && x.IsActive).Tracking(), ct);
+        foreach (var lab in activeJobs)
+        {
+            if (lab.StartedAtUtc.HasValue || lab.Status is not (OpticalJobStatus.Approved or OpticalJobStatus.AwaitingMaterials or OpticalJobStatus.MaterialsAvailable) ||
+                await labRemakes.CountAsync(new Specification<OpticalJobRemake>().Where(x => x.OpticalJobId == lab.Id), ct) > 0 ||
+                await labBreakages.CountAsync(new Specification<OpticalJobBreakage>().Where(x => x.OpticalJobId == lab.Id), ct) > 0)
+                throw new ConflictException("sales_order_cancel_optical_job_started", "بدأ تصنيع الطلب أو توجد معالجة مرتبطة به؛ لا يمكن إلغاؤه دون تسوية المواد والعمل المنفذ.");
+        }
 
         // Cancel only shortage requests that have not been committed to a purchase order.
         // The procurement port blocks cancellation if any customer demand is already committed.
@@ -73,6 +79,16 @@ public sealed class CancelCustomerOrderCommandHandler(
         var now = timeProvider.GetUtcNow();
         await stock.ReleaseOrderReservationsAsync(order.Id, now, ct);
         order.Cancel(now, currentUser.UserId);
+        foreach (var lab in activeJobs)
+        {
+            var from = lab.Status;
+            lab.Cancel();
+            opticalJobs.Update(lab);
+            var technician = lab.AssignedTechnicianId is Guid tech ? await employees.GetByIdAsync(tech, ct) : null;
+            var actor = Guid.TryParse(currentUser.UserId, out var id) && id != Guid.Empty ? id : new Guid("00000000-0000-0000-0000-000000000001");
+            await labHistory.AddAsync(OpticalJobStatusHistory.Create(Guid.NewGuid(), lab.Id, from, lab.Status,
+                "تم إلغاء أمر المعمل من طلب العميل قبل بدء التصنيع.", actor, now, null, lab.AssignedTechnicianId, technician?.DisplayName), ct);
+        }
         repository.Update(order);
         await unitOfWork.SaveChangesAsync(ct);
         return await assembler.OrderAsync(order, ct);

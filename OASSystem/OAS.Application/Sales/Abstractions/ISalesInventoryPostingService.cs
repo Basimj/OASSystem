@@ -8,4 +8,6 @@ public sealed record SalesInventoryPostingResult(IReadOnlyList<Guid> InventoryTr
 public interface ISalesInventoryPostingService
 {
     Task<SalesInventoryPostingResult> PostAsync(SalesInvoice invoice, string postedBy, DateTimeOffset postedAtUtc, CancellationToken cancellationToken = default);
+    Task<SalesInventoryPostingResult> PostLinesAsync(SalesInvoice invoice, IReadOnlyCollection<Guid> lineIds, string postedBy, DateTimeOffset postedAtUtc, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException("Selective inventory posting is not implemented.");
 }

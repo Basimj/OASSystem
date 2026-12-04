@@ -28,6 +28,7 @@ public partial class DeliverySettlementPage : ComponentBase
     [Parameter] public EventCallback OnDelivered { get; set; }
     private bool _readyForDelivery;
     private string? _loadError;
+    private string? _qualityAcceptanceNote;
     private string? _successText;
     private bool CanDeliver => !_busy && _loadedOrderId == OrderId && _readyForDelivery;
     private string DeliveryActionText => _model.PaymentPlan == "AccountCredit" || _model.Outstanding <= 0m
@@ -52,6 +53,7 @@ public partial class DeliverySettlementPage : ComponentBase
         _readyForDelivery = false;
         _loadedOrderId = null;
         _loadError = null;
+        _qualityAcceptanceNote = null;
         try
         {
             var context = await Checkout.GetCheckoutContextAsync(OrderId);
@@ -61,6 +63,7 @@ public partial class DeliverySettlementPage : ComponentBase
                 Snackbar.Error(_loadError);
                 return;
             }
+            _qualityAcceptanceNote = context.QualityAcceptanceNote;
             _orderCurrencyId = context.Order.CurrencyId;
             _model = new UiDeliverySettlementModel
             {

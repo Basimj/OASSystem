@@ -88,6 +88,8 @@ public sealed class OpticalJobService(
         if (sourceLines.Length != requestedIds.Count)
             throw new ConflictException("optical_job_order_line_missing", "أحد أسطر أمر المعمل لا ينتمي إلى طلب العميل.");
 
+        if (sourceLines.Length != order.Lines.Count(x => x.IsActive && x.RequiresProduction))
+            throw new ConflictException("optical_job_all_lines_required", "يجب تضمين جميع بنود التصنيع في أمر المعمل الواحد.");
         var lineNumber = 1;
         foreach (var source in sourceLines)
         {
@@ -144,33 +146,9 @@ public sealed class OpticalJobService(
         await AddHistoryAsync(job, job.Status, job.Status, action, cancellationToken);
     }
 
-    public async Task IssueMaterialsAsync(Guid id, IssueOpticalJobMaterialsRequest request, CancellationToken cancellationToken = default)
-    {
-        var job = await GetForUpdateAsync(id, request.RowVersion, cancellationToken);
-        if (job.Status is not (OpticalJobStatus.MaterialsAvailable or OpticalJobStatus.InProduction))
-            throw new ConflictException("optical_job_material_issue_state", "لا يمكن صرف مواد إضافية في حالة أمر المعمل الحالية.");
-        var lines = request.Lines
-            .Where(x => x.ProductVariantId != Guid.Empty && x.Quantity > 0m)
-            .Select(x => new OpticalJobMaterialIssueLine(x.ProductVariantId, x.Quantity))
-            .ToArray();
-        if (lines.Length == 0)
-            throw new ConflictException("optical_job_materials_required", "يجب تحديد مادة إضافية واحدة على الأقل للصرف.");
-
-        var requestId = request.RequestId ?? Guid.NewGuid();
-        await inventory.IssueMaterialsAsync(job.Id, requestId, job.JobCode, request.WarehouseId, lines,
-            CurrentUserText(), timeProvider.GetUtcNow(), cancellationToken);
-        if (job.Status == OpticalJobStatus.MaterialsAvailable)
-        {
-            var from = job.Status;
-            job.MarkMaterialsIssued();
-            await AddHistoryAsync(job, from, job.Status, "تم صرف مواد إنتاج إضافية.", cancellationToken);
-        }
-        else
-        {
-            await AddHistoryAsync(job, job.Status, job.Status, "تم صرف مواد إنتاج إضافية أثناء العمل.", cancellationToken);
-        }
-        jobs.Update(job);
-    }
+    // Additional consumables have no accounting posting in this version. Do not allow unbalanced stock issues.
+    public Task IssueMaterialsAsync(Guid id, IssueOpticalJobMaterialsRequest request, CancellationToken cancellationToken = default) =>
+        throw new ConflictException("optical_extra_materials_disabled", "صرف مواد المعمل الإضافية غير متاح حتى اكتمال الترحيل المحاسبي.");
 
     public async Task StartAsync(Guid id, OpticalJobActionRequest request, CancellationToken cancellationToken = default)
     {
@@ -182,14 +160,15 @@ public sealed class OpticalJobService(
         if (await HasOpenBlockingBreakageAsync(job.Id, cancellationToken) || await HasAwaitingMaterialRemakeAsync(job.Id, cancellationToken))
             throw new ConflictException("optical_job_blocked", "لا يمكن بدء العمل مع وجود كسر أو إعادة تصنيع بانتظار مواد.");
 
+        var order = await orders.GetAggregateAsync(job.CustomerOrderId, true, cancellationToken)
+            ?? throw new NotFoundException(nameof(CustomerOrder), job.CustomerOrderId);
+        if (order.Status != CustomerOrderStatus.ReadyForProduction)
+            throw new ConflictException("optical_order_not_ready_to_start", "طلب العميل ليس جاهزًا لبدء التصنيع.");
+        await sales.IssueInitialMaterialsAsync(job, cancellationToken);
         var from = job.Status;
         job.Start(timeProvider.GetUtcNow());
         await AddHistoryAsync(job, from, job.Status, "تم بدء الإنتاج.", cancellationToken);
-
-        var order = await orders.GetAggregateAsync(job.CustomerOrderId, true, cancellationToken)
-            ?? throw new NotFoundException(nameof(CustomerOrder), job.CustomerOrderId);
-        if (order.Status == CustomerOrderStatus.ReadyForProduction)
-            order.StartProduction();
+        order.StartProduction();
         jobs.Update(job);
         orders.Update(order);
     }
@@ -237,12 +216,20 @@ public sealed class OpticalJobService(
         if (groupedIncoming.Any(x => x.Count() != 1))
             throw new ConflictException("optical_qc_duplicate_check", "لا يمكن إرسال بند فحص الجودة نفسه أكثر من مرة.");
         var incoming = groupedIncoming.ToDictionary(x => x.Key, x => x.Single(), StringComparer.OrdinalIgnoreCase);
+        if (incoming.Count != items.Count || request.Items.Any(x => !Enum.IsDefined(x.Result)))
+            throw new ConflictException("optical_qc_items_invalid", "يجب تقييم قائمة الفحوص المحددة فقط.");
+        var productionLines = await jobLines.ListAsync(new Specification<OpticalJobLine>().Where(x => x.OpticalJobId == job.Id), cancellationToken);
+        var hasLens = productionLines.Any(l => l.LineType == OpticalJobLineType.Lens || l.LineType == OpticalJobLineType.ContactLens);
+        var hasFrame = productionLines.Any(l => l.LineType == OpticalJobLineType.Frame);
         foreach (var item in items)
         {
             if (!incoming.TryGetValue(item.CheckCode, out var value))
                 throw new ConflictException("optical_qc_incomplete", $"يجب تقييم بند الجودة '{item.CheckName}'.");
             if (value.Result == OAS.Contracts.Sales.Enums.OpticalQualityCheckItemResult.NotChecked)
                 throw new ConflictException("optical_qc_incomplete", $"يجب تقييم بند الجودة '{item.CheckName}'.");
+            var required = item.CheckCode switch { "POWER" => hasLens, "FRAME" => hasFrame, "ALIGNMENT" => hasFrame, "COSMETIC_CONDITION" => hasLens || hasFrame, _ => false };
+            if (required && value.Result == OAS.Contracts.Sales.Enums.OpticalQualityCheckItemResult.NotApplicable)
+                throw new ConflictException("optical_qc_required_check", $"فحص '{item.CheckName}' إلزامي لهذا الأمر.");
             item.SetResult((OpticalQualityCheckItemResult)(byte)value.Result, value.Notes);
             qualityCheckItems.Update(item);
         }
@@ -251,6 +238,8 @@ public sealed class OpticalJobService(
         var actor = CurrentUserGuid();
         var now = timeProvider.GetUtcNow();
         var from = job.Status;
+        if (request.AcceptWithRemarks && !hasFail)
+            throw new ConflictException("optical_qc_acceptance_requires_failure", "القبول بتحفظ يتطلب وجود ملاحظة غير ناجحة.");
         if (!hasFail)
         {
             if (!items.Any(x => x.Result == OpticalQualityCheckItemResult.Pass))
@@ -258,24 +247,66 @@ public sealed class OpticalJobService(
             await EnsureQcCanPassAsync(job.Id, cancellationToken);
             check.CompletePassed(actor, now, true, request.Notes);
             job.PassQualityControl();
-            await CompletePassedRemakesAndBreakagesAsync(job.Id, now, cancellationToken);
+            await CompleteEvaluatedRemakesAndBreakagesAsync(job.Id, check.Id, now, cancellationToken);
             await AddHistoryAsync(job, from, job.Status, $"اجتاز فحص الجودة - المحاولة {check.AttemptNumber}.", cancellationToken);
+            job.MarkReadyForDelivery(now);
+            await sales.MarkReadyForDeliveryAsync(job, cancellationToken);
+            await AddHistoryAsync(job, OpticalJobStatus.QCPassed, job.Status, "تم اعتماد الجاهزية تلقائيًا بعد نجاح الجودة.", cancellationToken);
+        }
+        else if (request.AcceptWithRemarks)
+        {
+            // Only non-safety cosmetic observations may be accepted; no false pass is stored.
+            if (items.Any(x => x.Result == OpticalQualityCheckItemResult.Fail && x.CheckCode != "COSMETIC_CONDITION"))
+                throw new ConflictException("optical_qc_unsafe_acceptance", "القبول بتحفظ متاح للملاحظات الشكلية غير المؤثرة على السلامة والوصفة فقط.");
+            if (string.IsNullOrWhiteSpace(request.AcceptanceReason) || request.AcceptanceReason.Length > 1000 || (request.Treatments is { Count: > 0 } || request.FailureAction.HasValue || request.RemakeLineId.HasValue))
+                throw new ConflictException("optical_qc_acceptance_reason", "وثّق سبب القبول وموافقة العميل عند الحاجة، دون إنشاء معالجة جديدة.");
+            await EnsureQcCanPassAsync(job.Id, cancellationToken);
+            var reason = request.AcceptanceReason.Trim();
+            var notes = string.IsNullOrWhiteSpace(request.Notes) ? reason : reason + " — ملاحظات الفحص: " + request.Notes.Trim();
+            check.CompleteAcceptedWithRemarks(actor, now, notes[..Math.Min(notes.Length, 2000)], true);
+            // All executed treatments are operationally closed, not marked as a passed inspection.
+            // The result check is AcceptedWithRemarks and retains the failed inspection items.
+            await CompleteEvaluatedRemakesAndBreakagesAsync(job.Id, check.Id, now, cancellationToken);
+            job.AcceptQualityWithRemarks(now);
+            await sales.MarkReadyForDeliveryAsync(job, cancellationToken);
+            await AddHistoryAsync(job, from, job.Status, "اعتماد الجاهزية بتحفظ: " + reason[..Math.Min(reason.Length, 900)], cancellationToken);
         }
         else
         {
-            if (!request.FailureAction.HasValue || string.IsNullOrWhiteSpace(request.Reason))
-                throw new ConflictException("optical_qc_failure_action_required", "عند فشل فحص الجودة يجب تحديد إعادة عمل أو إعادة تصنيع وسبب الفشل.");
-            var action = (OpticalQcFailureAction)(byte)request.FailureAction.Value;
-            check.CompleteFailed(actor, now, action, request.Reason, true);
+            var requested = request.Treatments is { Count: > 0 } ? request.Treatments.ToArray() :
+                request.FailureAction.HasValue && request.RemakeLineId.HasValue && !string.IsNullOrWhiteSpace(request.Reason)
+                    ? new[] { new OpticalQualityTreatmentRequest(request.RemakeLineId.Value, request.FailureAction.Value, request.RemakeQuantity, request.Reason!, request.WarehouseId) }
+                    : Array.Empty<OpticalQualityTreatmentRequest>();
+            if (requested.Length == 0 || requested.Select(x => x.LineId).Distinct().Count() != requested.Length ||
+                requested.Any(x => x.LineId == Guid.Empty || x.Quantity <= 0m || string.IsNullOrWhiteSpace(x.Reason) || x.Reason.Length > 1000 || !Enum.IsDefined(x.Action)))
+                throw new ConflictException("optical_qc_failure_action_required", "حدد معالجة واحدة صحيحة لكل بند متضرر وسببها.");
+            var action = requested.Any(x => x.Action == OAS.Contracts.Sales.Enums.OpticalQcFailureAction.Remake) ? OpticalQcFailureAction.Remake : OpticalQcFailureAction.Rework;
+            // A failed job-level checklist does not prove unrelated prior treatments failed. Only mark the affected lines.
+            var affectedIds = requested.Select(x => x.LineId).ToArray();
+            var previousTreatments = await remakes.ListAsync(new Specification<OpticalJobRemake>().Where(x => x.OpticalJobId == job.Id && affectedIds.Contains(x.OpticalJobLineId) && x.Status == OpticalRemakeStatus.AwaitingQC).Tracking(), cancellationToken);
+            foreach (var treatment in previousTreatments)
+            {
+                treatment.FailQualityControl(check.Id, now);
+                remakes.Update(treatment);
+                if (treatment.SourceBreakageId is Guid breakageId)
+                {
+                    var breakage = await breakages.GetForUpdateAsync(breakageId, cancellationToken);
+                    if (breakage is not null && breakage.InventoryTransactionId.HasValue && breakage.Status is not (OpticalBreakageStatus.Closed or OpticalBreakageStatus.Cancelled))
+                    { breakage.Close(now); breakages.Update(breakage); }
+                }
+                await AddHistoryAsync(job, job.Status, job.Status, "فشلت معالجة سابقة في فحص الجودة؛ تم حفظ تكلفتها ونتيجتها.", cancellationToken);
+            }
+            var reason = string.Join("؛ ", requested.Select(x => x.Reason));
+            check.CompleteFailed(actor, now, action, reason[..Math.Min(reason.Length, 2000)], true);
             job.FailQualityControl(action);
-            await AddHistoryAsync(job, from, job.Status, $"فشل فحص الجودة ({(action == OpticalQcFailureAction.Rework ? "إعادة عمل" : "إعادة تصنيع")}): {request.Reason}", cancellationToken);
-
-            if (!request.RemakeLineId.HasValue)
-                throw new ConflictException("optical_qc_treatment_line_required", "حدد البند المطلوب معالجته.");
-            await EnsureNoPendingTreatmentAsync(job.Id, request.RemakeLineId.Value, cancellationToken);
-            await CreateRemakeInternalAsync(job, request.RemakeLineId.Value, check.Id, null, null,
-                request.RemakeQuantity, request.Reason, request.WarehouseId, cancellationToken,
-                isRework: action == OpticalQcFailureAction.Rework);
+            await AddHistoryAsync(job, from, job.Status, $"فشل فحص الجودة: {reason[..Math.Min(reason.Length, 900)]}", cancellationToken);
+            foreach (var treatment in requested)
+            {
+                await EnsureNoPendingTreatmentAsync(job.Id, treatment.LineId, cancellationToken);
+                await CreateRemakeInternalAsync(job, treatment.LineId, check.Id, null, null,
+                    treatment.Quantity, treatment.Reason, treatment.WarehouseId, cancellationToken,
+                    isRework: treatment.Action == OAS.Contracts.Sales.Enums.OpticalQcFailureAction.Rework);
+            }
         }
         qualityChecks.Update(check);
         jobs.Update(job);
@@ -312,39 +343,19 @@ public sealed class OpticalJobService(
             request.RequiresReplacement, actor, now, request.IdempotencyKey);
         await breakages.AddAsync(breakage, cancellationToken);
 
-        // A replacement is an additional physical unit consumed because the first unit broke. We only
-        // scrap it immediately when stock exists. When it does not, the breakage waits for Purchasing;
-        // this avoids a negative balance and avoids consuming the already-posted sale line twice.
         if (!request.RequiresReplacement)
         {
-            // The sold unit was already consumed by Sales posting. Closing a non-replacement
-            // breakage must not decrease inventory a second time.
+            // Legacy no-replacement events do not consume another unit.
             breakage.Close(now);
         }
         else
         {
             if (request.WarehouseId is not Guid warehouseId || warehouseId == Guid.Empty)
                 throw new ConflictException("optical_breakage_warehouse_required", "يجب تحديد المخزن عند طلب بديل للكسر.");
-
-            var available = await inventory.GetAvailableQuantityAsync(warehouseId, request.ProductVariantId, cancellationToken);
-            if (available >= request.Quantity)
-            {
-                // Create the remake while the replacement is still visible as available; then
-                // consume that one additional unit exactly once against the breakage source.
-                await CreateRemakeInternalAsync(job, line.Id, null, breakage.Id, request.ProductVariantId,
-                    request.Quantity, request.ReasonText ?? request.ReasonCode, warehouseId, cancellationToken);
-                var scrap = await inventory.ScrapAsync(breakage.Id, job.JobCode, warehouseId, request.ProductVariantId,
-                    request.Quantity, CurrentUserText(), now, cancellationToken);
-                Guid? journalId = scrap.TotalCostBase > 0m ? await accounting.PostBreakageAsync(breakage, warehouseId, scrap.TotalCostBase, actor, now, cancellationToken) : null;
-                breakage.LinkScrap(scrap.InventoryTransactionId, journalId);
-                breakage.MarkReplacementAvailable();
-            }
-            else
-            {
-                breakage.MarkAwaitingReplacement();
-                await CreateRemakeInternalAsync(job, line.Id, null, breakage.Id, request.ProductVariantId,
-                    request.Quantity, request.ReasonText ?? request.ReasonCode, warehouseId, cancellationToken);
-            }
+            await CreateRemakeInternalAsync(job, line.Id, null, breakage.Id, request.ProductVariantId,
+                request.Quantity, request.ReasonText ?? request.ReasonCode, warehouseId, cancellationToken);
+            // Recording is reservation only; the replacement is issued when the treatment starts.
+            breakage.MarkAwaitingReplacement();
         }
 
         // AddAsync already tracks the new breakage. Update would change its state from Added
@@ -380,6 +391,11 @@ public sealed class OpticalJobService(
         SalesConcurrency.Ensure(request.RemakeRowVersion, remake.RowVersion, "إعادة التصنيع");
         if (job.Status is not (OpticalJobStatus.InProduction or OpticalJobStatus.AwaitingQC or OpticalJobStatus.QCPassed))
             throw new ConflictException("optical_remake_job_state", "يجب أن يكون أمر المعمل في التصنيع أو فحص الجودة لمعالجة السجلات العالقة.");
+        if (request.CancellationReason is not null)
+        {
+            await CancelPendingTreatmentAsync(job, remake, request.CancellationReason, cancellationToken);
+            return;
+        }
         if (request.ChangeWarehouseOnly)
         {
             await ChangeWaitingWarehouseAsync(job, remake, request.WarehouseId, cancellationToken);
@@ -422,25 +438,31 @@ public sealed class OpticalJobService(
             // Do not check availability or issue that unit again (including when stock is now zero).
             if (sourceBreakage?.InventoryTransactionId is null)
             {
-                if (remake.Status == OpticalRemakeStatus.AwaitingMaterials && remake.ReplacementPurchaseRequestLineId.HasValue)
-                    throw new ConflictException("optical_remake_materials_unavailable", "بانتظار استلام طلب شراء البديل المرتبط. حدّث الأمر بعد الاستلام.");
                 if ((remake.ReplacementWarehouseId ?? request.WarehouseId) is not Guid warehouseId || warehouseId == Guid.Empty)
                     throw new ConflictException("optical_remake_warehouse_required", "اختر مخزن البديل قبل البدء.");
                 remake.ConfigureTreatment(false, warehouseId);
-                var available = await inventory.GetAvailableQuantityAsync(warehouseId, variantId, cancellationToken);
-                if (available < remake.Quantity)
+                var reserved = await inventory.ReserveReplacementAsync(job.Id, remake.Id, warehouseId, variantId, remake.Quantity, now, cancellationToken);
+                if (reserved < remake.Quantity)
                 {
-                    var line = await jobLines.GetByIdAsync(remake.OpticalJobLineId, cancellationToken)
-                        ?? throw new NotFoundException(nameof(OpticalJobLine), remake.OpticalJobLineId);
-                    var demandId = await purchasing.CreateReplacementDemandAsync(job, line, warehouseId, variantId,
-                        remake.Quantity, DateOnly.FromDateTime(now.UtcDateTime), remake.Reason, cancellationToken);
+                    var demandId = remake.ReplacementPurchaseRequestLineId;
+                    if (!demandId.HasValue || !await purchasing.IsReplacementDemandValidAsync(demandId.Value, cancellationToken))
+                    {
+                        var line = await jobLines.GetByIdAsync(remake.OpticalJobLineId, cancellationToken)
+                            ?? throw new NotFoundException(nameof(OpticalJobLine), remake.OpticalJobLineId);
+                        demandId = await purchasing.CreateReplacementDemandAsync(job, line, warehouseId, variantId,
+                            remake.Quantity - reserved, DateOnly.FromDateTime(now.UtcDateTime), remake.Reason, cancellationToken);
+                    }
                     remake.MarkAwaitingMaterials(demandId);
                     remakes.Update(remake);
                     jobs.Update(job);
                     if (sourceBreakage is not null) { sourceBreakage.MarkAwaitingReplacement(); breakages.Update(sourceBreakage); }
-                    await AddHistoryAsync(job, job.Status, job.Status, "البديل غير متوفر؛ تم طلب التوريد.", cancellationToken);
+                    await AddHistoryAsync(job, job.Status, job.Status, "البديل غير مكتمل؛ تم حجز المتاح ومتابعة توريد الناقص.", cancellationToken);
                     return;
                 }
+                if (remake.Status == OpticalRemakeStatus.AwaitingMaterials)
+                    await DetachDemandAsync(job, remake, now, cancellationToken);
+                // Release reservation quantity for the actual outbound movement, inside the same UoW.
+                await inventory.ReleaseReplacementAsync(remake.Id, now, true, cancellationToken);
                 if (sourceBreakage is not null)
                 {
                     var scrap = await inventory.ScrapAsync(sourceBreakage.Id, job.JobCode, warehouseId, variantId,
@@ -467,6 +489,33 @@ public sealed class OpticalJobService(
         await AddHistoryAsync(job, job.Status, job.Status, $"بدء {(remake.IsRework ? "إعادة عمل" : "إعادة تصنيع")} {remake.Id:D}.", cancellationToken);
     }
 
+    private async Task<string> DetachDemandAsync(OpticalJob job, OpticalJobRemake remake, DateTimeOffset now, CancellationToken ct)
+    {
+        if (remake.ReplacementPurchaseRequestLineId is not Guid demand) return "لا يوجد طلب توريد سابق.";
+        var shared = await remakes.CountAsync(new Specification<OpticalJobRemake>().Where(x => x.Id != remake.Id && x.ReplacementPurchaseRequestLineId == demand), ct) > 0;
+        var note = await purchasing.ReleaseReplacementDemandAsync(job, demand, !shared, now, ct);
+        remake.DetachPurchaseDemand();
+        await AddHistoryAsync(job, job.Status, job.Status, note, ct);
+        return note;
+    }
+
+    private async Task CancelPendingTreatmentAsync(OpticalJob job, OpticalJobRemake remake, string reason, CancellationToken ct)
+    {
+        if (job.Status != OpticalJobStatus.InProduction || remake.StartedAtUtc.HasValue ||
+            remake.Status is not (OpticalRemakeStatus.Open or OpticalRemakeStatus.Ready or OpticalRemakeStatus.AwaitingMaterials) || remake.SourceQualityCheckId.HasValue)
+            throw new ConflictException("optical_treatment_cancel_locked", "لا يمكن إلغاء معالجة بدأت أو معالجة لازمة لفشل الجودة. يجب تصحيحها دون فقد آثارها.");
+        if (remake.SourceBreakageId.HasValue)
+            throw new ConflictException("optical_treatment_breakage_required", "لا يمكن إلغاء معالجة كسر حقيقي دون تحديد مصير المادة المتضررة.");
+        if (string.IsNullOrWhiteSpace(reason) || reason.Length > 500) throw new ConflictException("optical_treatment_cancel_reason", "حدد سبب إلغاء لا يتجاوز 500 حرف.");
+        var now = timeProvider.GetUtcNow();
+        await inventory.ReleaseReplacementAsync(remake.Id, now, false, ct);
+        await DetachDemandAsync(job, remake, now, ct);
+        remake.Cancel();
+        remakes.Update(remake);
+        jobs.Update(job);
+        await AddHistoryAsync(job, job.Status, job.Status, $"إلغاء معالجة قبل الصرف: {reason}", ct);
+    }
+
     private async Task ChangeWaitingWarehouseAsync(OpticalJob job, OpticalJobRemake remake, Guid? warehouseId, CancellationToken ct)
     {
         if (remake.Status != OpticalRemakeStatus.AwaitingMaterials || remake.StartedAtUtc.HasValue || remake.IsRework || remake.ProductVariantId is not Guid variantId)
@@ -481,21 +530,20 @@ public sealed class OpticalJobService(
                 source.InventoryTransactionId.HasValue || source.Status is OpticalBreakageStatus.Closed or OpticalBreakageStatus.Cancelled)
                 throw new ConflictException("optical_remake_warehouse_locked", "لا يمكن تغيير مخزن معالجة كسر مصروفة أو غير صالحة.");
         }
-        // The inventory port also excludes inactive and non-sales warehouses.
-        if (await inventory.GetAvailableQuantityAsync(target, variantId, ct) < remake.Quantity)
-            throw new ConflictException("optical_remake_materials_unavailable", "الكمية المتاحة في المخزن المختار غير كافية.");
         var now = timeProvider.GetUtcNow();
-        var purchaseNote = "لا يوجد طلب توريد سابق.";
-        if (remake.ReplacementPurchaseRequestLineId is Guid oldDemand)
-        {
-            var shared = await remakes.CountAsync(new Specification<OpticalJobRemake>().Where(x => x.Id != remake.Id && x.ReplacementPurchaseRequestLineId == oldDemand), ct) > 0;
-            purchaseNote = await purchasing.ReleaseReplacementDemandAsync(job, oldDemand, !shared, now, ct);
-        }
-        // Detach before future receipts can match this treatment. No inventory/journal is posted here.
+        var ownReserved = await inventory.GetReservedReplacementAsync(remake.Id, target, variantId, ct);
+        if (await inventory.GetAvailableQuantityAsync(target, variantId, ct) + ownReserved < remake.Quantity)
+            throw new ConflictException("optical_remake_materials_unavailable", "الكمية المتاحة في المخزن المختار غير كافية.");
+        if (remake.ReplacementWarehouseId != target)
+            await inventory.ReleaseReplacementAsync(remake.Id, now, false, ct);
+        var reserved = await inventory.ReserveReplacementAsync(job.Id, remake.Id, target, variantId, remake.Quantity, now, ct);
+        if (reserved < remake.Quantity)
+            throw new ConflictException("optical_remake_materials_unavailable", "تغير رصيد المخزن المختار؛ حدّث الأمر.");
+        await DetachDemandAsync(job, remake, now, ct);
         remake.ChangeWaitingWarehouse(target);
         remakes.Update(remake);
         jobs.Update(job);
-        await AddHistoryAsync(job, job.Status, job.Status, $"تم اعتماد مخزن بديل للمعالجة دون صرف. {purchaseNote}", ct);
+        await AddHistoryAsync(job, job.Status, job.Status, "تم اعتماد المخزن وحجز البديل دون صرف.", ct);
     }
 
     public async Task SendRemakeToQualityControlAsync(Guid id, Guid remakeId, OpticalJobRemakeActionRequest request, CancellationToken cancellationToken = default)
@@ -549,16 +597,8 @@ public sealed class OpticalJobService(
     public Task DeliverAsync(Guid id, OpticalJobActionRequest request, CancellationToken cancellationToken = default) =>
         throw new ConflictException("optical_delivery_owned_by_sales", "التسليم من طلبات العملاء فقط.");
 
-    public async Task CancelAsync(Guid id, OpticalJobActionRequest request, CancellationToken cancellationToken = default)
-    {
-        var job = await GetForUpdateAsync(id, request.RowVersion, cancellationToken);
-        if (await HasOpenBlockingBreakageAsync(job.Id, cancellationToken) || await HasOpenRemakeAsync(job.Id, cancellationToken))
-            throw new ConflictException("optical_job_cancel_blocked", "يجب إغلاق الكسور وإعادات التصنيع قبل إلغاء أمر المعمل.");
-        var from = job.Status;
-        job.Cancel();
-        await AddHistoryAsync(job, from, job.Status, "تم إلغاء أمر المعمل.", cancellationToken);
-        jobs.Update(job);
-    }
+    public Task CancelAsync(Guid id, OpticalJobActionRequest request, CancellationToken cancellationToken = default) =>
+        throw new ConflictException("optical_cancel_owned_by_sales", "إلغاء أمر المعمل يتم من طلب العميل حتى لا تتعارض الحالات والآثار المالية والمخزنية.");
 
     public Task<OpticalJobDetailsDto> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
         queryService.GetDetailsAsync(id, cancellationToken);
@@ -596,13 +636,13 @@ public sealed class OpticalJobService(
         if (isRework) remake.MarkReady();
         if (variantId.HasValue && warehouseId.HasValue && !isRework)
         {
-            var available = await inventory.GetAvailableQuantityAsync(warehouseId.Value, variantId.Value, cancellationToken);
-            if (available >= quantity)
+            var reserved = await inventory.ReserveReplacementAsync(job.Id, remake.Id, warehouseId.Value, variantId.Value, quantity, timeProvider.GetUtcNow(), cancellationToken);
+            if (reserved >= quantity)
                 remake.MarkReady();
             else
             {
                 var purchaseLineId = await purchasing.CreateReplacementDemandAsync(job, line, warehouseId.Value,
-                    variantId.Value, quantity, DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime), reason, cancellationToken);
+                    variantId.Value, quantity - reserved, DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime), reason, cancellationToken);
                 remake.MarkAwaitingMaterials(purchaseLineId);
             }
         }
@@ -625,7 +665,7 @@ public sealed class OpticalJobService(
     private async Task PrepareRemakesForQcAsync(Guid jobId, CancellationToken ct)
     {
         var open = await remakes.ListAsync(new Specification<OpticalJobRemake>().Where(x => x.OpticalJobId == jobId &&
-            x.Status != OpticalRemakeStatus.Completed && x.Status != OpticalRemakeStatus.Cancelled).Tracking(), ct);
+            x.Status != OpticalRemakeStatus.Completed && x.Status != OpticalRemakeStatus.Cancelled && x.Status != OpticalRemakeStatus.FailedQC).Tracking(), ct);
         if (open.Any(x => x.Status is not (OpticalRemakeStatus.InProduction or OpticalRemakeStatus.AwaitingQC)))
             throw new ConflictException("optical_job_remake_open", "ابدأ جميع عمليات إعادة التصنيع قبل إرسال الأمر للجودة.");
         var pendingBreakages = await breakages.ListAsync(new Specification<OpticalJobBreakage>().Where(x => x.OpticalJobId == jobId &&
@@ -639,7 +679,7 @@ public sealed class OpticalJobService(
     private async Task EnsureQcCanPassAsync(Guid jobId, CancellationToken ct)
     {
         var open = await remakes.ListAsync(new Specification<OpticalJobRemake>().Where(x => x.OpticalJobId == jobId &&
-            x.Status != OpticalRemakeStatus.Completed && x.Status != OpticalRemakeStatus.Cancelled), ct);
+            x.Status != OpticalRemakeStatus.Completed && x.Status != OpticalRemakeStatus.Cancelled && x.Status != OpticalRemakeStatus.FailedQC), ct);
         if (open.Any(x => x.Status != OpticalRemakeStatus.AwaitingQC))
             throw new ConflictException("optical_qc_remake_pending", "توجد معالجة جديدة لم تُنفذ. سجّل فشل الفحص وأعد العمل قبل اجتياز الجودة.");
         var pendingBreakages = await breakages.ListAsync(new Specification<OpticalJobBreakage>().Where(x => x.OpticalJobId == jobId &&
@@ -648,13 +688,13 @@ public sealed class OpticalJobService(
             throw new ConflictException("optical_qc_breakage_pending", "لا يمكن اجتياز الجودة مع وجود كسر غير معالج.");
     }
 
-    private async Task CompletePassedRemakesAndBreakagesAsync(Guid jobId, DateTimeOffset now, CancellationToken ct)
+    private async Task CompleteEvaluatedRemakesAndBreakagesAsync(Guid jobId, Guid qualityCheckId, DateTimeOffset now, CancellationToken ct)
     {
         var remakeRows = await remakes.ListAsync(new Specification<OpticalJobRemake>()
             .Where(x => x.OpticalJobId == jobId && x.Status == OpticalRemakeStatus.AwaitingQC).Tracking(), ct);
         foreach (var remake in remakeRows)
         {
-            remake.Complete(now);
+            remake.Complete(now, qualityCheckId);
             remakes.Update(remake);
             if (!remake.SourceBreakageId.HasValue) continue;
             var breakage = await breakages.GetForUpdateAsync(remake.SourceBreakageId.Value, ct);
@@ -690,7 +730,7 @@ public sealed class OpticalJobService(
 
     private async Task<bool> HasOpenRemakeAsync(Guid jobId, CancellationToken ct) =>
         await remakes.CountAsync(new Specification<OpticalJobRemake>().Where(x => x.OpticalJobId == jobId &&
-            x.Status != OpticalRemakeStatus.Completed && x.Status != OpticalRemakeStatus.Cancelled), ct) > 0;
+            x.Status != OpticalRemakeStatus.Completed && x.Status != OpticalRemakeStatus.Cancelled && x.Status != OpticalRemakeStatus.FailedQC), ct) > 0;
 
     private async Task<bool> HasAwaitingMaterialRemakeAsync(Guid jobId, CancellationToken ct) =>
         await remakes.CountAsync(new Specification<OpticalJobRemake>().Where(x => x.OpticalJobId == jobId &&
