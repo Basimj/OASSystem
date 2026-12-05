@@ -27,7 +27,7 @@ public sealed class PrescriptionConfiguration : IEntityTypeConfiguration<Prescri
         builder.HasIndex(x => x.PrescriptionCode)
             .IsUnique()
             .HasDatabaseName("UX_Prescriptions_PrescriptionCode");
-        builder.HasIndex(x => x.CustomerId).HasDatabaseName("IX_Prescriptions_CustomerId");
+        builder.HasIndex(x => x.CustomerId).IsUnique().HasDatabaseName("IX_Prescriptions_CustomerId");
         builder.HasIndex(x => x.PrescriptionDate).HasDatabaseName("IX_Prescriptions_PrescriptionDate");
         builder.HasIndex(x => x.Status).HasDatabaseName("IX_Prescriptions_Status");
 

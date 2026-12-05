@@ -49,6 +49,10 @@ public sealed class CreatePrescriptionCommandHandler(
                 "لا يمكن تكرار نفس العين داخل الإصدار.");
         }
 
+        if (await repository.CountAsync(new Specification<Prescription>()
+                .Where(x => x.CustomerId == customer.Id), ct) > 0)
+            throw new ConflictException("sales_customer_prescription_exists", "للعميل وصفة موجودة. أضف إصدارًا جديدًا إليها.");
+
         var code = request.Data.PrescriptionCode?.Trim();
 
         if (string.IsNullOrWhiteSpace(code))

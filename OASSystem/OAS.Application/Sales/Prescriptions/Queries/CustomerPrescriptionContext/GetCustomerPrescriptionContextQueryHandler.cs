@@ -21,7 +21,7 @@ public sealed class GetCustomerPrescriptionContextQueryHandler(
             ?? throw new NotFoundException(nameof(Customer), request.CustomerId);
 
         var customerPrescriptions = await prescriptions.ListAsync(
-            new Specification<Prescription>().Where(x => x.CustomerId == request.CustomerId && x.IsActive), ct);
+            new Specification<Prescription>().Where(x => x.CustomerId == request.CustomerId), ct);
         var latestPrescription = customerPrescriptions
             .OrderByDescending(x => x.PrescriptionDate)
             .ThenByDescending(x => x.CreatedAtUtc)
@@ -33,7 +33,7 @@ public sealed class GetCustomerPrescriptionContextQueryHandler(
                 false, null, null, null, null, null, null, null);
 
         var prescriptionRevisions = await revisions.ListAsync(
-            new Specification<PrescriptionRevision>().Where(x => x.PrescriptionId == latestPrescription.Id && x.IsActive), ct);
+            new Specification<PrescriptionRevision>().Where(x => x.PrescriptionId == latestPrescription.Id && x.IsActive && x.IsCurrent), ct);
         var latestRevision = prescriptionRevisions
             .OrderByDescending(x => x.IsCurrent)
             .ThenByDescending(x => x.RevisionNumber)
@@ -59,7 +59,7 @@ public sealed class GetCustomerPrescriptionContextQueryHandler(
             latestPrescription.PrescriptionCode,
             latestRevision?.Id,
             latestRevision?.RevisionNumber,
-            latestPrescription.PrescriptionDate,
+            latestRevision?.PrescriptionDate,
             od,
             os);
     }

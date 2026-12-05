@@ -51,11 +51,15 @@ public sealed class CreatePrescriptionRevisionCommandHandler(
                 "لا يمكن تكرار نفس العين في الإصدار.");
         }
 
+        foreach (var current in prescription.Revisions.Where(x => x.IsCurrent)) current.MarkSuperseded();
+        await unitOfWork.SaveChangesAsync(ct);
         var revision = prescription.AddRevision(
             Guid.NewGuid(),
             request.Request.EffectiveDate,
             request.Request.Reason);
 
+        prescription.SetRevisionExam(revision, request.Request.PrescriptionDate ?? request.Request.EffectiveDate,
+            request.Request.PrescribedBy, request.Request.ClinicName, request.Request.Notes);
         await revisions.AddAsync(revision, ct);
 
         foreach (var eye in request.Request.EyeDetails)
@@ -85,6 +89,7 @@ public sealed class CreatePrescriptionRevisionCommandHandler(
         if (prescription.Status == PrescriptionStatus.Draft)
             prescription.SetStatus(PrescriptionStatus.Active);
 
+        repository.Update(prescription);
         await unitOfWork.SaveChangesAsync(ct);
 
         return await assembler.PrescriptionAsync(prescription, ct);

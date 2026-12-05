@@ -1,5 +1,6 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using OAS.Application.Abstractions.Persistence;
 using OAS.Application.Common.Exceptions;
 
@@ -42,6 +43,32 @@ public sealed class EfUnitOfWork(OasDbContext dbContext) : IUnitOfWork
         }
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var result = await operation(cancellationToken);
+            await SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return result;
+        }
+        catch
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            throw;
+        }
+    }
+
+    public async Task<TResult> ExecuteSerializableAsync<TResult>(Func<CancellationToken, Task<TResult>> operation, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        if (dbContext.Database.CurrentTransaction is { } existing)
+        {
+            if (existing.GetDbTransaction().IsolationLevel != System.Data.IsolationLevel.Serializable)
+                throw new InvalidOperationException("A serializable transaction is required for this operation.");
+            var nested = await operation(cancellationToken);
+            await SaveChangesAsync(cancellationToken);
+            return nested;
+        }
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
         try
         {
             var result = await operation(cancellationToken);
@@ -325,6 +352,12 @@ public sealed class EfUnitOfWork(OasDbContext dbContext) : IUnitOfWork
         if (message.Contains("UX_EmployeeLoans_PaymentVoucher", StringComparison.OrdinalIgnoreCase)) { conflict = new ConflictException("employee_loan_voucher_duplicate", "Payment voucher is already linked to an employee loan."); return true; }
         if (message.Contains("UX_LoanInstallments_Loan_Sequence", StringComparison.OrdinalIgnoreCase)) { conflict = new ConflictException("loan_installment_sequence_duplicate", "Loan installment sequence already exists."); return true; }
         if (message.Contains("UX_EmployeeAdjustments_Code", StringComparison.OrdinalIgnoreCase)) { conflict = new ConflictException("hr_employee_adjustment_code_exists", "Employee adjustment code already exists."); return true; }
+
+        if (message.Contains("IX_Prescriptions_CustomerId", StringComparison.OrdinalIgnoreCase))
+        {
+            conflict = new ConflictException("sales_customer_prescription_exists", "للعميل وصفة موجودة. أعد تحميلها وأضف إصدارًا جديدًا.");
+            return true;
+        }
 
         if (message.Contains("UX_Prescriptions_PrescriptionCode", StringComparison.OrdinalIgnoreCase))
         {

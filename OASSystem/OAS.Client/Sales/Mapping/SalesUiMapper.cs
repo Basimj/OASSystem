@@ -31,6 +31,9 @@ public static class SalesUiMapper
     {
         Id = dto.Id,
         RevisionNumber = dto.RevisionNumber,
+        IsActive = dto.IsActive, PrescriptionDate = dto.PrescriptionDate,
+        PrescribedBy = dto.PrescribedBy, ClinicName = dto.ClinicName, Notes = dto.Notes,
+        CancellationReason = dto.CancellationReason, CancelledAtUtc = dto.CancelledAtUtc, CancelledBy = dto.CancelledBy,
         EffectiveDate = dto.EffectiveDate,
         Reason = dto.Reason,
         IsCurrent = dto.IsCurrent,
@@ -286,7 +289,11 @@ public static class SalesUiMapper
             m.EffectiveDate ?? DateOnly.FromDateTime(DateTime.Today),
             m.Reason,
             m.Eyes.Select(ToEyeRequest).ToArray(),
-            prescriptionRowVersion);
+            prescriptionRowVersion)
+        {
+            PrescriptionDate = m.PrescriptionDate, PrescribedBy = m.PrescribedBy,
+            ClinicName = m.ClinicName, Notes = m.Notes
+        };
 
     private static PrescriptionEyeDetailRequest ToEyeRequest(UiPrescriptionEyeModel x) =>
         new(

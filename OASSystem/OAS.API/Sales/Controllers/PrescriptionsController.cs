@@ -1,4 +1,9 @@
 using MediatR;
+using Microsoft.EntityFrameworkCore;
+using OAS.API.Accounting.Controllers;
+using OAS.Application.Common.Exceptions;
+using OAS.Domain.Sales.Entities;
+using OAS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -14,7 +19,7 @@ namespace OAS.API.Sales.Controllers;
 [Authorize]
 [EnableRateLimiting("api")]
 [Route("api/sales/prescriptions")]
-public sealed class PrescriptionsController(ISender sender) : ControllerBase
+public sealed class PrescriptionsController(ISender sender, OasDbContext db) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<PagedResult<PrescriptionDto>>> Get(
@@ -29,6 +34,14 @@ public sealed class PrescriptionsController(ISender sender) : ControllerBase
     [HttpGet("{id:guid}/documents")]
     public async Task<ActionResult<IReadOnlyList<PrescriptionRelatedDocumentDto>>> GetRelatedDocuments(Guid id, CancellationToken cancellationToken)
         => Ok(await sender.Send(new GetPrescriptionRelatedDocumentsQuery(id), cancellationToken));
+
+    [HttpGet("by-customer/{customerId:guid}")]
+    public async Task<ActionResult<PrescriptionDto>> GetByCustomer(Guid customerId, CancellationToken ct)
+    {
+        var dto = await sender.Send(new GetPrescriptionByCustomerQuery(customerId), ct);
+        if (dto is null) return NoContent();
+        return Ok(dto);
+    }
 
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<PrescriptionDto>> GetById(
@@ -46,6 +59,7 @@ public sealed class PrescriptionsController(ISender sender) : ControllerBase
         [FromBody] CreatePrescriptionRequest request,
         CancellationToken cancellationToken)
     {
+        await EnsureNamedCustomerAsync(request.CustomerId, cancellationToken);
         var entity = await sender.Send(new CreatePrescriptionCommand(request), cancellationToken);
         var dto = await sender.Send(new GetPrescriptionByIdQuery(entity.Id), cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = entity.Id }, dto);
@@ -66,12 +80,29 @@ public sealed class PrescriptionsController(ISender sender) : ControllerBase
         Guid id,
         [FromBody] CreatePrescriptionRevisionRequest request,
         CancellationToken cancellationToken)
-        => Ok(await sender.Send(new CreatePrescriptionRevisionCommand(id, request), cancellationToken));
+    {
+        var customerId = await db.Set<Prescription>().Where(x => x.Id == id).Select(x => (Guid?)x.CustomerId).SingleOrDefaultAsync(cancellationToken);
+        if (customerId.HasValue) await EnsureNamedCustomerAsync(customerId.Value, cancellationToken);
+        return Ok(await sender.Send(new CreatePrescriptionRevisionCommand(id, request), cancellationToken));
+    }
+
+    private async Task EnsureNamedCustomerAsync(Guid customerId, CancellationToken ct)
+    {
+        if (await WalkInCashSaleSettingsStore.GetCustomerIdAsync(db, ct) == customerId)
+            throw new ConflictException("sales_named_customer_required", "لا يمكن تسجيل وصفة للعميل العام. اختر العميل الفعلي.");
+    }
 
     [HttpPost("{id:guid}/status")]
     public async Task<ActionResult<PrescriptionDto>> SetStatus(
         Guid id,
         [FromBody] SetPrescriptionStatusRequest request,
         CancellationToken cancellationToken)
-        => Ok(await sender.Send(new SetPrescriptionStatusCommand(id, request), cancellationToken));
+    {
+        if (request.Status == OAS.Contracts.Sales.Enums.PrescriptionStatus.Active)
+        {
+            var customerId = await db.Set<Prescription>().Where(x => x.Id == id).Select(x => (Guid?)x.CustomerId).SingleOrDefaultAsync(cancellationToken);
+            if (customerId.HasValue) await EnsureNamedCustomerAsync(customerId.Value, cancellationToken);
+        }
+        return Ok(await sender.Send(new SetPrescriptionStatusCommand(id, request), cancellationToken));
+    }
 }

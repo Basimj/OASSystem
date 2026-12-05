@@ -30,6 +30,6 @@ public sealed class GetPrescriptionDashboardSummaryQueryHandler(
         var cancelled = await prescriptions.CountAsync(new Specification<Prescription>()
             .Where(x => x.Status == PrescriptionStatus.Cancelled), ct);
         var revisionCount = await revisions.CountAsync(cancellationToken: ct);
-        return new(total, drafts, active, cancelled, revisionCount);
+        return new(total, drafts, active, cancelled, revisionCount) { CancelledRevisions = await revisions.CountAsync(new Specification<PrescriptionRevision>().Where(x => !x.IsActive), ct) };
     }
 }

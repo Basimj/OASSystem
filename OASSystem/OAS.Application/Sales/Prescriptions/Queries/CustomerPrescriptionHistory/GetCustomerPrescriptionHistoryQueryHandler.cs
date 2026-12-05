@@ -33,15 +33,15 @@ public sealed class GetCustomerPrescriptionHistoryQueryHandler(
             items.AddRange(prescriptionRevisions.Select(x => (prescription, x)));
         }
 
-        var latestRevisionId = items
-            .OrderByDescending(x => x.Prescription.PrescriptionDate)
+        var latestRevisionId = items.Where(x => x.Revision.IsActive && x.Revision.IsCurrent)
+            .OrderByDescending(x => x.Revision.PrescriptionDate)
             .ThenByDescending(x => x.Revision.RevisionNumber)
             .Select(x => (Guid?)x.Revision.Id)
             .FirstOrDefault();
 
         var result = new List<PrescriptionHistoryItemDto>(items.Count);
         foreach (var item in items
-                     .OrderByDescending(x => x.Prescription.PrescriptionDate)
+                     .OrderByDescending(x => x.Revision.PrescriptionDate)
                      .ThenByDescending(x => x.Revision.RevisionNumber))
         {
             var eyes = await eyeDetails.ListAsync(
@@ -49,13 +49,13 @@ public sealed class GetCustomerPrescriptionHistoryQueryHandler(
             result.Add(new PrescriptionHistoryItemDto(
                 item.Prescription.Id,
                 item.Prescription.PrescriptionCode,
-                item.Prescription.PrescriptionDate,
-                (OAS.Contracts.Sales.Enums.PrescriptionStatus)(byte)item.Prescription.Status,
+                item.Revision.PrescriptionDate,
+                !item.Revision.IsActive ? OAS.Contracts.Sales.Enums.PrescriptionStatus.Cancelled : item.Revision.IsCurrent ? OAS.Contracts.Sales.Enums.PrescriptionStatus.Active : OAS.Contracts.Sales.Enums.PrescriptionStatus.Superseded,
                 item.Revision.Id,
                 item.Revision.RevisionNumber,
                 item.Revision.EffectiveDate,
-                item.Prescription.PrescribedBy,
-                item.Prescription.ClinicName,
+                item.Revision.PrescribedBy,
+                item.Revision.ClinicName,
                 latestRevisionId == item.Revision.Id,
                 item.Revision.IsCurrent,
                 MapEye(eyes.FirstOrDefault(x => x.Eye == OAS.Domain.Sales.Enums.EyeSide.RightOD)),

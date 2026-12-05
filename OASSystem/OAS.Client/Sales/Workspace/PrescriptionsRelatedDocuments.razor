@@ -13,18 +13,15 @@
     }
     else
     {
-        <div class="oas-rx-related__list">
-            @foreach (var doc in Documents)
-            {
-                <button type="button" @onclick="() => OnOpen.InvokeAsync(doc)" class="oas-rx-related__item">
-                    <i class="@(doc.DocumentType == "SalesInvoice" ? "fa-regular fa-file-lines" : "fa-solid fa-clipboard-list")"></i>
-                    <span>@(doc.DocumentType == "SalesInvoice" ? "فاتورة مبيعات" : "طلب عميل") <strong>@doc.DocumentCode</strong></span>
-                    @if (!string.IsNullOrWhiteSpace(doc.RevisionNumbers)) { <small>الإصدار @doc.RevisionNumbers</small> }
-                    <small>@doc.DocumentDate.ToString("yyyy/MM/dd")</small>
-                    <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
-                </button>
-            }
-        </div>
+        <div class="oas-rx-measure-scroll"><table class="oas-order-table oas-rx-data-table">
+            <thead><tr><th scope="col">نوع المستند</th><th scope="col">رقم المستند</th><th scope="col">الإصدار</th><th scope="col">التاريخ</th><th scope="col">عرض</th></tr></thead>
+            <tbody>
+                @foreach (var doc in Documents)
+                {
+                    <tr><td>@(doc.DocumentType == "SalesInvoice" ? "فاتورة مبيعات" : "طلب عميل")</td><td>@doc.DocumentCode</td><td>@(doc.RevisionNumbers ?? "—")</td><td>@doc.DocumentDate.ToString("dd/MM/yyyy")</td><td><button type="button" class="oas-order-view" @onclick="() => OnOpen.InvokeAsync(doc)"><i class="fa-regular fa-eye" aria-hidden="true"></i> عرض</button></td></tr>
+                }
+            </tbody>
+        </table></div>
     }
 </section>
 

@@ -19,6 +19,13 @@ public sealed class PrescriptionRevisionConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.PrescriptionId).IsRequired();
         builder.Property(x => x.RevisionNumber).IsRequired();
         builder.Property(x => x.EffectiveDate).IsRequired().HasColumnType("date");
+        builder.Property(x => x.PrescriptionDate).HasColumnType("date");
+        builder.Property(x => x.PrescribedBy).HasMaxLength(150);
+        builder.Property(x => x.ClinicName).HasMaxLength(150);
+        builder.Property(x => x.Notes).HasMaxLength(1000);
+        builder.Property(x => x.CancellationReason).HasMaxLength(500);
+        builder.Property(x => x.CancelledAtUtc).HasColumnType("datetimeoffset");
+        builder.Property(x => x.CancelledBy).HasMaxLength(64);
         builder.Property(x => x.Reason).HasMaxLength(500);
         builder.Property(x => x.IsCurrent).IsRequired();
         builder.Property(x => x.IsActive).IsRequired();

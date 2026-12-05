@@ -63,6 +63,7 @@ public sealed class Prescription : AuditableEntity<Guid>
         PrescribedBy = SalesDomainGuard.Optional(prescribedBy, 150, "Prescribed by");
         ClinicName = SalesDomainGuard.Optional(clinicName, 150, "Clinic name");
         Notes = SalesDomainGuard.Optional(notes, 1000, "Prescription notes");
+        _revisions.SingleOrDefault(x => x.IsCurrent && x.IsActive)?.SetExam(PrescriptionDate, PrescribedBy, ClinicName, Notes);
     }
 
     public PrescriptionRevision AddRevision(
@@ -88,38 +89,37 @@ public sealed class Prescription : AuditableEntity<Guid>
             isCurrent: true,
             isActive: true);
 
+        revision.SetExam(PrescriptionDate, PrescribedBy, ClinicName, Notes);
         _revisions.Add(revision);
         return revision;
+    }
+
+    public void SetRevisionExam(PrescriptionRevision revision, DateOnly date, string? doctor, string? clinic, string? notes)
+    {
+        if (!_revisions.Contains(revision) || !revision.IsCurrent)
+            throw new DomainException("Only the current revision can receive exam details.");
+        UpdateDetails(date, doctor, clinic, notes);
+    }
+
+    public void CancelRevision(Guid id, string reason, DateTimeOffset at, string? actor)
+    {
+        var revision = _revisions.SingleOrDefault(x => x.Id == id)
+            ?? throw new DomainException("Prescription revision not found.");
+        if (!revision.IsCurrent || !revision.IsActive)
+            throw new DomainException("Only the current active prescription revision can be cancelled.");
+        revision.Cancel(reason, at, actor);
+        Status = PrescriptionStatus.Draft;
+        IsActive = true;
     }
 
     public void SetStatus(PrescriptionStatus status)
     {
         SalesDomainGuard.Defined(status, "Prescription status");
-
-        if (status == Status)
-            return;
-
-        if (status == PrescriptionStatus.Active)
-            EnsureReadyForActivation();
-
-        var allowed = Status switch
-        {
-            PrescriptionStatus.Draft => status is PrescriptionStatus.Active or PrescriptionStatus.Cancelled,
-            PrescriptionStatus.Active => status is PrescriptionStatus.Superseded or PrescriptionStatus.Cancelled,
-            _ => false
-        };
-
-        if (!allowed)
-            throw new DomainException($"Invalid prescription status transition from {Status} to {status}.");
-
-        Status = status;
-        IsActive = status is PrescriptionStatus.Draft or PrescriptionStatus.Active;
-
-        if (!IsActive)
-        {
-            foreach (var revision in _revisions.Where(x => x.IsCurrent))
-                revision.MarkSuperseded();
-        }
+        if (status != PrescriptionStatus.Active)
+            throw new DomainException("Change prescription status through creation or cancellation of the current revision.");
+        EnsureReadyForActivation();
+        Status = PrescriptionStatus.Active;
+        IsActive = true;
     }
 
     private void EnsureReadyForActivation()

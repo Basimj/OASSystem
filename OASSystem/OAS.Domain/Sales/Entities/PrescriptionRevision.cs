@@ -22,6 +22,7 @@ public sealed class PrescriptionRevision : AuditableEntity<Guid>
 
         RevisionNumber = revisionNumber;
         EffectiveDate = effectiveDate;
+        PrescriptionDate = effectiveDate;
         Reason = SalesDomainGuard.Optional(reason, 500, "Revision reason");
         IsCurrent = isCurrent;
         IsActive = isActive;
@@ -31,6 +32,13 @@ public sealed class PrescriptionRevision : AuditableEntity<Guid>
     public int RevisionNumber { get; private set; }
     public DateOnly EffectiveDate { get; private set; }
     public string? Reason { get; private set; }
+    public DateOnly PrescriptionDate { get; private set; }
+    public string? PrescribedBy { get; private set; }
+    public string? ClinicName { get; private set; }
+    public string? Notes { get; private set; }
+    public string? CancellationReason { get; private set; }
+    public DateTimeOffset? CancelledAtUtc { get; private set; }
+    public string? CancelledBy { get; private set; }
     public bool IsCurrent { get; private set; }
     public bool IsActive { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
@@ -62,10 +70,22 @@ public sealed class PrescriptionRevision : AuditableEntity<Guid>
         return detail;
     }
 
-    public void MarkCurrent()
+    internal void SetExam(DateOnly date, string? doctor, string? clinic, string? notes)
     {
         EnsureActive();
-        IsCurrent = true;
+        PrescriptionDate = date;
+        PrescribedBy = SalesDomainGuard.Optional(doctor, 150, "Prescribed by");
+        ClinicName = SalesDomainGuard.Optional(clinic, 150, "Clinic name");
+        Notes = SalesDomainGuard.Optional(notes, 1000, "Prescription notes");
+    }
+
+    internal void Cancel(string reason, DateTimeOffset at, string? actor)
+    {
+        EnsureActive();
+        CancellationReason = SalesDomainGuard.Required(reason, 500, "Cancellation reason");
+        CancelledAtUtc = at;
+        CancelledBy = SalesDomainGuard.Optional(actor, 64, "Cancelled by");
+        Deactivate();
     }
 
     public void MarkSuperseded() => IsCurrent = false;

@@ -2,29 +2,40 @@
 @using OAS.UiLib.Core.Models.Sales
 
 <div class="oas-rx-prescription-editor" dir="rtl">
-    <div class="oas-rx-prescription-editor__fields">
+    <div class="oas-rx-prescription-editor__fields @(InitialRevision is null ? "oas-rx-prescription-editor__fields--saved" : null) @(ShowNotes ? "oas-rx-prescription-editor__fields--with-notes" : null)">
         <UiInputText Label="كود الوصفة" Value="@Model.PrescriptionCode" ValueChanged="CodeChanged" ReadOnly="true" />
-        <UiLookup Label="العميل" Value="@Model.CustomerId" ValueChanged="CustomerChanged" SearchAsync="SearchCustomersAsync"
-                  SelectedItem="@CustomerItem" Placeholder="ابحث بالكود أو الاسم أو الجوال..." Required="true" Disabled="@(ReadOnly || Model.Id.HasValue)" />
+        <div class="invoice-head-field invoice-head-customer">
+            <UiLookup Label="العميل" Value="@Model.CustomerId" ValueChanged="CustomerChanged" SearchAsync="SearchCustomersAsync"
+                      SelectedItem="@CustomerItem" Placeholder="ابحث بالكود أو الاسم أو الجوال..." Required="true"
+                      UsePopover="true" PopoverTitle="اختيار العميل" MinimumSearchLength="0"
+                      CreateContent="@(ReadOnly || Model.Id.HasValue ? null : CustomerCreateContent)" CreateTitle="إضافة عميل"
+                      Disabled="@(ReadOnly || Model.Id.HasValue)" />
+        </div>
         <UiInputText Label="الطبيب / الفاحص" Value="@Model.PrescribedBy" ValueChanged="PrescriberChanged" ReadOnly="@ReadOnly" />
         <UiInputText Label="العيادة" Value="@Model.ClinicName" ValueChanged="ClinicChanged" ReadOnly="@ReadOnly" />
         <UiInputDate Label="تاريخ الوصفة" Value="@Model.PrescriptionDate" ValueChanged="DateChanged" Required="true" ReadOnly="@ReadOnly" />
+        @if (InitialRevision is not null)
+        {
+            <UiInputDate Label="تاريخ السريان" Value="@InitialRevision.EffectiveDate" ValueChanged="EffectiveDateChanged" Required="true" ReadOnly="@ReadOnly" />
+        }
+        @if (ShowNotes)
+        {
+            <div class="oas-rx-prescription-editor__notes">
+                <UiInputText Label="ملاحظات الوصفة" MaxLength="1000" Value="@Model.Notes" ValueChanged="NotesChanged" ReadOnly="@ReadOnly" />
+            </div>
+        }
     </div>
-    @if (ShowNotes)
-    {
-        <div class="oas-rx-prescription-editor__notes">
-            <UiInputText Label="ملاحظات الوصفة" Value="@Model.Notes" ValueChanged="NotesChanged" ReadOnly="@ReadOnly" />
-        </div>
-    }
 </div>
 
 <!-- Historic revisions are rendered in UiPrescriptionRevisionHistory to keep the form compact. -->
 
 @code {
     [Parameter, EditorRequired] public UiPrescriptionFormModel Model { get; set; } = new();
+    [Parameter] public UiPrescriptionRevisionModel? InitialRevision { get; set; }
     [Parameter] public bool ReadOnly { get; set; }
     [Parameter] public bool ShowNotes { get; set; } = true;
     [Parameter] public Func<string, CancellationToken, Task<IReadOnlyList<UiLookupItem>>>? SearchCustomersAsync { get; set; }
+    [Parameter] public RenderFragment<UiLookupCreateContext>? CustomerCreateContent { get; set; }
     [Parameter] public EventCallback<string?> OnCustomerSelected { get; set; }
     [Parameter] public EventCallback OnChanged { get; set; }
 
@@ -34,5 +45,6 @@
     private async Task DateChanged(DateOnly? value) { Model.PrescriptionDate = value; await OnChanged.InvokeAsync(); }
     private async Task PrescriberChanged(string? value) { Model.PrescribedBy = value; await OnChanged.InvokeAsync(); }
     private async Task ClinicChanged(string? value) { Model.ClinicName = value; await OnChanged.InvokeAsync(); }
+    private async Task EffectiveDateChanged(DateOnly? value) { if (InitialRevision is not null) InitialRevision.EffectiveDate = value; await OnChanged.InvokeAsync(); }
     private async Task NotesChanged(string? value) { Model.Notes = value; await OnChanged.InvokeAsync(); }
 }

@@ -15,6 +15,8 @@ public sealed class UpdatePrescriptionCommandHandler(IPrescriptionAggregateRepos
             ?? throw new NotFoundException(nameof(Prescription), request.Id);
 
         SalesConcurrency.Ensure(request.Data.RowVersion, entity.RowVersion, "الوصفة");
+        if (!entity.Revisions.Any(x => x.IsCurrent && x.IsActive))
+            throw new ConflictException("sales_current_revision_required", "لا يوجد إصدار حالي للتعديل.");
         entity.UpdateDetails(
             request.Data.PrescriptionDate,
             request.Data.PrescribedBy,

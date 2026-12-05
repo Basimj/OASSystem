@@ -22,9 +22,9 @@ public static class SalesWorkflowUiMapper
             CustomerCode = dto.Customer.CustomerCode,
             CustomerName = dto.Customer.NameAr,
             Mobile = dto.Customer.Mobile,
-            PrescriptionText = dto.PrescriptionContext.HasPrescription
+            PrescriptionText = dto.PrescriptionContext.LatestRevisionId.HasValue
                 ? $"{dto.PrescriptionContext.LatestPrescriptionCode} / إصدار {dto.PrescriptionContext.LatestRevisionNumber}"
-                : "لا يوجد فحص محفوظ",
+                : dto.PrescriptionContext.HasPrescription ? "لا يوجد إصدار حالي" : "لا يوجد فحص محفوظ",
             StatusText = OrderStatus(dto.Order.Status),
             CurrencyId = dto.Order.CurrencyId.ToString(),
             CurrencyCode = dto.Order.CurrencyCodeSnapshot,

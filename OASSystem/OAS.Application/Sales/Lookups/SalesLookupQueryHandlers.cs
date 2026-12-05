@@ -186,7 +186,7 @@ public sealed class GetSalesPrescriptionRevisionsQueryHandler(
             new Specification<PrescriptionRevision>()
                 .Where(x =>
                     x.PrescriptionId == request.PrescriptionId &&
-                    x.IsActive)
+                    x.IsActive && x.IsCurrent)
                 .AddSort(
                     nameof(PrescriptionRevision.RevisionNumber),
                     OAS.Contracts.Common.Pagination.SortDirection.Descending);

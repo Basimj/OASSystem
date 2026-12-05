@@ -6,7 +6,7 @@ public static class SalesArabicPresenter
 {
     public static string PrescriptionStatusText(PrescriptionStatus value) => value switch
     {
-        PrescriptionStatus.Draft => "مسودة",
+        PrescriptionStatus.Draft => "بدون إصدار حالي",
         PrescriptionStatus.Active => "نشطة",
         PrescriptionStatus.Superseded => "مستبدلة",
         PrescriptionStatus.Cancelled => "ملغاة",

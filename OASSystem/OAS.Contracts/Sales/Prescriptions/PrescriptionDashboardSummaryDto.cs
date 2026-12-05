@@ -6,4 +6,7 @@ public sealed record PrescriptionDashboardSummaryDto(
     long DraftPrescriptions,
     long ActivePrescriptions,
     long CancelledPrescriptions,
-    long TotalRevisions);
+    long TotalRevisions)
+{
+    public long CancelledRevisions { get; init; }
+}

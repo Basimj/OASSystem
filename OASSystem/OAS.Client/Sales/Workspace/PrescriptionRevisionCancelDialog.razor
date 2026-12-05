@@ -1,0 +1,19 @@
+@namespace OAS.Client.Sales.Workspace
+@using OAS.UiLib.Services.Dialogs
+@inject IUiDialogService Dialogs
+<UiDialog Title="إلغاء الإصدار" OnClose="Cancel">
+    <ChildContent>
+        <p>سيبقى الإصدار في السجل التاريخي، ولن يكون متاحًا للاستخدام في المستندات الجديدة.</p>
+        <label for="rx-cancel-reason">سبب الإلغاء</label>
+        <textarea id="rx-cancel-reason" class="form-control" maxlength="500" rows="3" @bind="_reason" @bind:event="oninput"></textarea>
+    </ChildContent>
+    <Footer>
+        <UiButton Text="رجوع" Variant="ButtonVariant.Secondary" OnClick="@(_ => Cancel())" />
+        <UiButton Text="إلغاء" Variant="ButtonVariant.Danger" Disabled="@string.IsNullOrWhiteSpace(_reason)" OnClick="@(_ => Confirm())" />
+    </Footer>
+</UiDialog>
+@code {
+    private string _reason = string.Empty;
+    private Task Cancel() { Dialogs.Cancel(); return Task.CompletedTask; }
+    private Task Confirm() { if (!string.IsNullOrWhiteSpace(_reason)) Dialogs.Close(_reason.Trim()); return Task.CompletedTask; }
+}

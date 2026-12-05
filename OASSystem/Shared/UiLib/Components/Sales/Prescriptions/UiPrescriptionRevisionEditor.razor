@@ -2,118 +2,70 @@
 @using OAS.UiLib.Core.Models.Sales
 
 <div class="oas-rx-revision-editor" dir="rtl">
-    <aside class="oas-rx-revision-meta" aria-label="تفاصيل إصدار القياسات">
-        <div class="oas-rx-revision-meta__title">
-            <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
-            <strong>الإصدار @Model.RevisionNumber</strong>
-            <span>إصدار القياسات @Model.RevisionNumber</span>
-        </div>
-        <UiInputDate Label="تاريخ السريان" Value="@Model.EffectiveDate" ValueChanged="EffectiveDateChanged" Required="true" />
-        <UiInputText Label="سبب الإصدار" Value="@Model.Reason" ValueChanged="ReasonChanged" />
-        @if (Prescription is not null)
+    <div class="oas-rx-revision-meta">
+        @if (ShowEffectiveDate)
         {
-            <div class="oas-rx-revision-meta__status">
-                <span>حالة الوصفة</span>
-                <strong>@(Prescription.Id.HasValue ? Prescription.StatusText : "ستصبح نشطة بعد الحفظ")</strong>
-            </div>
-            <label class="oas-rx-revision-notes">
-                <span><i class="fa-solid fa-note-sticky" aria-hidden="true"></i> ملاحظات الوصفة</span>
-                <textarea rows="4" maxlength="2000" value="@Prescription.Notes" @onchange="PrescriptionNotesChangedAsync"
-                          readonly="@ReadOnlyPrescription" placeholder="ملاحظات حول الوصفة..."></textarea>
-            </label>
+            <UiInputDate Label="تاريخ السريان" Value="@Model.EffectiveDate" ValueChanged="EffectiveDateChanged" Required="true" />
         }
-        <p class="oas-rx-revision-meta__help">تُحفظ قياسات كل إصدار بصورة مستقلة؛ لن تتغير القياسات المستخدمة في المستندات السابقة.</p>
-    </aside>
-    <div class="oas-rx-measure-input-wrap">
-        <div class="oas-rx-history-title"><h3>قياسات النظر — الإصدار @Model.RevisionNumber</h3><span>المدخلات الفارغة تبقى بدون قيمة</span></div>
-        <div class="oas-rx-measure-scroll">
-            <table class="oas-rx-measure-table oas-rx-measure-table--editor">
-                <thead><tr><th scope="col">القياس</th><th scope="col">العين اليمنى OD</th><th scope="col">العين اليسرى OS</th></tr></thead>
-                <tbody>
-            <tr><th scope="row">SPH (الكروية)</th>
-                @foreach (var eye in OrderedEyes)
-                {
-                    <td><input type="number" step="0.25" aria-label="SPH (الكروية) - @eye.EyeText" class="@(FieldClass(eye, nameof(eye.SPH)))" value="@eye.SPH" @onchange="e => DecimalChanged(eye, nameof(eye.SPH), e)" />@if (FieldError(eye, nameof(eye.SPH)) is { } error) { <small class="oas-rx-field-error">@error</small> }</td>
-                }
-            </tr>
-            <tr><th scope="row">CYL (الأسطوانية)</th>
-                @foreach (var eye in OrderedEyes)
-                {
-                    <td><input type="number" step="0.25" aria-label="CYL (الأسطوانية) - @eye.EyeText" class="@(FieldClass(eye, nameof(eye.CYL)))" value="@eye.CYL" @onchange="e => DecimalChanged(eye, nameof(eye.CYL), e)" />@if (FieldError(eye, nameof(eye.CYL)) is { } error) { <small class="oas-rx-field-error">@error</small> }</td>
-                }
-            </tr>
-            <tr><th scope="row">Axis (المحور °)</th>
-                @foreach (var eye in OrderedEyes)
-                {
-                    <td><input type="number" step="1" min="0" max="180" aria-label="Axis (المحور °) - @eye.EyeText" class="@(FieldClass(eye, nameof(eye.Axis)))" value="@eye.Axis" @onchange="e => AxisChanged(eye, e)" />@if (FieldError(eye, nameof(eye.Axis)) is { } error) { <small class="oas-rx-field-error">@error</small> }</td>
-                }
-            </tr>
-            <tr><th scope="row">ADD (إضافة القراءة)</th>
-                @foreach (var eye in OrderedEyes)
-                {
-                    <td><input type="number" step="0.25" min="0" aria-label="ADD (إضافة القراءة) - @eye.EyeText" class="@(FieldClass(eye, nameof(eye.ADD)))" value="@eye.ADD" @onchange="e => DecimalChanged(eye, nameof(eye.ADD), e)" />@if (FieldError(eye, nameof(eye.ADD)) is { } error) { <small class="oas-rx-field-error">@error</small> }</td>
-                }
-            </tr>
-            <tr><th scope="row">Prism (المنشور)</th>
-                @foreach (var eye in OrderedEyes)
-                {
-                    <td><input type="number" step="0.25" min="0" aria-label="Prism (المنشور) - @eye.EyeText" class="@(FieldClass(eye, nameof(eye.Prism)))" value="@eye.Prism" @onchange="e => DecimalChanged(eye, nameof(eye.Prism), e)" />@if (FieldError(eye, nameof(eye.Prism)) is { } error) { <small class="oas-rx-field-error">@error</small> }</td>
-                }
-            </tr>
-            <tr><th scope="row">Prism Base (الاتجاه)</th>
-                @foreach (var eye in OrderedEyes)
-                {
-                    <td><select aria-label="Prism Base (الاتجاه) - @eye.EyeText" value="@eye.PrismBase" @onchange="e => PrismBaseChanged(eye, e)"><option value="None">بدون</option><option value="Up">أعلى</option><option value="Down">أسفل</option><option value="In">للداخل</option><option value="Out">للخارج</option></select></td>
-                }
-            </tr>
-            <tr><th scope="row">PD (mm)</th>
-                @foreach (var eye in OrderedEyes)
-                {
-                    <td><input type="number" step="0.5" min="0" aria-label="PD (mm) - @eye.EyeText" class="@(FieldClass(eye, nameof(eye.PD)))" value="@eye.PD" @onchange="e => DecimalChanged(eye, nameof(eye.PD), e)" />@if (FieldError(eye, nameof(eye.PD)) is { } error) { <small class="oas-rx-field-error">@error</small> }</td>
-                }
-            </tr>
-            <tr><th scope="row">Mono PD (mm)</th>
-                @foreach (var eye in OrderedEyes)
-                {
-                    <td><input type="number" step="0.5" min="0" aria-label="Mono PD (mm) - @eye.EyeText" class="@(FieldClass(eye, nameof(eye.MonocularPD)))" value="@eye.MonocularPD" @onchange="e => DecimalChanged(eye, nameof(eye.MonocularPD), e)" />@if (FieldError(eye, nameof(eye.MonocularPD)) is { } error) { <small class="oas-rx-field-error">@error</small> }</td>
-                }
-            </tr>
-            <tr><th scope="row">VA (حدة الإبصار)</th>
-                @foreach (var eye in OrderedEyes)
-                {
-                    <td><input type="text" aria-label="VA (حدة الإبصار) - @eye.EyeText" class="@(FieldClass(eye, nameof(eye.VA)))" value="@eye.VA" @onchange="e => TextChanged(eye, nameof(eye.VA), e)" />@if (FieldError(eye, nameof(eye.VA)) is { } error) { <small class="oas-rx-field-error">@error</small> }</td>
-                }
-            </tr>
-            <tr><th scope="row">Fitting Height (mm)</th>
-                @foreach (var eye in OrderedEyes)
-                {
-                    <td><input type="number" step="0.5" min="0" aria-label="Fitting Height (mm) - @eye.EyeText" class="@(FieldClass(eye, nameof(eye.FittingHeight)))" value="@eye.FittingHeight" @onchange="e => DecimalChanged(eye, nameof(eye.FittingHeight), e)" />@if (FieldError(eye, nameof(eye.FittingHeight)) is { } error) { <small class="oas-rx-field-error">@error</small> }</td>
-                }
-            </tr>
-            <tr><th scope="row">ملاحظات العين</th>
-                @foreach (var eye in OrderedEyes)
-                {
-                    <td><input type="text" aria-label="ملاحظات العين - @eye.EyeText" class="@(FieldClass(eye, nameof(eye.Notes)))" value="@eye.Notes" @onchange="e => NotesChanged(eye, e)" />@if (FieldError(eye, nameof(eye.Notes)) is { } error) { <small class="oas-rx-field-error">@error</small> }</td>
-                }
-            </tr>
-                </tbody>
-            </table>
-        </div>
-        <p class="oas-rx-measure-help"><i class="fa-solid fa-circle-info"></i> يتحقق النظام من النطاقات والقياسات عند الحفظ؛ مطابقة المخزون تتم لاحقًا عند اختيار العدسات.</p>
+        <UiInputText Label="سبب الإصدار" Value="@Model.Reason" ValueChanged="ReasonChanged" />
     </div>
+    @if (ShowEffectiveDate)
+    {
+        <div class="oas-rx-prescription-editor oas-rx-exam-fields">
+            <UiInputDate Label="تاريخ الفحص" Value="@Model.PrescriptionDate" ValueChanged="@(async (DateOnly? v) => { Model.PrescriptionDate = v; await OnChanged.InvokeAsync(); })" />
+            <UiInputText Label="الطبيب / الفاحص" MaxLength="150" Value="@Model.PrescribedBy" ValueChanged="@(async (string? v) => { Model.PrescribedBy = v; await OnChanged.InvokeAsync(); })" />
+            <UiInputText Label="العيادة" MaxLength="150" Value="@Model.ClinicName" ValueChanged="@(async (string? v) => { Model.ClinicName = v; await OnChanged.InvokeAsync(); })" />
+            <UiInputText Label="ملاحظات الفحص" MaxLength="1000" Value="@Model.Notes" ValueChanged="@(async (string? v) => { Model.Notes = v; await OnChanged.InvokeAsync(); })" />
+        </div>
+    }
+        <div class="oas-rx-measure-scroll"><table class="oas-order-table oas-rx-measure-table oas-rx-measure-table--editor" aria-label="قياسات النظر">
+            <thead><tr><th scope="col">العين</th><th scope="col">SPH</th><th scope="col">CYL</th><th scope="col">AXIS</th><th scope="col">ADD</th><th scope="col">PD (mm)</th></tr></thead>
+            <tbody>
+                @foreach (var eye in OrderedEyes)
+                {
+                    <tr @key="eye.Eye"><th scope="row">@eye.EyeText</th>
+                        <td><input type="number" dir="ltr" onfocus="this.select()" step="0.25" aria-label="SPH (الكروية) - @eye.EyeText" class="@(FieldClass(eye, nameof(eye.SPH)))" value="@eye.SPH" @onchange="e => DecimalChanged(eye, nameof(eye.SPH), e)" />@if (FieldError(eye, nameof(eye.SPH)) is { } error0) { <small class="oas-rx-field-error">@error0</small> }</td>
+                        <td><input type="number" dir="ltr" onfocus="this.select()" step="0.25" aria-label="CYL (الأسطوانية) - @eye.EyeText" class="@(FieldClass(eye, nameof(eye.CYL)))" value="@eye.CYL" @onchange="e => DecimalChanged(eye, nameof(eye.CYL), e)" />@if (FieldError(eye, nameof(eye.CYL)) is { } error1) { <small class="oas-rx-field-error">@error1</small> }</td>
+                        <td><input type="number" dir="ltr" onfocus="this.select()" step="1" min="0" max="180" aria-label="Axis (المحور °) - @eye.EyeText" class="@(FieldClass(eye, nameof(eye.Axis)))" value="@eye.Axis" @onchange="e => AxisChanged(eye, e)" />@if (FieldError(eye, nameof(eye.Axis)) is { } error2) { <small class="oas-rx-field-error">@error2</small> }</td>
+                        <td><input type="number" dir="ltr" onfocus="this.select()" step="0.25" min="0" aria-label="ADD (إضافة القراءة) - @eye.EyeText" class="@(FieldClass(eye, nameof(eye.ADD)))" value="@eye.ADD" @onchange="e => DecimalChanged(eye, nameof(eye.ADD), e)" />@if (FieldError(eye, nameof(eye.ADD)) is { } error3) { <small class="oas-rx-field-error">@error3</small> }</td>
+                        <td><input type="number" dir="ltr" onfocus="this.select()" step="0.5" min="0" aria-label="PD (mm) - @eye.EyeText" class="@(FieldClass(eye, nameof(eye.PD)))" value="@eye.PD" @onchange="e => DecimalChanged(eye, nameof(eye.PD), e)" />@if (FieldError(eye, nameof(eye.PD)) is { } error6) { <small class="oas-rx-field-error">@error6</small> }</td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+    <button type="button" class="oas-rx-extra-toggle" aria-expanded="@(_showExtra ? "true" : "false")" @onclick="ToggleExtra">
+        <span><i class="fa-solid fa-sliders" aria-hidden="true"></i> قياسات إضافية</span><i class="fa-solid @(_showExtra ? "fa-chevron-up" : "fa-chevron-down")" aria-hidden="true"></i>
+    </button>
+    @if (_showExtra)
+    {
+        <div class="oas-rx-measure-scroll"><table class="oas-order-table oas-rx-measure-table oas-rx-measure-table--editor" aria-label="القياسات الإضافية">
+            <thead><tr><th scope="col">العين</th><th scope="col">Prism</th><th scope="col">Base</th><th scope="col">Mono PD (mm)</th><th scope="col">VA</th><th scope="col">Fitting Height (mm)</th><th scope="col">ملاحظات العين</th></tr></thead>
+            <tbody>
+                @foreach (var eye in OrderedEyes)
+                {
+                    <tr @key="eye.Eye"><th scope="row">@eye.EyeText</th>
+                        <td><input type="number" dir="ltr" onfocus="this.select()" step="0.25" min="0" aria-label="Prism (المنشور) - @eye.EyeText" class="@(FieldClass(eye, nameof(eye.Prism)))" value="@eye.Prism" @onchange="e => DecimalChanged(eye, nameof(eye.Prism), e)" />@if (FieldError(eye, nameof(eye.Prism)) is { } error4) { <small class="oas-rx-field-error">@error4</small> }</td>
+                        <td><select aria-label="Prism Base (الاتجاه) - @eye.EyeText" value="@eye.PrismBase" @onchange="e => PrismBaseChanged(eye, e)"><option value="None">بدون</option><option value="Up">أعلى</option><option value="Down">أسفل</option><option value="In">للداخل</option><option value="Out">للخارج</option></select></td>
+                        <td><input type="number" dir="ltr" onfocus="this.select()" step="0.5" min="0" aria-label="Mono PD (mm) - @eye.EyeText" class="@(FieldClass(eye, nameof(eye.MonocularPD)))" value="@eye.MonocularPD" @onchange="e => DecimalChanged(eye, nameof(eye.MonocularPD), e)" />@if (FieldError(eye, nameof(eye.MonocularPD)) is { } error7) { <small class="oas-rx-field-error">@error7</small> }</td>
+                        <td><input type="text" maxlength="20" aria-label="VA (حدة الإبصار) - @eye.EyeText" class="@(FieldClass(eye, nameof(eye.VA)))" value="@eye.VA" @onchange="e => TextChanged(eye, nameof(eye.VA), e)" />@if (FieldError(eye, nameof(eye.VA)) is { } error8) { <small class="oas-rx-field-error">@error8</small> }</td>
+                        <td><input type="number" dir="ltr" onfocus="this.select()" step="0.5" min="0" aria-label="Fitting Height (mm) - @eye.EyeText" class="@(FieldClass(eye, nameof(eye.FittingHeight)))" value="@eye.FittingHeight" @onchange="e => DecimalChanged(eye, nameof(eye.FittingHeight), e)" />@if (FieldError(eye, nameof(eye.FittingHeight)) is { } error9) { <small class="oas-rx-field-error">@error9</small> }</td>
+                        <td><input type="text" maxlength="500" aria-label="ملاحظات العين - @eye.EyeText" class="@(FieldClass(eye, nameof(eye.Notes)))" value="@eye.Notes" @onchange="e => NotesChanged(eye, e)" />@if (FieldError(eye, nameof(eye.Notes)) is { } error10) { <small class="oas-rx-field-error">@error10</small> }</td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+    }
 </div>
 
 @code {
     [Parameter, EditorRequired] public UiPrescriptionRevisionModel Model { get; set; } = new();
     [Parameter] public EventCallback OnChanged { get; set; }
-    [Parameter] public UiPrescriptionFormModel? Prescription { get; set; }
-    [Parameter] public bool ReadOnlyPrescription { get; set; }
-    [Parameter] public EventCallback OnPrescriptionChanged { get; set; }
-    private async Task PrescriptionNotesChangedAsync(ChangeEventArgs args)
+    [Parameter] public bool ShowEffectiveDate { get; set; } = true;
+    private bool _showExtra;
+    private void ToggleExtra()
     {
-        if (Prescription is null || ReadOnlyPrescription) return;
-        Prescription.Notes = args.Value?.ToString();
-        await OnPrescriptionChanged.InvokeAsync();
+        if (_showExtra && _errors.Keys.Any(key => key.EndsWith(":Prism") || key.EndsWith(":MonocularPD") || key.EndsWith(":FittingHeight") || key.EndsWith(":VA") || key.EndsWith(":Notes"))) return;
+        _showExtra = !_showExtra;
     }
     private readonly Dictionary<string, string> _errors = new();
     private UiPrescriptionRevisionModel? _lastModel;
@@ -121,6 +73,7 @@
     {
         if (ReferenceEquals(_lastModel, Model)) return;
         _errors.Clear();
+        _showExtra = Model.Eyes.Any(x => x.Prism.HasValue || x.PrismBase != "None" || x.MonocularPD.HasValue || x.FittingHeight.HasValue || !string.IsNullOrWhiteSpace(x.VA) || !string.IsNullOrWhiteSpace(x.Notes));
         _lastModel = Model;
     }
     public bool HasInputErrors => _errors.Count > 0;

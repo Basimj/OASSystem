@@ -4,42 +4,77 @@
 @if (Model.Revisions.Count > 0)
 {
     <section class="oas-rx-history-layout" dir="rtl" aria-label="تاريخ إصدارات الوصفة">
-        <div class="oas-rx-history-layout__main">
-            <div class="oas-rx-history-title">
-                <h3>قياسات النظر — الإصدار @Selected?.RevisionNumber</h3>
-                @if (Selected?.IsCurrent == true) { <span class="oas-rx-state oas-rx-state--active">الحالي</span> }
-            </div>
-            <div class="oas-rx-measure-scroll">
-                <table class="oas-rx-measure-table">
-                    <thead><tr><th scope="col">القياس</th><th scope="col">العين اليمنى OD</th><th scope="col">العين اليسرى OS</th></tr></thead>
-                    <tbody>
-                        @foreach (var f in Measurements)
-                        {
-                            <tr><th scope="row">@f.Label</th><td>@DisplayEye("RightOD", f.Key)</td><td>@DisplayEye("LeftOS", f.Key)</td></tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-            @if (!string.IsNullOrWhiteSpace(Selected?.Reason)) { <p class="oas-rx-revision-reason">سبب الإصدار: @Selected.Reason</p> }
+        <div class="oas-rx-prescription-card__heading">
+            <h3><i class="fa-solid fa-eye" aria-hidden="true"></i> قياسات النظر — الإصدار @Selected?.RevisionNumber</h3>
+            @if (Selected?.IsActive == false) { <span class="oas-order-state is-red">ملغى</span> }
+            else if (Selected?.IsCurrent == true) { <span class="oas-order-state is-green">نشط</span> }
+            else { <span class="oas-order-state is-blue">سابق</span> }
         </div>
-        <aside class="oas-rx-history-layout__aside">
-            <h3><i class="fa-solid fa-layer-group"></i> سجل الإصدارات</h3>
-            @foreach (var revision in Model.Revisions.OrderByDescending(x => x.RevisionNumber))
-            {
-                <button type="button" class="oas-rx-history-item @(Selected?.RevisionNumber == revision.RevisionNumber ? "oas-rx-history-item--selected" : "")" @onclick="() => _selectedNumber = revision.RevisionNumber">
-                    <strong>الإصدار @revision.RevisionNumber</strong>
-                    @if (revision.IsCurrent) { <span class="oas-rx-state oas-rx-state--active">الحالي</span> }
-                    <small>@revision.EffectiveDate?.ToString("yyyy/MM/dd")</small>
-                </button>
-            }
-            <p>تُحفظ القياسات السابقة للطلبات والفواتير التاريخية.</p>
-        </aside>
+        @if (Selected is { } exam)
+        {
+            <div class="oas-rx-prescription-editor oas-rx-exam-fields">
+                <UiInputDate Label="تاريخ الفحص" Value="@exam.PrescriptionDate" ReadOnly="true" />
+                <UiInputText Label="الطبيب / الفاحص" Value="@exam.PrescribedBy" ReadOnly="true" />
+                <UiInputText Label="العيادة" Value="@exam.ClinicName" ReadOnly="true" />
+                <UiInputText Label="ملاحظات الفحص" Value="@exam.Notes" ReadOnly="true" />
+            </div>
+            @if (!exam.IsActive) { <p>سبب الإلغاء: @(exam.CancellationReason ?? "—")</p> }
+        }
+        <div class="oas-rx-measure-scroll"><table class="oas-order-table oas-rx-measure-table">
+            <thead><tr><th scope="col">العين</th>@foreach (var key in BasicFields) { <th scope="col">@key.ToUpperInvariant()</th> }</tr></thead>
+            <tbody>
+                @foreach (var eye in EyeNames)
+                {
+                    <tr><th scope="row">@EyeLabel(eye)</th>@foreach (var key in BasicFields) { <td dir="ltr">@DisplayEye(eye, key)</td> }</tr>
+                }
+            </tbody>
+        </table></div>
+        <details class="oas-rx-extra-details">
+            <summary><i class="fa-solid fa-sliders" aria-hidden="true"></i> قياسات إضافية</summary>
+            <div class="oas-rx-measure-scroll"><table class="oas-order-table oas-rx-measure-table oas-rx-measure-table--extra">
+                <thead><tr><th scope="col">العين</th>@foreach (var f in Measurements.Where(x => !BasicFields.Contains(x.Key))) { <th scope="col">@f.Label</th> }</tr></thead>
+                <tbody>@foreach (var eye in EyeNames) { <tr><th scope="row">@EyeLabel(eye)</th>@foreach (var f in Measurements.Where(x => !BasicFields.Contains(x.Key))) { <td>@DisplayEye(eye, f.Key)</td> }</tr> }</tbody>
+            </table></div>
+        </details>
+        <div class="oas-rx-prescription-card__heading"><h3><i class="fa-solid fa-layer-group" aria-hidden="true"></i> سجل الإصدارات</h3></div>
+        <div class="oas-rx-measure-scroll"><table class="oas-order-table oas-rx-data-table">
+            <thead><tr><th scope="col">الإصدار</th><th scope="col">تاريخ الفحص</th><th scope="col">الطبيب</th><th scope="col">تاريخ السريان</th><th scope="col">سبب الإصدار</th><th scope="col">الحالة</th><th scope="col">الإجراءات</th></tr></thead>
+            <tbody>
+                @foreach (var revision in Model.Revisions.OrderByDescending(x => x.RevisionNumber))
+                {
+                    <tr class="@(Selected?.RevisionNumber == revision.RevisionNumber ? "oas-rx-selected" : null)">
+                        <td>@revision.RevisionNumber</td><td>@(revision.PrescriptionDate?.ToString("dd/MM/yyyy") ?? "—")</td><td>@(revision.PrescribedBy ?? "—")</td><td>@(revision.EffectiveDate?.ToString("dd/MM/yyyy") ?? "—")</td><td title="@revision.Reason">@(revision.Reason ?? "—")</td>
+                        <td><span class="oas-order-state @(!revision.IsActive ? "is-red" : revision.IsCurrent ? "is-green" : "is-blue")">@(!revision.IsActive ? "ملغى" : revision.IsCurrent ? "نشط" : "سابق")</span></td>
+                        <td><div class="oas-rx-revision-actions"><button type="button" class="oas-order-view rx-view-icon" title="عرض الإصدار" aria-label="عرض الإصدار @revision.RevisionNumber" aria-pressed="@(Selected?.RevisionNumber == revision.RevisionNumber ? "true" : "false")" @onclick="() => _selectedNumber = revision.RevisionNumber"><i class="fa-regular fa-eye" aria-hidden="true"></i></button>
+                            @if (CanManage && revision.IsActive && revision.IsCurrent)
+                            {
+                                <button type="button" class="oas-order-view rx-cancel" @onclick="() => OnCancelRevision.InvokeAsync(revision)">إلغاء</button>
+                            }
+                        </div></td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
     </section>
 }
 
 @code {
     [Parameter, EditorRequired] public UiPrescriptionFormModel Model { get; set; } = new();
+    [Parameter] public bool CanManage { get; set; }
+    [Parameter] public EventCallback<UiPrescriptionRevisionModel> OnCancelRevision { get; set; }
     private int? _selectedNumber;
+    private UiPrescriptionFormModel? _lastModel;
+    private int? _lastCurrent;
+    protected override void OnParametersSet()
+    {
+        var current = Model.Revisions.FirstOrDefault(x => x.IsCurrent)?.RevisionNumber;
+        if (!ReferenceEquals(_lastModel, Model) || current != _lastCurrent) _selectedNumber = null;
+        _lastModel = Model;
+        _lastCurrent = current;
+    }
+    private static readonly string[] EyeNames = ["RightOD", "LeftOS"];
+    private static string EyeLabel(string eye) => eye == "RightOD" ? "العين اليمنى OD" : "العين اليسرى OS";
+    private static readonly string[] BasicFields = ["SPH", "CYL", "Axis", "ADD", "PD"];
     private UiPrescriptionRevisionModel? Selected => Model.Revisions.FirstOrDefault(x => x.RevisionNumber == _selectedNumber)
         ?? Model.Revisions.FirstOrDefault(x => x.IsCurrent) ?? Model.Revisions.OrderByDescending(x => x.RevisionNumber).FirstOrDefault();
     private static readonly (string Key, string Label)[] Measurements =

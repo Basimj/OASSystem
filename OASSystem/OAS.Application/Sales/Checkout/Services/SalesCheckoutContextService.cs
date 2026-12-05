@@ -81,7 +81,7 @@ public sealed class SalesCheckoutContextService(
                 false, null, null, null, null, null, null, null);
 
         var revisionRows = await revisions.ListAsync(
-            new Specification<PrescriptionRevision>().Where(x => x.PrescriptionId == latest.Id && x.IsActive), ct);
+            new Specification<PrescriptionRevision>().Where(x => x.PrescriptionId == latest.Id && x.IsActive && x.IsCurrent), ct);
         var revision = revisionRows.OrderByDescending(x => x.IsCurrent).ThenByDescending(x => x.RevisionNumber).FirstOrDefault();
         CustomerPrescriptionEyeContextDto? od = null;
         CustomerPrescriptionEyeContextDto? os = null;
@@ -96,7 +96,7 @@ public sealed class SalesCheckoutContextService(
         return new CustomerPrescriptionContextDto(
             customer.Id, customer.CustomerCode, customer.NameAr, customer.ContactInfo.Mobile,
             true, latest.Id, latest.PrescriptionCode, revision?.Id, revision?.RevisionNumber,
-            latest.PrescriptionDate, od, os);
+            revision?.PrescriptionDate, od, os);
     }
 
     private static CustomerPrescriptionEyeContextDto? MapEye(PrescriptionEyeDetail? x) => x is null ? null : new(

@@ -38,4 +38,17 @@ public sealed class PrescriptionSpecificationFactoryTests
         var spec = factory.CreatePageSpecification(new PageRequest { Search = "RX-2026" }, []);
         Assert.That(spec.Criteria!.Compile()(prescription), Is.True);
     }
+    [TestCase(12, true)]
+    [TestCase(13, true)]
+    [TestCase(11, false)]
+    [TestCase(14, false)]
+    public void DateRange_IsInclusiveAndCombinesWithStatusAndSearch(int day, bool expected)
+    {
+        var prescription = Prescription.Create(Guid.NewGuid(), "RX-2026-004", Guid.NewGuid(), new DateOnly(2026, 11, day));
+        var spec = new PrescriptionSpecificationFactory().CreatePageSpecification(new PageRequest
+        {
+            Search = "RX-2026", Status = "Draft", DateFrom = new DateOnly(2026, 11, 12), DateTo = new DateOnly(2026, 11, 13)
+        });
+        Assert.That(spec.Criteria!.Compile()(prescription), Is.EqualTo(expected));
+    }
 }

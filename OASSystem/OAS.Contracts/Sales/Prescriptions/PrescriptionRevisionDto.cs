@@ -13,4 +13,13 @@ public sealed record PrescriptionRevisionDto(
     string? CreatedBy,
     DateTimeOffset? LastModifiedAtUtc,
     string? LastModifiedBy,
-    IReadOnlyList<PrescriptionEyeDetailDto> EyeDetails);
+    IReadOnlyList<PrescriptionEyeDetailDto> EyeDetails)
+{
+    public DateOnly PrescriptionDate { get; init; }
+    public string? PrescribedBy { get; init; }
+    public string? ClinicName { get; init; }
+    public string? Notes { get; init; }
+    public string? CancellationReason { get; init; }
+    public DateTimeOffset? CancelledAtUtc { get; init; }
+    public string? CancelledBy { get; init; }
+}

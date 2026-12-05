@@ -68,6 +68,9 @@ public sealed class CreatePrescriptionRevisionRequestValidator : AbstractValidat
     public CreatePrescriptionRevisionRequestValidator()
     {
         RuleFor(x => x.PrescriptionRowVersion).NotEmpty();
+        RuleFor(x => x.PrescribedBy).MaximumLength(150);
+        RuleFor(x => x.ClinicName).MaximumLength(150);
+        RuleFor(x => x.Notes).MaximumLength(1000);
         RuleFor(x => x.Reason).MaximumLength(500);
 
         RuleFor(x => x.EyeDetails)

@@ -71,6 +71,9 @@ public partial class SalesWorkspaceHost : IDisposable
     private readonly HashSet<Guid> _unavailablePrescriptionRelated = [];
     private PrescriptionDashboardSummaryDto? _prescriptionSummary;
     private string? _prescriptionStatus;
+    private bool _showPrescriptionFilters;
+    private DateOnly? _prescriptionDateFrom;
+    private DateOnly? _prescriptionDateTo;
     private int _prescriptionPageSize = 20;
     private readonly Dictionary<Guid, SalesCustomerLookupDto> _customers = [];
     private readonly Dictionary<Guid, EmployeeDto> _employees = [];
@@ -117,7 +120,7 @@ public partial class SalesWorkspaceHost : IDisposable
     private string ListIcon => ActiveEntityType switch { SalesEntityType.Prescriptions => "fa-solid fa-glasses", SalesEntityType.CustomerOrders => "fa-solid fa-clipboard-list", _ => "fa-solid fa-file-invoice-dollar" };
     private IReadOnlyList<UiApplicationTabItem> PrescriptionTabItems => Workspace.Tabs
         .Where(x => x.EntityType == SalesEntityType.Prescriptions)
-        .Select(x => new UiApplicationTabItem(x.TabId, x.IsListTab ? "الكل" : x.Title, RouteFor(x.EntityType), x.IconCss(), x.TabId == Workspace.ActiveTabId, x.CanClose)).ToArray();
+        .OrderByDescending(x => x.IsListTab).Select(x => new UiApplicationTabItem(x.TabId, x.IsListTab ? "الوصفات" : x.Title, RouteFor(x.EntityType), x.IconCss(), x.TabId == Workspace.ActiveTabId, x.CanClose)).ToArray();
     private IReadOnlyList<UiApplicationTabItem> CustomerOrderTabItems => Workspace.Tabs
         .Where(x => x.EntityType == SalesEntityType.CustomerOrders)
         .OrderByDescending(x => x.IsListTab).Select(x => new UiApplicationTabItem(x.TabId, x.IsListTab ? "الطلبات" : x.Title, RouteFor(x.EntityType), x.IconCss(), x.TabId == Workspace.ActiveTabId, x.CanClose)).ToArray();
@@ -139,6 +142,9 @@ public partial class SalesWorkspaceHost : IDisposable
             _search = null;
             _showOrderDashboardFilters = false;
             _prescriptionStatus = null;
+            _showPrescriptionFilters = false;
+            _prescriptionDateFrom = null;
+            _prescriptionDateTo = null;
             _orderStatusFilter = null;
             _orderDateFrom = null;
             _orderDateTo = null;
@@ -146,7 +152,7 @@ public partial class SalesWorkspaceHost : IDisposable
             _invoiceDateFrom = null;
             _invoiceDateTo = null;
             if (Section != SalesEntityType.SalesInvoices) await LoadListAsync(Section);
-            if (Section is SalesEntityType.SalesInvoices or SalesEntityType.CustomerOrders) await LoadQuickCustomerAccessAsync();
+            if (Section is SalesEntityType.SalesInvoices or SalesEntityType.CustomerOrders or SalesEntityType.Prescriptions) await LoadQuickCustomerAccessAsync();
         }
 
         // Deep-link from the dashboard. Do not repeat tab creation if the component
@@ -190,13 +196,18 @@ public partial class SalesWorkspaceHost : IDisposable
             Snackbar.Error("تاريخ بداية الفترة أكبر من تاريخ النهاية؛ صحح الفترة قبل تحميل الفواتير.");
             return; // Keep the previously displayed rows instead of sending an invalid range.
         }
+        if (type == SalesEntityType.Prescriptions && _prescriptionDateFrom is { } from && _prescriptionDateTo is { } to && from > to)
+        {
+            Snackbar.Error("تاريخ بداية الفترة أكبر من تاريخ النهاية.");
+            return;
+        }
         _isLoading = true; _listItems.Clear(); _prescriptionRows.Clear(); _customerOrderRows.Clear(); _invoiceRows.Clear();
         try
         {
             var request = new PageRequest { PageNumber = _pageNumber, PageSize = type == SalesEntityType.Prescriptions ? _prescriptionPageSize : type == SalesEntityType.CustomerOrders ? _orderPageSize : _invoicePageSize, Search = _search,
                 Status = type == SalesEntityType.Prescriptions ? _prescriptionStatus : type == SalesEntityType.CustomerOrders ? _orderStatusFilter : _invoiceStatusFilter,
-                DateFrom = type == SalesEntityType.CustomerOrders ? _orderDateFrom : type == SalesEntityType.SalesInvoices ? _invoiceDateFrom : null,
-                DateTo = type == SalesEntityType.CustomerOrders ? _orderDateTo : type == SalesEntityType.SalesInvoices ? _invoiceDateTo : null,
+                DateFrom = type == SalesEntityType.CustomerOrders ? _orderDateFrom : type == SalesEntityType.SalesInvoices ? _invoiceDateFrom : _prescriptionDateFrom,
+                DateTo = type == SalesEntityType.CustomerOrders ? _orderDateTo : type == SalesEntityType.SalesInvoices ? _invoiceDateTo : _prescriptionDateTo,
                 SortBy = type == SalesEntityType.SalesInvoices ? "InvoiceDate" : null,
                 SortDirection = SortDirection.Descending };
             switch (type)
@@ -389,6 +400,35 @@ public partial class SalesWorkspaceHost : IDisposable
         await LoadListAsync(SalesEntityType.Prescriptions);
     }
 
+    private Task TogglePrescriptionFiltersAsync()
+    {
+        _showPrescriptionFilters = !_showPrescriptionFilters;
+        return Task.CompletedTask;
+    }
+    private async Task PrescriptionDateFromChangedAsync(DateOnly? value)
+    {
+        _prescriptionDateFrom = value;
+        if (_prescriptionDateFrom is { } from && _prescriptionDateTo is { } to && from > to) return;
+        _pageNumber = 1;
+        await LoadListAsync(SalesEntityType.Prescriptions);
+    }
+    private async Task PrescriptionDateToChangedAsync(DateOnly? value)
+    {
+        _prescriptionDateTo = value;
+        if (_prescriptionDateFrom is { } from && _prescriptionDateTo is { } to && from > to) return;
+        _pageNumber = 1;
+        await LoadListAsync(SalesEntityType.Prescriptions);
+    }
+    private async Task ResetPrescriptionFiltersAsync()
+    {
+        _prescriptionStatus = null;
+        _prescriptionDateFrom = null;
+        _prescriptionDateTo = null;
+        _search = null;
+        _pageNumber = 1;
+        await LoadListAsync(SalesEntityType.Prescriptions);
+    }
+
     private async Task PrescriptionStatusChangedAsync(string? status)
     {
         _prescriptionStatus = string.IsNullOrWhiteSpace(status) ? null : status;
@@ -413,6 +453,7 @@ public partial class SalesWorkspaceHost : IDisposable
                     tab.Model = new UiPrescriptionFormModel
                     {
                         PrescriptionCode = rx.Code,
+                        ReservedPrescriptionCode = rx.Code,
                         Status = PrescriptionStatus.Draft.ToString(),
                         StatusText = "جديدة - ستصبح مفعلة بعد الحفظ"
                     };
@@ -510,7 +551,11 @@ public partial class SalesWorkspaceHost : IDisposable
             {
                 case UiPrescriptionFormModel model:
                 {
+                    if (model.IsCheckingPrescription || model.PrescriptionLookupFailed)
+                    { Snackbar.Error("تحقق من وصفة العميل أولًا. أعد اختيار العميل عند تعذر البحث."); return; }
                     if (!RequireGuid(model.CustomerId, "يجب تحديد العميل.")) return;
+                    if (_walkInCustomerId.HasValue && Guid.TryParse(model.CustomerId, out var rxCustomerId) && rxCustomerId == _walkInCustomerId.Value)
+                    { Snackbar.Error("اختر العميل الفعلي وليس العميل العام."); return; }
                     if (!model.PrescriptionDate.HasValue)
                     {
                         Snackbar.Error("حدد تاريخ الوصفة قبل الحفظ.");
@@ -546,9 +591,21 @@ public partial class SalesWorkspaceHost : IDisposable
                         }
                         if (!ValidateRevisionDraft(initialRevision)) return;
 
-                        var call = await Sales.CreatePrescriptionResultAsync(
-                            SalesUiMapper.ToCreate(model, initialRevision));
-                        if (!TryGetApiResult(call, out prescription)) return;
+                        if (model.ExistingPrescriptionId is Guid existingId)
+                        {
+                            initialRevision.PrescriptionDate = model.PrescriptionDate;
+                            initialRevision.PrescribedBy = model.PrescribedBy;
+                            initialRevision.ClinicName = model.ClinicName;
+                            initialRevision.Notes = model.Notes;
+                            var call = await Sales.CreatePrescriptionRevisionResultAsync(existingId,
+                                SalesUiMapper.ToRevisionRequest(initialRevision, model.ExistingPrescriptionRowVersion ?? string.Empty));
+                            if (!TryGetApiResult(call, out prescription)) return;
+                        }
+                        else
+                        {
+                            var call = await Sales.CreatePrescriptionResultAsync(SalesUiMapper.ToCreate(model, initialRevision));
+                            if (!TryGetApiResult(call, out prescription)) return;
+                        }
                     }
 
                     if (prescription is not null)
@@ -560,6 +617,11 @@ public partial class SalesWorkspaceHost : IDisposable
                             prescription.Id,
                             prescription.PrescriptionCode,
                             SalesUiMapper.ToUi(prescription));
+                        var savedTab = ActiveTab;
+                        foreach (var duplicate in Workspace.Tabs.Where(x => x.TabId != savedTab.TabId &&
+                            x.EntityType == SalesEntityType.Prescriptions && x.EntityId == prescription.Id &&
+                            !x.IsDirty && !x.IsEditMode && !x.IsSaving && !_revisionDrafts.ContainsKey(x.TabId)).ToArray())
+                            Workspace.RemoveTab(duplicate.TabId);
                         await LoadRelatedPrescriptionDocumentsAsync(prescription.Id);
                     }
 
@@ -1670,47 +1732,29 @@ public partial class SalesWorkspaceHost : IDisposable
         return true;
     }
 
-    private async Task CancelPrescriptionAsync(MouseEventArgs _)
+    private async Task CancelStoredRevisionAsync(UiPrescriptionRevisionModel revision)
     {
-        if (!await Dialogs.ConfirmAsync(
-                "إلغاء الوصفة",
-                "هل تريد تغيير حالة الوصفة إلى ملغاة؟",
-                AlertTone.Warning,
-                "إلغاء الوصفة",
-                "رجوع"))
-        {
-            return;
-        }
-
-        await SetPrescriptionStatusAsync(PrescriptionStatus.Cancelled);
+        if (!revision.IsCurrent || !revision.IsActive) return;
+        var dialog = await Dialogs.ShowAsync<PrescriptionRevisionCancelDialog>("إلغاء الإصدار");
+        if (dialog.Cancelled || dialog.Value is not string reason) return;
+        await ChangeStoredRevisionAsync(revision, reason);
     }
 
-    private async Task SetPrescriptionStatusAsync(PrescriptionStatus status)
+    private async Task ChangeStoredRevisionAsync(UiPrescriptionRevisionModel revision, string reason)
     {
-        if (ActiveTab?.Model is not UiPrescriptionFormModel model ||
-            !model.Id.HasValue ||
-            !EnsureSaved(ActiveTab))
-        {
-            return;
-        }
-
+        if (ActiveTab?.Model is not UiPrescriptionFormModel model || !model.Id.HasValue || !revision.Id.HasValue || !EnsureSaved(ActiveTab)) return;
+        var tab = ActiveTab;
         try
         {
-            var call = await Sales.SetPrescriptionStatusResultAsync(
-                model.Id.Value,
-                new SetPrescriptionStatusRequest(status, model.RowVersion));
+            var call = await Sales.SetPrescriptionStatusResultAsync(model.Id.Value,
+                new SetPrescriptionStatusRequest(PrescriptionStatus.Cancelled, model.RowVersion)
+                { RevisionId = revision.Id, RevisionRowVersion = revision.RowVersion, CancellationReason = reason });
             if (!TryGetApiResult(call, out var dto)) return;
-
-            if (dto is not null)
-                ActiveTab.Model = SalesUiMapper.ToUi(dto);
-
+            if (dto is not null) tab.Model = SalesUiMapper.ToUi(dto);
             Workspace.NotifyStateChanged();
             await LoadListAsync(SalesEntityType.Prescriptions);
         }
-        catch (ApiClientException ex)
-        {
-            ApiFeedback.Show(ex.Error);
-        }
+        catch (ApiClientException ex) { ApiFeedback.Show(ex.Error); }
     }
 
     private Task BeginRevisionAsync(MouseEventArgs _)
@@ -1794,6 +1838,8 @@ public partial class SalesWorkspaceHost : IDisposable
                 return;
             }
             if (!ValidateRevisionDraft(revisionDraft)) return;
+            if (!revisionDraft.PrescriptionDate.HasValue || revisionDraft.PrescribedBy?.Length > 150 || revisionDraft.ClinicName?.Length > 150 || revisionDraft.Notes?.Length > 1000)
+            { Snackbar.Error("راجع تاريخ الفحص والطبيب والعيادة والملاحظات."); return; }
 
             var call = await Sales.CreatePrescriptionRevisionResultAsync(
                 prescription.Id.Value,
@@ -2201,15 +2247,49 @@ public partial class SalesWorkspaceHost : IDisposable
         var rows = await Sales.SearchWarehousesAsync(variant, q, 20, false, ct); foreach (var x in rows) _warehouses[x.Id] = x;
         return rows.Select(x => new UiLookupItem(x.Id.ToString(), IsUnifiedSalesGrid ? x.Name : $"{x.Code} - {x.Name}", x.AvailableQuantity.HasValue ? $"المتاح: {x.AvailableQuantity:N2}" : null, "fa-solid fa-warehouse", !x.IsActive)).ToArray();
     }
-    private Task PrescriptionCustomerChangedAsync(string? value)
+    private async Task PrescriptionCustomerChangedAsync(string? value)
     {
-        if (ActiveTab?.Model is UiPrescriptionFormModel prescription &&
-            Guid.TryParse(value, out var customerId) &&
-            _customers.TryGetValue(customerId, out var customer))
+        if (ActiveTab?.Model is not UiPrescriptionFormModel prescription || prescription.Id.HasValue) return;
+        var tab = ActiveTab;
+        prescription.IsCheckingPrescription = false;
+        prescription.PrescriptionLookupFailed = false;
+        prescription.ExistingPrescriptionId = null;
+        prescription.ExistingPrescriptionRowVersion = null;
+        prescription.PrescriptionCode = prescription.ReservedPrescriptionCode ?? prescription.PrescriptionCode;
+        if (_revisionDrafts.TryGetValue(tab.TabId, out var draft)) draft.RevisionNumber = 1;
+        prescription.CustomerDisplay = Guid.TryParse(value, out var customerId) && _customers.TryGetValue(customerId, out var customer)
+            ? $"{customer.CustomerCode} - {customer.NameAr}" : null;
+        if (customerId == Guid.Empty) return;
+        if (_walkInCustomerId == customerId)
+        { Snackbar.Error("لا يمكن إنشاء وصفة لعميل عام. اختر العميل الفعلي."); prescription.CustomerId = string.Empty; prescription.CustomerDisplay = null; return; }
+        prescription.IsCheckingPrescription = true;
+        Workspace.NotifyStateChanged();
+        try
         {
-            prescription.CustomerDisplay = $"{customer.CustomerCode} - {customer.NameAr}";
+            var existing = await QuickCustomerApi.GetAsync<PrescriptionDto>($"api/sales/prescriptions/by-customer/{customerId:D}");
+            if (!ReferenceEquals(tab.Model, prescription) || prescription.CustomerId != value) return;
+            if (existing is not null)
+            {
+                var id = existing.Id;
+                prescription.ExistingPrescriptionId = id;
+                prescription.ExistingPrescriptionRowVersion = existing.RowVersion;
+                prescription.PrescriptionCode = existing.PrescriptionCode;
+                if (_revisionDrafts.TryGetValue(tab.TabId, out draft)) draft.RevisionNumber = existing.Revisions.Count == 0 ? 1 : existing.Revisions.Max(x => x.RevisionNumber) + 1;
+                Snackbar.Info("للعميل وصفة موجودة. سيتم حفظ الفحص كإصدار جديد بنفس الكود.");
+            }
         }
-        return Task.CompletedTask;
+        catch (ApiClientException ex)
+        {
+            if (prescription.CustomerId == value) { prescription.PrescriptionLookupFailed = true; ApiFeedback.Show(ex.Error); }
+        }
+        catch
+        {
+            if (prescription.CustomerId == value) { prescription.PrescriptionLookupFailed = true; ApiFeedback.ShowUnexpected(); }
+        }
+        finally
+        {
+            if (prescription.CustomerId == value) { prescription.IsCheckingPrescription = false; Workspace.NotifyStateChanged(); }
+        }
     }
 
     private async Task SelectionChangedAsync(UiSalesSelectionChange change)

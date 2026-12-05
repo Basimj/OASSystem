@@ -44,6 +44,21 @@ public partial class SalesWorkspaceHost
         builder.CloseComponent();
     };
 
+    private RenderFragment<UiLookupCreateContext> QuickPrescriptionCustomerContent(UiPrescriptionFormModel prescription) => creation => builder =>
+    {
+        builder.OpenComponent<InvoiceQuickCustomerForm>(0);
+        builder.AddAttribute(1, nameof(InvoiceQuickCustomerForm.OnCreated), (Func<CustomerDto, Task>)(async customer =>
+        {
+            _customers[customer.Id] = new SalesCustomerLookupDto(customer.Id, customer.CustomerCode, customer.NameAr,
+                customer.NameEn, customer.Mobile, customer.Phone, customer.IsCreditAllowed, customer.CreditLimit, customer.PaymentTermDays, customer.IsActive);
+            // Do not change the customer of an existing prescription or another tab.
+            if (!ReferenceEquals(ActiveTab?.Model, prescription) || ActiveTab?.IsEditMode != true || prescription.Id.HasValue) return;
+            await creation.SelectAsync(new UiLookupItem(customer.Id.ToString(), $"{customer.CustomerCode} - {customer.NameAr}", customer.Mobile, "fa-regular fa-user"));
+        }));
+        builder.AddAttribute(2, nameof(InvoiceQuickCustomerForm.OnCancel), creation.CancelAsync);
+        builder.CloseComponent();
+    };
+
     private async Task SelectQuickCustomerAsync(UiSalesInvoiceFormModel invoice, CustomerDto customer, UiLookupCreateContext creation)
     {
         _customers[customer.Id] = new SalesCustomerLookupDto(customer.Id, customer.CustomerCode,

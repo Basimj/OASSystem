@@ -19,7 +19,12 @@ internal static class SalesContractMapping
     public static PrescriptionRevisionDto Revision(PrescriptionRevision x) => new(
         x.Id, x.PrescriptionId, x.RevisionNumber, x.EffectiveDate, x.Reason, x.IsCurrent, x.IsActive,
         Convert.ToBase64String(x.RowVersion), x.CreatedAtUtc, x.CreatedBy, x.LastModifiedAtUtc, x.LastModifiedBy,
-        x.EyeDetails.OrderBy(e => (byte)e.Eye).Select(Eye).ToArray());
+        x.EyeDetails.OrderBy(e => (byte)e.Eye).Select(Eye).ToArray())
+    {
+        PrescriptionDate = x.PrescriptionDate, PrescribedBy = x.PrescribedBy,
+        ClinicName = x.ClinicName, Notes = x.Notes, CancellationReason = x.CancellationReason,
+        CancelledAtUtc = x.CancelledAtUtc, CancelledBy = x.CancelledBy
+    };
 
     public static PrescriptionDto Prescription(Prescription x, string? customerCode = null, string? customerName = null) => new(
         x.Id, x.PrescriptionCode, x.CustomerId, customerCode, customerName, x.PrescriptionDate,

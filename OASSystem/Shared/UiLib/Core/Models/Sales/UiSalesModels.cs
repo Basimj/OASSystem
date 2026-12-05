@@ -15,6 +15,11 @@ public sealed class UiPrescriptionFormModel
 {
     public Guid? Id { get; set; }
     public string PrescriptionCode { get; set; } = string.Empty;
+    public Guid? ExistingPrescriptionId { get; set; }
+    public string? ExistingPrescriptionRowVersion { get; set; }
+    public string? ReservedPrescriptionCode { get; set; }
+    public bool IsCheckingPrescription { get; set; }
+    public bool PrescriptionLookupFailed { get; set; }
     public string CustomerId { get; set; } = string.Empty;
     public string? CustomerDisplay { get; set; }
     public DateOnly? PrescriptionDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
@@ -32,6 +37,14 @@ public sealed class UiPrescriptionRevisionModel
 {
     public Guid? Id { get; set; }
     public int RevisionNumber { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateOnly? PrescriptionDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+    public string? PrescribedBy { get; set; }
+    public string? ClinicName { get; set; }
+    public string? Notes { get; set; }
+    public string? CancellationReason { get; set; }
+    public DateTimeOffset? CancelledAtUtc { get; set; }
+    public string? CancelledBy { get; set; }
     public DateOnly? EffectiveDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
     public string? Reason { get; set; }
     public bool IsCurrent { get; set; }
